@@ -1,0 +1,91 @@
+{
+    "name": "lapis/cms",
+    "description": "File-routed, inline-editable CMS on top of Tempest PHP",
+    "type": "library",
+    "license": "MIT",
+    "homepage": "https://lapis-cms.dev",
+    "support": {
+        "docs": "https://lapis-cms.dev/docs/introduction",
+        "issues": "https://github.com/lapis-cms/cms/issues",
+        "source": "https://github.com/lapis-cms/cms"
+    },
+    "keywords": [
+        "cms",
+        "tempest",
+        "sqlite",
+        "mysql",
+        "postgresql",
+        "inline-editing",
+        "file-routing",
+        "importmap",
+        "htmx"
+    ],
+    "require": {
+        "php": "^8.5",
+        "ext-pdo": "*",
+        "ext-dom": "*",
+        "guzzlehttp/guzzle": "^7.9",
+        "guzzlehttp/psr7": "^2.7",
+        "tempest/framework": "^3.21",
+        "intervention/image-tempest": "^4.0",
+        "intervention/image": "^4.4",
+        "symfony/html-sanitizer": "^8.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Lapis\\": "src/"
+        },
+        "files": [
+            "src/functions.php"
+        ]
+    },
+    "suggest": {
+        "ext-pdo_sqlite": "The database by default (SQLite, a file in storage/content)",
+        "ext-pdo_mysql": "MySQL 8.0.13+ as the database (DB_CONNECTION=mysql)",
+        "ext-pdo_pgsql": "PostgreSQL 14+ as the database (DB_CONNECTION=pgsql)",
+        "ext-gd": "Image variants and sharing images (or ext-imagick with IMAGE_DRIVER)"
+    },
+    "minimum-stability": "stable",
+    "require-dev": {
+        "pestphp/pest": "^5.3",
+        "lapis/test-plugin": "@dev",
+        "carthage-software/mago": "^1.62"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Lapis\\Tests\\": "tests/",
+            "App\\": "tests/Fixtures/site/app/"
+        }
+    },
+    "scripts": {
+        "test": "pest",
+        "format": "mago fmt",
+        "lint": "mago lint",
+        "analyze": "mago analyze",
+        "check": [
+            "mago fmt --check",
+            "@lint",
+            "@analyze",
+            "@test"
+        ]
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "tests/Fixtures/plugin",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "extra": {
+        "branch-alias": {
+            "dev-main": "1.x-dev"
+        }
+    }
+}

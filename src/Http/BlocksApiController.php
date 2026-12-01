@@ -1,0 +1,283 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lapis\Http;
+
+use Lapis\Auth\Auth;
+use Lapis\Content\BlockRepository;
+use Lapis\Content\BlockTypes;
+use Lapis\Content\BuiltInBlock;
+use Lapis\Content\PageRepository;
+use Lapis\Content\PluginBlock;
+use Lapis\Content\ScheduledPublishing;
+use Lapis\View\Cms;
+use Tempest\Http\Request;
+use Tempest\Http\Response;
+use Tempest\Http\Responses\Json;
+use Tempest\Router\Get;
+use Tempest\Router\Post;
+
+use function array_filter;
+use function array_map;
+use function array_pad;
+use function array_unique;
+use function array_values;
+use function explode;
+use function is_array;
+use function is_int;
+use function is_string;
+use function preg_match;
+use function str_starts_with;
+use function substr;
+use function Tempest\Clock\now;
+use function Tempest\Intl\translate;
+use function trim;
+
+/**
+ * Drafts of blocks: saving, publishing, discarding, history, scheduled publishing.
+ * Editor endpoints: EditorApi checks the sign-in, and the X-Lapis-Token header on writes.
+ */
+// @mago-expect lint:cyclomatic-complexity,kan-defect the editor's block endpoints, one short action per route.
+final readonly class BlocksApiController
+{
+    /** The editor API's checks and the services the block endpoints use. */
+    // @mago-expect lint:excessive-parameter-list autowired services, never called by hand.
+    public function __construct(
+        private EditorApi $api,
+        private Auth $auth,
+        private BlockRepository $blocks,
+        private PageRepository $pages,
+        private Cms $cms,
+        private BlockTypes $blockTypes,
+        private ScheduledPublishing $schedules,
+    ) {}
+
+    /** Saves a block's draft, cleaned for its type. */
+    #[Post('/_lapis/api/block')]
+    public function saveBlock(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $name = EditorApi::string($request, 'name');
+        $kind = $this->blockTypes->get(EditorApi::string($request, 'type', 'text'));
+        $scope = EditorApi::string($request, 'scope');
+
+        if ('' === $name || null === $kind || ! $this->validScope($scope)) {
+            return EditorApi::error(translate('lapis.http.invalid_block'));
+        }
+
+        // First edit on a static file page: create its record.
+        if (str_starts_with($scope, 'path:')) {
+            $scope = $this->pages->ensure(substr($scope, offset: 5))->scope();
+        }
+
+        /** @var mixed $value */
+        $value = $kind->clean(EditorApi::input($request, 'value'));
+        $this->blocks->saveDraft($scope, $name, $kind->name(), $value, $this->auth->id());
+
+        // Plugin block types are rendered on the server; the editor swaps the HTML in.
+        $html = $kind instanceof PluginBlock && null !== $value ? $kind->html($value, []) : null;
+
+        // An image picked for a place gets that place's variant right away.
+        $image = null;
+        /** @var mixed $src */
+        $src = BuiltInBlock::Image === $kind && is_array($value) ? $value['src'] ?? '' : '';
+
+        if (is_string($src) && '' !== $src) {
+            [$size, $fit] = array_pad(explode(' ', trim(EditorApi::string($request, 'size'))), length: 2, value: null);
+            $image = $this->cms->imageVariant($src, $size, $fit);
+        }
+
+        return new Json(array_filter(
+            ['ok' => true, 'scope' => $scope, 'pending' => $this->blocks->pendingCount(), 'html' => $html, 'image' => $image],
+            static fn (mixed $v): bool => null !== $v,
+        ));
+    }
+
+    /** Publishes the drafts of some pages (or all). */
+    #[Post('/_lapis/api/publish')]
+    public function publish(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $scopes = $this->scopes($request);
+
+        if (false === $scopes) {
+            return EditorApi::error(translate('lapis.http.invalid_page'));
+        }
+
+        $count = $this->blocks->publish($scopes, userId: $this->auth->id());
+
+        return new Json(['ok' => true, 'published' => $count, 'pending' => $this->blocks->pendingCount()]);
+    }
+
+    /** Discards the drafts of some pages (or all). */
+    #[Post('/_lapis/api/discard')]
+    public function discard(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $scopes = $this->scopes($request);
+
+        if (false === $scopes) {
+            return EditorApi::error(translate('lapis.http.invalid_page'));
+        }
+
+        $count = $this->blocks->discard($scopes, userId: $this->auth->id());
+
+        return new Json(['ok' => true, 'discarded' => $count, 'pending' => $this->blocks->pendingCount()]);
+    }
+
+    /** The unpublished drafts, with the pages they are on. */
+    #[Get('/_lapis/api/pending')]
+    public function pending(Request $request): Response
+    {
+        $denied = $this->api->deny($request);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $pending = $this->blocks->pending();
+        $pageIds = array_unique(array_filter(array_map(
+            /** @param array{scope: string, ...} $b */
+            static fn (array $b): ?int => str_starts_with($b['scope'], 'page:') ? (int) substr($b['scope'], offset: 5) : null,
+            $pending,
+        )));
+        $titles = [];
+
+        foreach ($pageIds as $id) {
+            $page = $this->pages->find($id);
+            $titles["page:{$id}"] = $page ? ['title' => $page->title, 'url' => $page->url()] : null;
+        }
+
+        $items = [];
+
+        foreach ($pending as $item) {
+            $item['page'] = BlockRepository::GLOBAL === $item['scope'] ? ['title' => translate('lapis.http.global'), 'url' => null] : $titles[$item['scope']] ?? null;
+            $items[] = $item;
+        }
+
+        return new Json(['schedules' => (object) $this->schedules->all(), 'items' => $items]);
+    }
+
+    /** A block's earlier published values. */
+    #[Get('/_lapis/api/revisions')]
+    public function revisions(Request $request): Response
+    {
+        $denied = $this->api->deny($request);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $kind = $this->blockTypes->get(EditorApi::string($request, 'type', 'text'));
+
+        if (null === $kind) {
+            return EditorApi::error(translate('lapis.http.invalid_block'));
+        }
+
+        // Cleaned for the block's type: the editor puts the value into the page.
+        $items = [];
+
+        foreach ($this->blocks->revisions(EditorApi::string($request, 'scope'), EditorApi::string($request, 'name')) as $revision) {
+            $revision['value'] = $kind->clean($revision['value']);
+            $items[] = $revision;
+        }
+
+        return new Json(['items' => $items]);
+    }
+
+    /** Publish a page's drafts at a given time (unix seconds), or cancel with at = null. */
+    #[Post('/_lapis/api/schedule')]
+    public function schedule(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $scope = EditorApi::string($request, 'scope');
+        /** @var mixed $at */
+        $at = EditorApi::input($request, 'at');
+
+        if (! $this->validScope($scope) || str_starts_with($scope, 'path:')) {
+            return EditorApi::error(translate('lapis.http.invalid_page'));
+        }
+
+        if (null === $at) {
+            $this->schedules->cancel($scope);
+
+            return new Json(['ok' => true, 'schedules' => (object) $this->schedules->all()]);
+        }
+
+        $past = ! is_int($at) || $at <= now()->getTimestamp()->getSeconds();
+
+        if ($past) {
+            return EditorApi::error(translate('lapis.http.choose_time_in_future'));
+        }
+
+        $this->schedules->schedule($scope, $at, $this->auth->id());
+
+        return new Json(['ok' => true, 'schedules' => (object) $this->schedules->all()]);
+    }
+
+    /**
+     * Optional "scopes" of publish/discard: null = everything.
+     *
+     * @return list<string>|null|false false when invalid
+     */
+    private function scopes(Request $request): array|false|null
+    {
+        /** @var mixed $scopes */
+        $scopes = EditorApi::input($request, 'scopes');
+
+        if (null === $scopes) {
+            return null;
+        }
+
+        if (! is_array($scopes) || [] === $scopes) {
+            return false;
+        }
+
+        $valid = [];
+
+        /** @var mixed $scope */
+        foreach ($scopes as $scope) {
+            if (! is_string($scope) || ! $this->validScope($scope) || str_starts_with($scope, 'path:')) {
+                return false;
+            }
+
+            $valid[] = $scope;
+        }
+
+        return array_values(array_unique($valid));
+    }
+
+    /**
+     * Whether a scope names the global blocks, a page record or a page path.
+     *
+     * @pure
+     */
+    private function validScope(string $scope): bool
+    {
+        $page = 1 === preg_match('/^page:\d+$/', $scope);
+        $path = 1 === preg_match('#^path:[a-z0-9/_-]*$#', $scope) && 1 !== preg_match('#(^|/)(_lapis|assets|uploads)(/|$)#', substr($scope, offset: 5));
+
+        return BlockRepository::GLOBAL === $scope || $page || $path;
+    }
+}

@@ -1,0 +1,285 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lapis\Content;
+
+use Lapis\Database\Db;
+use Lapis\Events\BlockSaved;
+use Lapis\Events\BlocksPublished;
+use Lapis\Events\DraftsDiscarded;
+use Lapis\Validation\ValueType;
+use Tempest\Container\Singleton;
+
+use function array_column;
+use function array_fill;
+use function array_filter;
+use function array_key_exists;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function max;
+use function min;
+use function strlen;
+use function substr;
+use function Tempest\EventBus\event;
+
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
+
+/**
+ * Stores editable blocks. Every block has a published `value` and an optional
+ * `draft`. Editors see drafts, visitors see published values; publishing
+ * copies drafts over and records a revision.
+ *
+ * @phpstan-type BlockRow array{scope: string, name: string, type: string, value: ?string, draft: ?string, has_draft: bool|int|string}
+ */
+#[Singleton]
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods the blocks table: drafts, publishing, revisions and the per-request cache work on the same rows.
+final class BlockRepository
+{
+    /** The scope of the blocks every page shares. */
+    public const string GLOBAL = 'global';
+
+    /** @var array<string, array<string, BlockRow>> scope => name => row */
+    private array $loaded = [];
+
+    /** The database. */
+    public function __construct(
+        private readonly Db $db,
+    ) {}
+
+    /** @return array<string, BlockRow> */
+    private function scope(string $scope): array
+    {
+        if (! array_key_exists($scope, $this->loaded)) {
+            /** @var list<BlockRow> $rows */
+            $rows = $this->db->all('SELECT scope, name, type, value, draft, has_draft FROM blocks WHERE scope = ?', [$scope]);
+            $byName = [];
+
+            foreach ($rows as $row) {
+                $byName[$row['name']] = $row;
+            }
+
+            $this->loaded[$scope] = $byName;
+        }
+
+        return $this->loaded[$scope];
+    }
+
+    // @mago-expect lint:no-boolean-flag-parameter the draft or the published value, called with draft: true.
+    /** A block's value: the draft or the published one, null for none. */
+    public function value(string $scope, string $name, bool $draft = false): mixed
+    {
+        $row = $this->scope($scope)[$name] ?? null;
+
+        if (null === $row) {
+            return null;
+        }
+
+        $raw = $draft && ValueType::yes($row['has_draft']) ? $row['draft'] : $row['value'];
+
+        return null === $raw ? null : json_decode($raw, associative: true);
+    }
+
+    /** Whether a block has an unpublished draft. */
+    public function hasDraft(string $scope, string $name): bool
+    {
+        return ValueType::yes($this->scope($scope)[$name]['has_draft'] ?? false);
+    }
+
+    /** Saves a block's draft; one equal to the published value is no draft. */
+    public function saveDraft(string $scope, string $name, string $type, mixed $value, ?int $userId = null): void
+    {
+        $json = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $now = Db::now();
+
+        // A draft equal to the published value is no draft (has_draft 0).
+        $this->db->upsert(
+            'blocks',
+            ['scope' => $scope, 'name' => $name, 'type' => $type, 'value' => null, 'draft' => $json, 'has_draft' => 1, 'updated_at' => $now, 'updated_by' => $userId],
+            ['scope', 'name'],
+            ['type', 'draft', 'has_draft' => "CASE WHEN {$this->db->same('blocks.value', ':new.draft')} THEN 0 ELSE 1 END", 'updated_at', 'updated_by'],
+        );
+
+        unset($this->loaded[$scope]);
+        event(new BlockSaved($scope, $name, $type, $value, $userId));
+    }
+
+    /** @return list<array{scope: string, name: string, type: string, updated_at: string}> */
+    public function pending(): array
+    {
+        /** @var list<array{scope: string, name: string, type: string, updated_at: string}> */
+        return $this->db->all('SELECT scope, name, type, updated_at FROM blocks WHERE has_draft = 1 ORDER BY updated_at DESC');
+    }
+
+    /** How many blocks have a draft. */
+    public function pendingCount(): int
+    {
+        return (int) $this->db->value('SELECT COUNT(*) FROM blocks WHERE has_draft = 1');
+    }
+
+    /**
+     * Publishes all drafts, or only those of the given scopes.
+     *
+     * @param list<string>|null $scopes
+     */
+    public function publish(?array $scopes = null, ?int $userId = null): int
+    {
+        $where = 'has_draft = 1';
+        $bindings = [];
+
+        if (null !== $scopes) {
+            if ([] === $scopes) {
+                return 0;
+            }
+
+            $where .= ' AND scope IN (' . implode(',', array_fill(0, count($scopes), value: '?')) . ')';
+            $bindings = $scopes;
+        }
+
+        /** @var list<array{scope: string, name: string, draft: ?string}> $rows */
+        $rows = [];
+        $now = Db::now();
+
+        $this->db->transaction(function () use (&$rows, $now, $userId, $where, $bindings): void {
+            /** @var list<array{scope: string, name: string, draft: ?string}> $found */
+            $found = $this->db->all("SELECT scope, name, draft FROM blocks WHERE {$where}", $bindings);
+            $rows = $found;
+
+            foreach ($rows as $row) {
+                $this->db->insert('revisions', [
+                    'scope' => $row['scope'],
+                    'name' => $row['name'],
+                    'value' => $row['draft'],
+                    'created_at' => $now,
+                    'created_by' => $userId,
+                ]);
+            }
+
+            $this->db->run("UPDATE blocks SET value = draft, draft = NULL, has_draft = 0, updated_at = ? WHERE {$where}", [$now, ...$bindings]);
+        });
+
+        $this->loaded = [];
+        $this->pruneRepeats(array_values(array_unique(array_column($rows, 'scope'))));
+
+        if ([] !== $rows) {
+            event(new BlocksPublished(count($rows), array_values(array_unique(array_column($rows, 'scope'))), $userId));
+        }
+
+        return count($rows);
+    }
+
+    /**
+     * Fields of repeat items that are neither in the published nor in the
+     * draft order any more ("prices.x1y2.title" after x1y2 was removed).
+     *
+     * @param list<string> $scopes
+     */
+    private function pruneRepeats(array $scopes): void
+    {
+        foreach ($scopes as $scope) {
+            /** @var list<array{name: string, value: ?string, draft: ?string}> $repeats */
+            $repeats = $this->db->all("SELECT name, value, draft FROM blocks WHERE scope = ? AND type = 'repeat'", [$scope]);
+
+            foreach ($repeats as $repeat) {
+                $published = self::ids($repeat['value']);
+                $drafted = self::ids($repeat['draft']);
+                $prefix = "{$repeat['name']}.";
+                /** @var list<string> $fields */
+                $fields = array_column($this->db->all("SELECT name FROM blocks WHERE scope = ? AND {$this->db->like('name')}", [$scope, Db::escapeLike($prefix) . '%']), 'name');
+
+                foreach ($fields as $field) {
+                    $id = explode('.', substr($field, strlen($prefix)), limit: 2)[0];
+
+                    if (! in_array($id, $published, strict: true) && ! in_array($id, $drafted, strict: true)) {
+                        $this->db->run('DELETE FROM blocks WHERE scope = ? AND name = ?', [$scope, $field]);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The item ids of a repeat block's value.
+     *
+     * @return list<string>
+     */
+    private static function ids(?string $json): array
+    {
+        /** @var mixed $ids */
+        $ids = null === $json ? null : json_decode($json, associative: true);
+
+        return is_array($ids) ? array_values(array_filter($ids, is_string(...))) : [];
+    }
+
+    /** @param list<string>|null $scopes */
+    public function discard(?array $scopes = null, ?int $userId = null): int
+    {
+        $where = 'has_draft = 1';
+        $bindings = [];
+
+        if (null !== $scopes) {
+            if ([] === $scopes) {
+                return 0;
+            }
+
+            $where .= ' AND scope IN (' . implode(',', array_fill(0, count($scopes), value: '?')) . ')';
+            $bindings = $scopes;
+        }
+
+        $count = 0;
+        /** @var list<string> $discardedScopes */
+        $discardedScopes = [];
+        $scopeClause = null === $scopes ? '' : ' AND scope IN (' . implode(',', array_fill(0, count($scopes), value: '?')) . ')';
+
+        $this->db->transaction(function () use (&$count, &$discardedScopes, $where, $scopeClause, $bindings): void {
+            $count = (int) $this->db->value("SELECT COUNT(*) FROM blocks WHERE {$where}", $bindings);
+            /** @var list<string> $foundScopes */
+            $foundScopes = array_column($this->db->all("SELECT DISTINCT scope FROM blocks WHERE {$where}", $bindings), 'scope');
+            $discardedScopes = $foundScopes;
+            $this->db->run("UPDATE blocks SET draft = NULL, has_draft = 0 WHERE {$where}", $bindings);
+            // Blocks that were never published and got discarded are removed entirely (only within the requested scopes).
+            $this->db->run("DELETE FROM blocks WHERE value IS NULL AND has_draft = 0{$scopeClause}", $bindings);
+        });
+        $this->loaded = [];
+
+        if ($count > 0) {
+            event(new DraftsDiscarded($count, $discardedScopes, $userId));
+        }
+
+        return $count;
+    }
+
+    /** @return list<array{id: int, value: mixed, created_at: string, author: ?string}> */
+    public function revisions(string $scope, string $name, int $limit = 20): array
+    {
+        /** @var list<array{id: int|string, value: ?string, created_at: string, author_name: ?string, author_email: ?string}> $rows */
+        $rows = $this->db->all(
+            'SELECT r.id, r.value, r.created_at, u.name AS author_name, u.email AS author_email
+             FROM revisions r LEFT JOIN users u ON u.id = r.created_by
+             WHERE r.scope = ? AND r.name = ? ORDER BY r.id DESC LIMIT ' . max(1, min($limit, 100)),
+            [$scope, $name],
+        );
+
+        $revisions = [];
+
+        foreach ($rows as $r) {
+            $revisions[] = [
+                'id' => (int) $r['id'],
+                'value' => json_decode($r['value'] ?? 'null', associative: true),
+                'created_at' => $r['created_at'],
+                'author' => '' === (string) $r['author_name'] ? $r['author_email'] : $r['author_name'],
+            ];
+        }
+
+        return $revisions;
+    }
+}

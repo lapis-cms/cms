@@ -1,0 +1,145 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.5']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, dom, intl, gd
+          coverage: none
+
+      - name: Composer
+        run: |
+          composer validate --strict --no-check-lock
+          composer install --no-interaction --no-progress
+
+      - name: PHP lint
+        run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: JS syntax
+        run: find resources/editor -name '*.js' -print0 | xargs -0 -n1 node --check
+
+      - name: Mago format
+        run: vendor/bin/mago fmt --check
+
+      - name: Mago lint
+        run: vendor/bin/mago lint --reporting-format=github
+
+      - name: Mago analyze
+        run: vendor/bin/mago analyze --reporting-format=github
+
+      - name: Pest
+        run: vendor/bin/pest
+
+      - name: Package contents
+        run: |
+          git archive --format=tar HEAD | tar -t > /tmp/files.txt
+          if grep -E '^(tests|\.github)/' /tmp/files.txt; then
+            echo "::error::tests/ or .github/ would be in the package (.gitattributes export-ignore)"
+            exit 1
+          fi
+          grep -q '^src/Lapis.php$' /tmp/files.txt
+          grep -q '^resources/editor/editor.js$' /tmp/files.txt
+          grep -q '^resources/editor/page.css$' /tmp/files.txt
+
+      - name: Boot without dev dependencies
+        run: |
+          composer install --no-interaction --no-progress --no-dev
+          php tests/Fixtures/site/lapis routes
+
+  databases:
+    name: ${{ matrix.database }}
+    runs-on: ubuntu-latest
+    needs: tests
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: mysql
+            port: 3306
+            username: root
+          - database: pgsql
+            port: 5432
+            username: postgres
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: lapis
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -plapis" --health-interval=5s --health-retries=20
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: lapis
+        ports: ['5432:5432']
+        options: --health-cmd=pg_isready --health-interval=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: ${{ matrix.port }}
+      DB_USERNAME: ${{ matrix.username }}
+      DB_PASSWORD: lapis
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite, pdo_mysql, pdo_pgsql, dom, intl, gd
+          coverage: none
+
+      - name: Composer
+        run: composer install --no-interaction --no-progress
+
+      - name: Pest
+        run: vendor/bin/pest -c phpunit.${{ matrix.database }}.xml
+
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite, dom, intl, gd
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: |
+          composer install --no-interaction --no-progress
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Playwright
+        run: npx playwright test
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright
+          path: |
+            test-results/
+            tests/Fixtures/site/storage/logs/

@@ -1,0 +1,8 @@
+# The site's own Hungarian texts (TranslationsTest): it overrides Lapis's and a plugin's, and adds its own.
+lapis:
+  auth:
+    back_site: "Vissza a honlapra"
+opening_hours:
+  reason: "Indok"
+site:
+  welcome: "Üdv, {$name}!"

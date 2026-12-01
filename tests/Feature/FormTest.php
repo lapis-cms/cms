@@ -1,0 +1,225 @@
+<?php
+
+declare(strict_types=1);
+
+use Lapis\Assets\HttpFetcher;
+use Lapis\Assets\HttpResult;
+use Lapis\Database\Db;
+use Lapis\Forms\Captcha;
+use Lapis\Forms\SpamGuard;
+use Lapis\Forms\Submissions;
+use Lapis\Forms\Turnstile;
+use Lapis\Tests\Helpers;
+
+it('renders the form with editable labels and spam traps', function () {
+    $html = (string) $this->visit('/form-page')->assertOk()->body;
+
+    expect($html)
+        ->toContain('<div class="lapis-form" id="form-contact">')
+        ->toContain('action="/_lapis/forms/contact"')
+        ->toContain('hx-post="/_lapis/forms/contact"')
+        ->toContain('hx-target="this"')
+        ->toContain('hx-swap="innerHTML"')
+        ->toContain('hx-select="form &gt; *"')
+        ->toContain('class="contact"')
+        ->toContain('<div class="two"><label><span class="form-label">N')
+        ->toContain('name="_website"')
+        ->toContain('name="_t"')
+        ->toContain('<option value="appointment">')
+        ->toContain('aria-describedby="form-contact-phone-help"');
+
+    $this->actingAsEditor();
+    expect((string) $this->visit('/form-page')->body)->toContain('data-lapis-block="form.contact.name.label"')->toContain('data-lapis-block="form.contact.submit"');
+});
+
+it('stores a valid submission and notifies by e-mail and webhook', function () {
+    $mail = $this->fakeMail();
+    $http = $this->fakeHttp();
+
+    $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...[]]), headers: [
+        'Referer' => 'https://example.test/form-page',
+        'Host' => 'example.test',
+    ])->assertRedirect('/form-page?form=contact#form-contact');
+
+    $stored = $this->container->get(Submissions::class)->list('contact');
+    expect($stored)
+        ->toHaveCount(1)
+        ->and($stored[0]['data'])
+        ->toMatchArray(['name' => 'Test User', 'privacy' => true, 'message' => "Hello!\nI would like an appointment."])
+        ->and($stored[0]['data'])
+        ->not->toHaveKey('_t');
+
+    expect($mail->sent)
+        ->toHaveCount(1)
+        ->and($mail->sent[0]->to)
+        ->toBe(['office@example.com', 'owner@example.com'])
+        ->and($mail->sent[0]->replyTo)
+        ->toBe('user@example.com')
+        ->and($mail->sent[0]->text)
+        ->toContain('I would like an appointment');
+    expect($http->posted[0]['url'])->toBe('https://hooks.example.com/lapis')->and($http->posted[0]['body']['data']['email'])->toBe('user@example.com');
+
+    // Back on the page (not from the page cache): the success message.
+    $this->assertSeeText($this->visit('/form-page', ['form' => 'contact'])->assertOk(), 'Thank you!');
+    $this->assertDontSeeText($this->visit('/form-page', ['form' => 'contact']), 'Thank you!'); // shown once
+});
+
+it('shows errors per field and keeps the input', function () {
+    $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...['email' => 'not-an-email', 'topic' => 'other', 'privacy' => '']]), headers: [
+        'Referer' => 'https://example.test/form-page',
+        'Host' => 'example.test',
+    ]);
+
+    $html = html_entity_decode((string) $this->visit('/form-page', ['form' => 'contact'])->body);
+
+    expect($html)
+        ->toContain('This does not look like a valid e-mail address.')
+        ->toContain('Choose one of the options.')
+        ->toContain('Please tick this box.')
+        ->toContain('value="Test User"')
+        ->toContain('aria-invalid="true"');
+    expect($this->container->get(Submissions::class)->list('contact'))->toBeEmpty();
+});
+
+it('answers htmx with the form in place', function () {
+    $errorResponse = $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...['name' => '']]), headers: [
+        'HX-Request' => 'true',
+    ])->assertOk();
+    $errors = (string) $errorResponse->body;
+    expect($errors)->toStartWith('<div class="lapis-form" id="form-contact">')->toContain('Please fill in this field.');
+    $errorResponse->assertDoesNotHaveHeader('HX-Retarget');
+
+    $successResponse = $this->http
+        ->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...[]]), headers: ['HX-Request' => 'true'])
+        ->assertOk()
+        ->assertHeaderContains('HX-Retarget', 'closest .lapis-form')
+        ->assertHeaderContains('HX-Reswap', 'outerHTML')
+        ->assertHeaderContains('HX-Reselect', '.lapis-form');
+    $success = (string) $successResponse->body;
+    expect(html_entity_decode($success))->toContain('<div class="done" role="status">')->toContain('Thank you!');
+});
+
+it('silently drops spam: honeypot, missing or too fresh token', function (array $overrides) {
+    $mail = $this->fakeMail();
+
+    if (($overrides[SpamGuard::STAMP] ?? null) === 'FRESH') {
+        $overrides[SpamGuard::STAMP] = $this->container->get(SpamGuard::class)->token();
+    }
+
+    $response = (string) $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...$overrides]), headers: [
+        'HX-Request' => 'true',
+    ])->assertOk()->body;
+
+    expect(html_entity_decode($response))->toContain('Thank you!');
+    expect($this->container->get(Submissions::class)->list('contact'))->toBeEmpty()->and($mail->sent)->toBeEmpty();
+})->with([
+    'honeypot' => [[SpamGuard::HONEYPOT => 'http://spam.example']],
+    'no token' => [[SpamGuard::STAMP => '']],
+    'forged token' => [[SpamGuard::STAMP => (time() - 60) . '.hamis']],
+    'too fast' => [[SpamGuard::STAMP => 'FRESH']],
+]);
+
+it('limits submissions per IP', function () {
+    $this->http->fromIp('203.0.113.20');
+
+    foreach (range(1, end: 3) as $_) {
+        $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...[]]), headers: ['HX-Request' => 'true']);
+    }
+
+    $html = html_entity_decode((string) $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...[]]), headers: ['HX-Request' => 'true'])->body);
+    expect($html)->toContain('Too many submissions')->and($this->container->get(Submissions::class)->list('contact'))->toHaveCount(3);
+});
+
+it('never redirects to another site after a submission', function () {
+    $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...['name' => '']]), headers: [
+        'Referer' => 'https://evil.example/x',
+    ])->assertRedirect('/?form=contact#form-contact');
+});
+
+it('gives editors the submissions, read state, CSV and deletion', function () {
+    $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...[]]), headers: ['HX-Request' => 'true']);
+    $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...['name' => '=HYPERLINK("x")']]), headers: ['HX-Request' => 'true']);
+    $this->actingAsEditor();
+
+    $forms = $this->http->get('/_lapis/api/forms')->assertOk()->body['items'];
+    expect($forms[0])->toMatchArray(['name' => 'contact', 'title' => 'Contact', 'total' => 2, 'unread' => 2]);
+
+    $items = $this->http->get('/_lapis/api/forms/submissions', ['form' => 'contact'])->body['items'];
+    $this->api()->post('forms/read', ['id' => $items[0]['id']])->assertOk();
+    expect($this->http->get('/_lapis/api/forms')->body['items'][0]['unread'])->toBe(1);
+
+    $csv = (string) $this->http->get('/_lapis/api/forms/export', ['form' => 'contact'])->assertOk()->body;
+    expect($csv)
+        ->toStartWith("\xEF\xBB\xBF")
+        ->toContain('Name;"E-mail address"')
+        ->toContain("'=HYPERLINK") // no formulas from visitors in a spreadsheet
+        ->toContain("\"'+36 30 123 4567\""); // a leading + would be a formula in Excel too
+
+    $this->api()->post('forms/delete', ['id' => $items[0]['id']])->assertOk();
+    expect($this->container->get(Submissions::class)->list('contact'))->toHaveCount(1);
+});
+
+it('deletes submissions after the retention period', function () {
+    $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...[]]), headers: ['HX-Request' => 'true']);
+    $this->container->get(Db::class)->run("UPDATE form_submissions SET created_at = '2000-01-01 00:00:00'");
+
+    $this->console->call('forms:prune')->assertSuccess()->assertContains('1 old submissions deleted');
+    expect($this->container->get(Submissions::class)->list('contact'))->toBeEmpty();
+});
+
+it('answers 404 for unknown forms', function () {
+    $this->http->post('/_lapis/forms/nincs', Helpers::formInput([...$this->formToken(), ...[]]))->assertNotFound();
+});
+
+it('asks the captcha: its widget in the form, a failed answer refused, a passed one stored', function () {
+    $http = $this->fakeHttp(['challenges.cloudflare.com/turnstile/v0/siteverify' => '{"success":false}']);
+    Helpers::withCaptcha($this->container, new Turnstile('site-key', 'secret'));
+
+    expect((string) $this->visit('/form-page')->body)->toContain('<div class="cf-turnstile" data-sitekey="site-key"></div>');
+
+    $post = fn (array $input): string => html_entity_decode((string) $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...$input]), headers: [
+        'HX-Request' => 'true',
+    ])->body);
+
+    expect($post([]))->toContain('Please try again'); // no answer at all
+    expect($post(['cf-turnstile-response' => 'wrong']))->toContain('Please try again');
+    // @mago-expect lint:no-literal-password made-up test data, no real secret.
+    expect($http->posted[0]['body'])->toMatchArray(['secret' => 'secret', 'response' => 'wrong']);
+    expect($this->container->get(Submissions::class)->list('contact'))->toBeEmpty();
+
+    $http->respond('challenges.cloudflare.com/turnstile/v0/siteverify', '{"success":true}');
+    expect($post(['cf-turnstile-response' => 'right']))->toContain('Thank you!');
+    expect($this->container->get(Submissions::class)->list('contact'))->toHaveCount(1);
+});
+
+it('lets a submission through when the captcha service does not answer', function () {
+    Helpers::withCaptcha($this->container, new class implements Captcha {
+        public function enabled(): bool
+        {
+            return true;
+        }
+
+        public function widget(): string
+        {
+            return '';
+        }
+
+        public function verify(array $input, ?string $ip, HttpFetcher $http): ?bool
+        {
+            return null;
+        }
+    });
+
+    $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...[]]), headers: ['HX-Request' => 'true'])->assertOk();
+
+    expect($this->container->get(Submissions::class)->list('contact'))
+        ->toHaveCount(1)
+        ->and(new HttpResult(0)->verdict())
+        ->toBeNull()
+        ->and(new HttpResult(503)->verdict())
+        ->toBeNull()
+        ->and(new HttpResult(200, '{"success":true}')->verdict())
+        ->toBeTrue()
+        ->and(new HttpResult(400, 'nonsense')->verdict())
+        ->toBeFalse();
+});

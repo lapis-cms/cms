@@ -1,0 +1,522 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lapis\View;
+
+use InvalidArgumentException;
+use Lapis\Assets\AssetMapper;
+use Lapis\Assets\ImportMap;
+use Lapis\Auth\Auth;
+use Lapis\Content\BlockRepository;
+use Lapis\Content\BlockTypes;
+use Lapis\Content\BuiltInBlock;
+use Lapis\Content\Page;
+use Lapis\Content\PageRepository;
+use Lapis\Content\Preview;
+use Lapis\Data\DataRegistry;
+use Lapis\Data\Records;
+use Lapis\Database\Db;
+use Lapis\LapisConfig;
+use Lapis\Media\ImageSize;
+use Lapis\Media\Variants;
+use Lapis\Settings\Settings;
+use Lapis\Support\Value;
+use Lapis\Validation\ValueType;
+use Tempest\Container\Singleton;
+use Tempest\Http\Request;
+use Tempest\Support\Html\HtmlString;
+use Tempest\Support\Paginator\PaginatedData;
+use Tempest\Support\Paginator\Paginator;
+
+use function array_filter;
+use function array_key_exists;
+use function array_keys;
+use function array_pop;
+use function array_slice;
+use function array_values;
+use function count;
+use function end;
+use function http_build_query;
+use function is_array;
+use function is_iterable;
+use function is_numeric;
+use function is_scalar;
+use function is_string;
+use function max;
+use function parse_url;
+use function str_contains;
+use function str_starts_with;
+use function Tempest\Container\get;
+use function trim;
+
+use const PHP_URL_HOST;
+use const PHP_URL_PATH;
+
+/**
+ * The per-request view helper, available as `$cms` in pages and components
+ * (or via `Lapis\cms()`).
+ */
+#[Singleton]
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods the $cms helper of templates: its public API is this list of small methods.
+final class Cms
+{
+    /** The page being rendered, null outside a page. */
+    public ?Page $page = null;
+
+    /** @var array<string, string> */
+    public array $params = [];
+
+    /** The services behind the helper. */
+    // @mago-expect lint:excessive-parameter-list autowired services, never called by hand.
+    public function __construct(
+        private readonly Auth $auth,
+        private readonly BlockRepository $blocks,
+        private readonly PageRepository $pageRepository,
+        private readonly Settings $settings,
+        private readonly AssetMapper $assets,
+        private readonly ImportMap $importMap,
+        public readonly LapisConfig $config,
+        private readonly BlockTypes $blockTypes,
+    ) {}
+
+    /** Signed in and edit mode switched on: blocks get editor attributes. */
+    public function isEditing(): bool
+    {
+        return $this->auth->editMode();
+    }
+
+    /** Signed in (drafts are visible). */
+    public function isEditor(): bool
+    {
+        return $this->auth->check();
+    }
+
+    /** @var list<array{0: RepeatView, 1: string}> the repeat items being rendered, innermost last */
+    private array $items = [];
+
+    /**
+     * @internal Used by <x-repeat>.
+     *
+     * @param iterable<array-key, mixed> $attributes
+     */
+    public function repeatView(string $name, bool $global, iterable $attributes): RepeatView
+    {
+        $attrs = Value::named($attributes);
+
+        [$scope, $name] = $this->placement($name, $global);
+
+        $defaults = [];
+        /** @var mixed $items */
+        $items = $attrs['items'] ?? null;
+        $i = 0;
+
+        /** @var mixed $item */
+        foreach (is_iterable($items) ? $items : [] as $item) {
+            $defaults['d' . $i++] = is_array($item) ? Value::named($item) : ['title' => is_scalar($item) ? (string) $item : ''];
+        }
+
+        /** @var mixed $stored */
+        $stored = $this->blockValue($scope, $name);
+
+        return new RepeatView(
+            name: $name,
+            scope: $scope,
+            ids: is_array($stored) ? array_values(array_filter($stored, is_string(...))) : array_keys($defaults),
+            defaults: $defaults,
+            editing: $this->isEditing(),
+            hasDraft: $this->isEditor() && $this->blocks->hasDraft($scope, $name),
+            attributes: $attrs,
+        );
+    }
+
+    /**
+     * Records of a data table (data/{name}.php): $cms->data('products')->where('available', true)->get().
+     *
+     * @throws InvalidArgumentException no such table
+     */
+    public function data(string $table): Records
+    {
+        $definition = get(DataRegistry::class)->get($table) ?? throw new InvalidArgumentException("No data table \"{$table}\" (data/{$table}.php)");
+
+        return new Records($definition, get(Db::class));
+    }
+
+    /** Data of the repeat item being rendered: {{ $cms->item('color', '#ccc') }}. */
+    public function item(string $key, mixed $default = null): mixed
+    {
+        if ([] === $this->items) {
+            return $default;
+        }
+
+        [$repeat, $id] = end($this->items);
+
+        return $repeat->data($id)[$key] ?? $default;
+    }
+
+    /** @internal Used by the components. */
+    public function enterItem(RepeatView $repeat, string $id): void
+    {
+        $this->items[] = [$repeat, $id];
+    }
+
+    /** @internal Used by the components. */
+    public function leaveItem(): void
+    {
+        array_pop($this->items);
+    }
+
+    /**
+     * Scope and full name of a block: inside a repeat item it belongs to the
+     * item ("prices.d0.title") and to the repeat's scope.
+     *
+     * @return array{0: string, 1: string}
+     */
+    // @mago-expect lint:no-boolean-flag-parameter whether the block is global: the global attribute of <x-block>, handed on.
+    private function placement(string $name, bool $global): array
+    {
+        if ([] !== $this->items) {
+            [$repeat, $id] = end($this->items);
+
+            return [$repeat->scope, "{$repeat->name}.{$id}.{$name}"];
+        }
+
+        return [$global ? BlockRepository::GLOBAL : $this->page?->scope() ?? BlockRepository::GLOBAL, $name];
+    }
+
+    /**
+     * @internal Used by the components.
+     *
+     * @param iterable<array-key, mixed> $attributes
+     */
+    public function blockView(string $name, string $type, bool $global, iterable $attributes): BlockView
+    {
+        $kind = $this->blockTypes->forTemplate($type);
+        $attrs = Value::named($attributes);
+
+        // Inside a repeat item: the item's data is the default ("title" => …), images take it as src.
+        if ([] !== $this->items) {
+            [$repeat, $id] = end($this->items);
+            /** @var mixed $default */
+            $default = $repeat->data($id)[$name] ?? null;
+
+            if (is_scalar($default) && ! array_key_exists('default', $attrs)) {
+                BuiltInBlock::Image === $kind ? ($attrs['src'] ??= (string) $default) : ($attrs['default'] = (string) $default);
+            }
+        }
+
+        [$scope, $name] = $this->placement($name, $global);
+
+        // Cleaned by the type the template gives, whatever type it was saved under:
+        // the view and the image variant both work from the cleaned value.
+        /** @var mixed $stored */
+        $stored = $this->blockValue($scope, $name);
+        /** @var mixed $value */
+        $value = null === $stored ? null : $kind->clean($stored);
+        /** @var mixed $src */
+        $src = is_array($value) && $kind->hasValue($value) ? $value['src'] ?? '' : $attrs['src'] ?? '';
+
+        return new BlockView(
+            name: $name,
+            kind: $kind,
+            scope: $scope,
+            value: $value,
+            editing: $this->isEditing(),
+            hasDraft: $this->isEditor() && $this->blocks->hasDraft($scope, $name),
+            attributes: $attrs,
+            sources: BuiltInBlock::Image === $kind ? $this->imageSources(is_scalar($src) ? (string) $src : '', $attrs) : null,
+        );
+    }
+
+    /**
+     * Variant of the block's image for this place (see Lapis\Media\Variants).
+     *
+     * @param string $src the cleaned block's address, or the template's default
+     * @param array<string, mixed> $attributes
+     * @return array{src: string, srcset: ?string, width: int, height: int}|null
+     */
+    private function imageSources(string $src, array $attributes): ?array
+    {
+        return '' === $src ? null : $this->imageVariant($src, $attributes['size'] ?? null, $attributes['fit'] ?? null);
+    }
+
+    /**
+     * Variant URLs for an uploaded image: `$cms->imageVariant($url, '800x450')`.
+     * Without a size the image is still re-encoded, at most imageMaxWidth wide.
+     *
+     * @return array{src: string, srcset: ?string, width: int, height: int}|null
+     */
+    public function imageVariant(string $src, mixed $size = null, mixed $fit = null): ?array
+    {
+        try {
+            $imageSize = is_string($size) && '' !== $size
+                ? ImageSize::parse($size, is_string($fit) ? $fit : null, $this->config->imageSizes)
+                : new ImageSize($this->config->imageMaxWidth, null, 'contain');
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+
+        return get(Variants::class)->sources($src, $imageSize);
+    }
+
+    /** @internal Used by the components. */
+    public function blockValue(string $scope, string $name): mixed
+    {
+        // A preview link shows the drafts of its page (and the shared blocks on it).
+        $editor = $this->isEditor();
+        $previewing = get(Preview::class)->active();
+        $draft = $editor || $previewing && (BlockRepository::GLOBAL === $scope || $scope === $this->page?->scope());
+
+        return $this->blocks->value($scope, $name, draft: $draft);
+    }
+
+    /** Value of a global block (`<x-block global>`). */
+    public function global(string $name, mixed $default = null): mixed
+    {
+        return $this->blockValue(BlockRepository::GLOBAL, $name) ?? $default;
+    }
+
+    /** A setting's value. */
+    public function setting(string $key, mixed $default = null): mixed
+    {
+        return $this->settings->get($key, $default);
+    }
+
+    /** The versioned URL of a file in assets/. */
+    public function asset(string $path): string
+    {
+        return $this->assets->url($path);
+    }
+
+    /**
+     * Rendered import map + entrypoint module tags.
+     *
+     * @param string|list<string> $entrypoints
+     */
+    public function importmap(string|array $entrypoints = 'app'): HtmlString
+    {
+        return new HtmlString($this->importMap->render(is_string($entrypoints) ? [$entrypoints] : $entrypoints));
+    }
+
+    /**
+     * Lists page records, e.g. blog posts:  $cms->pages(under: 'blog', type: 'post')
+     * Drafts are included for logged in editors.
+     *
+     * @return list<Page>
+     */
+    public function pages(?string $under = null, ?string $type = null, string $order = 'newest', int $limit = 0, int $offset = 0): array
+    {
+        return $this->pageRepository->query($under, $type, includeDrafts: $this->isEditor(), order: $order, limit: $limit, offset: $offset);
+    }
+
+    /**
+     * Paginates an array of items, reading ?page= (or $param) when $page is null.
+     *
+     * @template T
+     *
+     * @param array<array-key, T> $items
+     *
+     * @return PaginatedData<T>
+     */
+    public function paginate(array $items, int $perPage = 20, ?int $page = null, string $param = 'page', int $maxLinks = 7): PaginatedData
+    {
+        $list = array_values($items);
+        $current = $this->pageNumber($page, $param);
+
+        return new Paginator(totalItems: count($list), itemsPerPage: max(1, $perPage), currentPage: $current, maxLinks: max(1, $maxLinks))->paginateWith(
+            /** @return list<T> */
+            static fn (int $limit, int $offset): array => array_slice($list, $offset, $limit),
+        );
+    }
+
+    /**
+     * Paginates page records matching the filters, reading ?page= (or $param) when $page is null.
+     *
+     * @return PaginatedData<Page>
+     */
+    // @mago-expect lint:excessive-parameter-list the filters of $cms->pages() plus pagination, passed by name from templates.
+    public function paginatePages(
+        ?string $under = null,
+        ?string $type = null,
+        string $order = 'newest',
+        int $perPage = 20,
+        ?int $page = null,
+        string $param = 'page',
+        int $maxLinks = 7,
+    ): PaginatedData {
+        $editors = $this->isEditor();
+        $total = $this->pageRepository->count($under, $type, includeDrafts: $editors);
+        $current = $this->pageNumber($page, $param);
+
+        return new Paginator(totalItems: $total, itemsPerPage: max(1, $perPage), currentPage: $current, maxLinks: max(1, $maxLinks))->paginateWith(
+            /** @return list<Page> */
+            fn (int $limit, int $offset): array => $this->pageRepository->query($under, $type, includeDrafts: $editors, order: $order, limit: $limit, offset: $offset),
+        );
+    }
+
+    /**
+     * URL of a pagination page for the current path, omitting ?page=1 and keeping
+     * existing query parameters unless $preserve is false.
+     */
+    // @mago-expect lint:no-boolean-flag-parameter a template helper: $cms->pageUrl($n, preserve: false) reads best with the flag.
+    public function pageUrl(int $page, string $param = 'page', bool $preserve = true): string
+    {
+        $path = '/' . trim((string) parse_url($this->request()->uri, PHP_URL_PATH), characters: '/');
+        $query = $preserve ? $this->request()->query : [];
+        unset($query[$param]);
+
+        if ($page > 1) {
+            $query[$param] = (string) $page;
+        }
+
+        return [] === $query ? $path : $path . '?' . http_build_query($query);
+    }
+
+    /** Resolves a positive page number from an explicit argument or the request query. */
+    private function pageNumber(?int $page, string $param): int
+    {
+        if (null !== $page) {
+            return max(1, $page);
+        }
+
+        /** @var mixed $raw */
+        $raw = $this->query($param, 1);
+
+        return is_numeric($raw) ? max(1, (int) $raw) : 1;
+    }
+
+    /** The page record at a path; a draft only for editors. */
+    public function find(string $path): ?Page
+    {
+        $page = $this->pageRepository->findByPath($path);
+        $editor = $this->isEditor();
+
+        return null !== $page && ($editor || $page->isPublished()) ? $page : null;
+    }
+
+    /**
+     * The main menu: published pages marked "Show in menu" (Page panel),
+     * in their order; without any, the `menu` setting (or the one named).
+     *
+     * @return list<array{label: string, url: string, active: bool}>
+     */
+    public function menu(?string $setting = 'menu'): array
+    {
+        $pages = array_filter($this->pageRepository->query(order: 'sort'), static fn (Page $p): bool => ValueType::yes($p->meta('in_menu')));
+        $items = [];
+
+        foreach ($pages as $p) {
+            /** @var mixed $label */
+            $label = $p->meta('menu_label');
+            $items[] = ['label' => is_string($label) && '' !== $label ? $label : $p->title, 'url' => $p->url()];
+        }
+
+        if ([] === $items && null !== $setting) {
+            /** @var mixed $menu */
+            $menu = $this->setting($setting, []);
+
+            /** @var mixed $item */
+            foreach (is_array($menu) ? $menu : [] as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+
+                $items[] = ['label' => Value::text($item['label'] ?? ''), 'url' => Value::text($item['url'] ?? '#')];
+            }
+        }
+
+        $menu = [];
+
+        foreach ($items as $item) {
+            $item['active'] = $this->active($item['url']);
+            $menu[] = $item;
+        }
+
+        return $menu;
+    }
+
+    /**
+     * Whether a link points to the current page (or, unless $exact, above it).
+     * Links to a part of a page (/#about) and to other sites are never active.
+     */
+    // @mago-expect lint:no-boolean-flag-parameter a template helper: $cms->active($url, exact: true) reads best with the flag.
+    public function active(string $url, bool $exact = false): bool
+    {
+        if (str_contains($url, '#') || parse_url($url, PHP_URL_HOST) !== null) {
+            return false;
+        }
+
+        $current = '/' . trim($this->page->path ?? '', characters: '/');
+        $url = '/' . trim((string) parse_url($url, PHP_URL_PATH), characters: '/');
+
+        return $exact || '/' === $url ? $current === $url : $current === $url || str_starts_with($current, "{$url}/");
+    }
+
+    /** The page title with the site's name, for <title>. */
+    public function title(?string $separator = ' – '): string
+    {
+        $site = (string) $this->setting('site_name', '');
+        $title = $this->page->title ?? '';
+
+        if ('' === $title || '' === $this->page?->path) {
+            return '' === $site ? $title : $site;
+        }
+
+        return '' !== $site && null !== $separator ? $title . $separator . $site : $title;
+    }
+
+    /** The current request. */
+    public function request(): Request
+    {
+        return get(Request::class);
+    }
+
+    /** Query string value, e.g. `$cms->query('page', 1)`. */
+    public function query(string $key, mixed $default = null): mixed
+    {
+        return $this->request()->query[$key] ?? $default;
+    }
+
+    /**
+     * True for requests made by htmx (HX-Request header). Templates can use it
+     * to return just a fragment:  <?php if ($cms->htmx()): ?> … <?php else: ?> <x-layout> … <?php endif ?>
+     * Pass a target id to check which element asked: `$cms->htmx('posts')`.
+     */
+    public function htmx(?string $target = null): bool
+    {
+        $htmx = $this->htmxRequest();
+
+        if (! $htmx) {
+            return false;
+        }
+
+        $asked = $this->htmxTarget();
+
+        return null === $target || $asked === $target;
+    }
+
+    /** The id of the element an htmx request (not a boosted link) will swap, if it names one. */
+    public function htmxTarget(): ?string
+    {
+        $htmx = $this->htmxRequest();
+        $target = $this->request()->headers->get('hx-target');
+
+        return $htmx && is_string($target) && '' !== $target ? $target : null;
+    }
+
+    /** Whether htmx sent the request, not as a boosted link (a whole page). */
+    private function htmxRequest(): bool
+    {
+        $headers = $this->request()->headers;
+        $request = $headers->get('hx-request');
+        $boosted = $headers->get('hx-boosted');
+
+        return 'true' === $request && 'true' !== $boosted;
+    }
+
+    /** The site's locale. */
+    public function locale(): string
+    {
+        return $this->config->locale;
+    }
+}

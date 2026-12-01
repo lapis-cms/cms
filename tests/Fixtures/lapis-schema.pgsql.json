@@ -1,0 +1,830 @@
+{
+    "audit_log": {
+        "columns": [
+            {
+                "name": "action",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "created_at",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "detail",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "subject",
+                "type": "text",
+                "notnull": true,
+                "default": "''::text",
+                "pk": 0
+            },
+            {
+                "name": "url",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "user_id",
+                "type": "integer",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "user_name",
+                "type": "text",
+                "notnull": true,
+                "default": "''::text",
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "created_at"
+                ],
+                "unique": false
+            },
+            {
+                "columns": [
+                    "user_id",
+                    "created_at"
+                ],
+                "unique": false
+            }
+        ]
+    },
+    "blocks": {
+        "columns": [
+            {
+                "name": "draft",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "has_draft",
+                "type": "integer",
+                "notnull": true,
+                "default": "0",
+                "pk": 0
+            },
+            {
+                "name": "name",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 2
+            },
+            {
+                "name": "scope",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "type",
+                "type": "text",
+                "notnull": true,
+                "default": "'text'::text",
+                "pk": 0
+            },
+            {
+                "name": "updated_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "updated_by",
+                "type": "integer",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "value",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
+    "data_tables": {
+        "columns": [
+            {
+                "name": "name",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "schema",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "updated_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
+    "form_submissions": {
+        "columns": [
+            {
+                "name": "created_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "data",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "form",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "read_at",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "form",
+                    "id"
+                ],
+                "unique": false
+            }
+        ]
+    },
+    "lapis_meta": {
+        "columns": [
+            {
+                "name": "key",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "value",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
+    "login_attempts": {
+        "columns": [
+            {
+                "name": "at",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "email",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "ip",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": [
+            {
+                "columns": [
+                    "ip",
+                    "at"
+                ],
+                "unique": false
+            }
+        ]
+    },
+    "not_found": {
+        "columns": [
+            {
+                "name": "first_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "hits",
+                "type": "integer",
+                "notnull": true,
+                "default": "1",
+                "pk": 0
+            },
+            {
+                "name": "last_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "path",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "referrer",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
+    "pages": {
+        "columns": [
+            {
+                "name": "created_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "description",
+                "type": "text",
+                "notnull": true,
+                "default": "''::text",
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "meta",
+                "type": "text",
+                "notnull": true,
+                "default": "'{}'::text",
+                "pk": 0
+            },
+            {
+                "name": "path",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "published_at",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "sort",
+                "type": "integer",
+                "notnull": true,
+                "default": "0",
+                "pk": 0
+            },
+            {
+                "name": "status",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": "'draft'::character varying",
+                "pk": 0
+            },
+            {
+                "name": "title",
+                "type": "text",
+                "notnull": true,
+                "default": "''::text",
+                "pk": 0
+            },
+            {
+                "name": "type",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": "'page'::character varying",
+                "pk": 0
+            },
+            {
+                "name": "updated_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "path"
+                ],
+                "unique": true
+            },
+            {
+                "columns": [
+                    "type",
+                    "status"
+                ],
+                "unique": false
+            }
+        ]
+    },
+    "password_resets": {
+        "columns": [
+            {
+                "name": "created_at",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "ip",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "token_hash",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "user_id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
+    "rate_limits": {
+        "columns": [
+            {
+                "name": "expires_at",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "hits",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "key",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "window_start",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
+    "redirects": {
+        "columns": [
+            {
+                "name": "auto",
+                "type": "integer",
+                "notnull": true,
+                "default": "0",
+                "pk": 0
+            },
+            {
+                "name": "created_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "from_path",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "hits",
+                "type": "integer",
+                "notnull": true,
+                "default": "0",
+                "pk": 0
+            },
+            {
+                "name": "last_hit_at",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "status",
+                "type": "integer",
+                "notnull": true,
+                "default": "301",
+                "pk": 0
+            },
+            {
+                "name": "to_url",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
+    "revisions": {
+        "columns": [
+            {
+                "name": "created_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "created_by",
+                "type": "integer",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "name",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "scope",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "value",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "scope",
+                    "name",
+                    "id"
+                ],
+                "unique": false
+            }
+        ]
+    },
+    "schedules": {
+        "columns": [
+            {
+                "name": "created_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "created_by",
+                "type": "integer",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "publish_at",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "scope",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
+    "settings": {
+        "columns": [
+            {
+                "name": "key",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "updated_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "value",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
+    "uploads": {
+        "columns": [
+            {
+                "name": "alt",
+                "type": "text",
+                "notnull": true,
+                "default": "''::text",
+                "pk": 0
+            },
+            {
+                "name": "caption",
+                "type": "text",
+                "notnull": true,
+                "default": "''::text",
+                "pk": 0
+            },
+            {
+                "name": "created_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "focus_x",
+                "type": "double precision",
+                "notnull": true,
+                "default": "0.5",
+                "pk": 0
+            },
+            {
+                "name": "focus_y",
+                "type": "double precision",
+                "notnull": true,
+                "default": "0.5",
+                "pk": 0
+            },
+            {
+                "name": "height",
+                "type": "integer",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "mime",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "original_name",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "path",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "size",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "updated_at",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "width",
+                "type": "integer",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "path"
+                ],
+                "unique": true
+            }
+        ]
+    },
+    "users": {
+        "columns": [
+            {
+                "name": "created_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "disabled_at",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "email",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "last_login_at",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "name",
+                "type": "text",
+                "notnull": true,
+                "default": "''::text",
+                "pk": 0
+            },
+            {
+                "name": "password",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "password_changed_at",
+                "type": "integer",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "role",
+                "type": "text",
+                "notnull": true,
+                "default": "'admin'::text",
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "email"
+                ],
+                "unique": true
+            }
+        ]
+    }
+}

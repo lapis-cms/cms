@@ -1,0 +1,8 @@
+/vendor/
+/composer.lock
+/.phpunit.cache/
+# written by the tests when missing
+/.env
+/node_modules/
+/test-results/
+/playwright-report/

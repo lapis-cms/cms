@@ -1,0 +1,15 @@
+{
+    "name": "lapis/test-plugin",
+    "description": "The fixture of the plugin tests: every extension point of the plugin API of the plugin API",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.5",
+        "lapis/cms": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Lapis\\TestPlugin\\": "src/"
+        }
+    }
+}

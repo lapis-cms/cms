@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+         cacheDirectory=".phpunit.cache">
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
+    <php>
+        <env name="ENVIRONMENT" value="testing"/>
+        <!-- The whole suite on PostgreSQL: vendor/bin/pest -c phpunit.pgsql.xml. Override DB_* in the environment if needed. -->
+        <env name="DB_CONNECTION" value="pgsql"/>
+        <env name="DB_HOST" value="127.0.0.1" force="false"/>
+        <env name="DB_PORT" value="5432" force="false"/>
+        <env name="DB_DATABASE" value="lapis_test" force="false"/>
+        <env name="DB_USERNAME" value="postgres" force="false"/>
+        <env name="DB_PASSWORD" value="lapis" force="false"/>
+        <!-- Hundreds of kernel boots in one process; a web request needs 2–3 MB. -->
+        <ini name="memory_limit" value="1G"/>
+    </php>
+</phpunit>

@@ -1,0 +1,70 @@
+/*
+ * Lapis editor page styles (document scope).
+ *
+ * Loaded into the edited page itself: font faces (@font-face does not work
+ * inside a shadow root) and outlines / editing affordances for editable blocks.
+ */
+
+@font-face { font-family: "Lapis Grotesk"; font-weight: 400; font-display: swap; src: url(/_lapis/fonts/schibsted-grotesk-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212; }
+@font-face { font-family: "Lapis Grotesk"; font-weight: 400; font-display: swap; src: url(/_lapis/fonts/schibsted-grotesk-latin-ext-400-normal.woff2) format("woff2"); unicode-range: U+0100-02AF, U+1E00-1EFF, U+20A0-20C0, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Lapis Grotesk"; font-weight: 500; font-display: swap; src: url(/_lapis/fonts/schibsted-grotesk-latin-500-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212; }
+@font-face { font-family: "Lapis Grotesk"; font-weight: 500; font-display: swap; src: url(/_lapis/fonts/schibsted-grotesk-latin-ext-500-normal.woff2) format("woff2"); unicode-range: U+0100-02AF, U+1E00-1EFF, U+20A0-20C0, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Lapis Grotesk"; font-weight: 700; font-display: swap; src: url(/_lapis/fonts/schibsted-grotesk-latin-700-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212; }
+@font-face { font-family: "Lapis Grotesk"; font-weight: 700; font-display: swap; src: url(/_lapis/fonts/schibsted-grotesk-latin-ext-700-normal.woff2) format("woff2"); unicode-range: U+0100-02AF, U+1E00-1EFF, U+20A0-20C0, U+2C60-2C7F, U+A720-A7FF; }
+
+/* No border-radius here: it would override the site's own (a rounded button turning square while editing). */
+html.lapis-editing [data-lapis-block] {
+    outline: 1.5px dashed transparent;
+    outline-offset: 5px;
+    transition: outline-color .12s;
+    cursor: text;
+}
+
+/* "+ Add item" inside an empty <x-repeat> (in the page, not in the shadow UI). */
+.lp-repeat-empty { font: 600 14px/1 system-ui, sans-serif; padding: 10px 16px; border: 0; border-radius: 8px; background: #e4e9fb; color: #23398c; cursor: pointer; }
+
+html.lapis-editing [data-lapis-repeat] > [data-lapis-item]:hover { outline: 1px dashed rgb(35 57 140 / .45); outline-offset: 4px; }
+
+/* SEO check: "Show" highlights images without alt text. */
+.lapis-flash { outline: 3px solid #c5221f !important; outline-offset: 3px; transition: outline-color .3s; }
+
+html.lapis-editing [data-lapis-block]:hover {
+    outline-color: rgb(35 57 140 / .5);
+}
+
+html.lapis-editing [data-lapis-draft] {
+    outline: 2px dotted rgb(35 57 140 / .55);
+}
+
+html.lapis-editing [data-lapis-block]:focus,
+html.lapis-editing [data-lapis-block].lapis-active {
+    outline: 2px solid #23398c;
+    outline-offset: 5px;
+}
+
+html.lapis-editing [data-lapis-type="image"],
+html.lapis-editing [data-lapis-type="link"] {
+    cursor: pointer;
+}
+
+html.lapis-editing [data-lapis-block]:empty::before {
+    content: attr(data-lapis-placeholder);
+    opacity: .45;
+}
+
+html.lapis-editing [data-lapis-block]:not([data-lapis-placeholder]):empty::before {
+    content: "…";
+}
+
+/* plaintext-only editing implies pre-wrap; single-line blocks keep normal wrapping */
+html.lapis-editing [data-lapis-type="text"]:not([data-lapis-multiline]) {
+    white-space: normal;
+}
+
+html.lapis-editing [data-lapis-block][contenteditable]:focus {
+    caret-color: #23398c;
+}
+
+body.lapis-has-toolbar {
+    padding-bottom: 56px;
+}

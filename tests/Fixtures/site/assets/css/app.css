@@ -1,0 +1,4 @@
+@font-face{font-family:T;src:url(../fonts/t.woff2) format("woff2")}
+body{background:url("data:image/png;base64,AA")}
+.x{background:url(/abs.png)}
+.y{background:url(../missing.png)}

@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Lapis works around a few Tempest behaviours. These tests pin them down,
+ * so a Tempest upgrade that changes them fails here first.
+ * Documentation: docs/tempest-workarounds.md
+ */
+
+use Lapis\Database\Db;
+use Tempest\Http\Session\Session;
+use Tempest\Http\Session\SessionManager;
+use Tempest\Http\Status;
+use Tempest\HttpClient\Driver\Psr18Driver;
+use Tempest\HttpClient\GenericHttpClient;
+use Tempest\HttpClient\Testing\MockClient;
+
+use function Lapis\setting;
+
+it('saves nested settings arrays (Request::get() returns ImmutableArray)', function () {
+    $this->actingAsEditor();
+
+    $menu = [['label' => 'Blog', 'url' => '/blog'], ['label' => 'Contact', 'url' => '/contact']];
+    $this->api()->saveSettings(['menu' => $menu])->assertOk();
+
+    expect(setting('menu'))->toBe($menu);
+});
+
+it('rolls back and rethrows inside Db::transaction (withinTransaction swallows errors)', function () {
+    $db = $this->container->get(Db::class);
+
+    try {
+        $db->transaction(function () use ($db) {
+            $db->run("INSERT INTO settings (\"key\", value, updated_at) VALUES ('x', '1', 'now')");
+
+            throw new RuntimeException('failure');
+        });
+        $this->fail('The exception was swallowed');
+    } catch (RuntimeException $exception) {
+        expect($exception->getMessage())->toBe('failure');
+    }
+
+    expect($db->value("SELECT COUNT(*) FROM settings WHERE \"key\" = 'x'"))->toBe(0);
+});
+
+it('renders its own 404 page and JSON errors (Tempest turns 4xx into exceptions)', function () {
+    $this->assertSeeText($this->visit('/missing')->assertNotFound(), 'No such page');
+
+    $response = $this->http->get('/_lapis/api/pending')->assertStatus(Status::UNAUTHORIZED);
+    expect($response->body)->toBe(['ok' => false, 'error' => 'Please sign in.']);
+});
+
+it('passes loop variables to blocks through :default (nested :foreach scope)', function () {
+    $response = $this->visit('/list')->assertOk();
+
+    $this->assertSeeText($response, 'First item')->assertSeeText($response, 'Second item');
+});
+
+it('changes the session id with SessionManager::regenerate()', function () {
+    $session = $this->container->get(Session::class);
+    $before = (string) $session->id;
+
+    $this->container->get(SessionManager::class)->regenerate($session);
+
+    expect((string) $session->id)->not->toBe($before);
+});
+
+it('does not let template variables pose as component attributes (scoped variables are extracted into components)', function () {
+    $this->page('leak', 'Leak test');
+    $this->actingAsEditor();
+
+    $html = html_entity_decode((string) $this->visit('/leak')->body);
+
+    expect($html)
+        ->not
+        ->toContain('LEAKED')
+        ->toContain('<title>Leak test')
+        ->toContain('data-lapis-type="text"')
+        ->toMatch('/data-lapis-scope="page:\d+"/');
+});
+
+it('posts form fields past Tempest\'s client (GenericHttpClient decodes every body as JSON)', function () {
+    $factory = new GuzzleHttp\Psr7\HttpFactory();
+    $client = MockClient::fake(['https://api.example/verify' => MockClient::response(['success' => true])]);
+    $tempest = new GenericHttpClient(new Psr18Driver(client: $client, uriFactory: $factory, requestFactory: $factory, streamFactory: $factory));
+
+    // When this stops throwing, TempestHttpFetcher::postForm() can use Tempest's client like postJson().
+    $sent = true;
+
+    try {
+        $tempest->post('https://api.example/verify', ['Content-Type' => 'application/x-www-form-urlencoded'], 'secret=s&response=r');
+    } catch (Throwable) {
+        $sent = false;
+    }
+
+    expect($sent)->toBeFalse();
+    expect(
+        new Lapis\Assets\TempestHttpFetcher(calls: $client)
+            // @mago-expect lint:no-literal-password made-up test data, no real secret.
+            ->postForm('https://api.example/verify', ['secret' => 's'])
+            ->json(),
+    )->toBe(['success' => true]);
+});

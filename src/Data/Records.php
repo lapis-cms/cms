@@ -1,0 +1,491 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lapis\Data;
+
+use InvalidArgumentException;
+use Lapis\Content\PageRepository;
+use Lapis\Database\Db;
+use Lapis\Events\DataChanged;
+use Tempest\Support\Paginator\PaginatedData;
+use Tempest\Support\Paginator\Paginator;
+
+use function array_fill;
+use function array_filter;
+use function array_intersect_key;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function array_push;
+use function array_values;
+use function count;
+use function func_num_args;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_scalar;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function max;
+use function strtolower;
+use function strtoupper;
+use function Tempest\EventBus\event;
+use function Tempest\Intl\translate;
+use function trim;
+
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
+
+/**
+ * Records of a data table. Queries are immutable (every call returns a copy)
+ * and accept only declared columns, so they are safe with user input:
+ *
+ *   $cms->data('products')->where('available', true)->where('price', '<', 200)->orderBy('price')->limit(10)->get()
+ *   $cms->data('products')->findBy('slug', $params['slug'])
+ *   $cms->data('products')->search($cms->query('q'))->paginate(page: 2, perPage: 12)
+ */
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods the query builder and validator of one data table, the API of $cms->data().
+final class Records
+{
+    /** The comparisons where() accepts. */
+    private const array OPERATORS = ['=', '!=', '<', '>', '<=', '>=', 'like'];
+
+    /** @var list<array{0: string, 1: list<mixed>}> */
+    private array $where = [];
+
+    /** @var list<string> */
+    private array $order = [];
+
+    /** At most this many rows, null for all. */
+    private ?int $limit = null;
+    /** Rows skipped before the first. */
+    private int $offset = 0;
+
+    /** The table definition and its database. */
+    public function __construct(
+        public readonly Table $table,
+        private readonly Db $db,
+    ) {}
+
+    /** @throws InvalidArgumentException an unknown column or operator */
+    public function where(string $column, mixed $operatorOrValue, mixed $value = null): self
+    {
+        /** @var mixed $value */
+        [$operator, $value] = func_num_args() === 2 ? ['=', $operatorOrValue] : [strtolower(is_string($operatorOrValue) ? $operatorOrValue : ''), $value];
+
+        if (! in_array($operator, self::OPERATORS, strict: true)) {
+            throw new InvalidArgumentException("Unknown operator: {$operator}");
+        }
+
+        $copy = clone $this;
+
+        $copy->where[] = null === $value
+            ? [$this->column($column) . ('!=' === $operator ? ' IS NOT NULL' : ' IS NULL'), []]
+            : [$this->column($column) . ' ' . strtoupper($operator) . ' ?', [is_bool($value) ? (int) $value : $value]];
+
+        return $copy;
+    }
+
+    /**
+     * @param list<mixed> $values
+     *
+     * @throws InvalidArgumentException an unknown column
+     */
+    public function whereIn(string $column, array $values): self
+    {
+        $copy = clone $this;
+        $bindings = array_map(static fn (mixed $v): mixed => is_bool($v) ? (int) $v : $v, array_values($values));
+        $copy->where[] = [] === $bindings
+            ? ['0 = 1', []]
+            : [$this->column($column) . ' IN (' . implode(',', array_fill(0, count($bindings), value: '?')) . ')', $bindings];
+
+        return $copy;
+    }
+
+    /** Text search in the text-like columns. */
+    public function search(?string $text): self
+    {
+        $text = trim((string) $text);
+
+        if ('' === $text) {
+            return $this;
+        }
+
+        $columns = array_keys(array_filter($this->table->columns, static fn (Column $column): bool => $column->isSearchable()));
+
+        if ([] === $columns) {
+            return $this;
+        }
+
+        $like = '%' . Db::escapeLike($text) . '%';
+        $copy = clone $this;
+        // Case does not count, on any database (PostgreSQL's LIKE is case-sensitive).
+        $copy->where[] = [
+            '(' . implode(' OR ', array_map(fn (string $c): string => $this->db->likeAnyCase($this->expression($c)), $columns)) . ')',
+            array_fill(0, count($columns), $like),
+        ];
+
+        return $copy;
+    }
+
+    /** @throws InvalidArgumentException an unknown column */
+    public function orderBy(string $column, string $direction = 'asc'): self
+    {
+        $copy = clone $this;
+        $copy->order[] = $this->column($column) . (strtolower($direction) === 'desc' ? ' DESC' : ' ASC');
+
+        return $copy;
+    }
+
+    /** At most $limit rows. */
+    public function limit(int $limit): self
+    {
+        $copy = clone $this;
+        $copy->limit = max(0, $limit);
+
+        return $copy;
+    }
+
+    /** Skips the first $offset rows. */
+    public function offset(int $offset): self
+    {
+        $copy = clone $this;
+        $copy->offset = max(0, $offset);
+
+        return $copy;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function get(): array
+    {
+        [$where, $bindings] = $this->whereSql();
+        $order = [] === $this->order ? [$this->table->sortable ? '"sort" ASC, "id" ASC' : '"id" DESC'] : $this->order;
+        $sql = "SELECT * FROM {$this->from()}{$where} ORDER BY " . implode(', ', $order) . $this->db->limit($this->limit, $this->offset);
+
+        return array_map($this->hydrate(...), $this->db->all($sql, $bindings));
+    }
+
+    /** @return array<string, mixed>|null */
+    public function first(): ?array
+    {
+        return $this->limit(1)->get()[0] ?? null;
+    }
+
+    /** How many rows match. */
+    public function count(): int
+    {
+        [$where, $bindings] = $this->whereSql();
+
+        return (int) $this->db->value("SELECT COUNT(*) FROM {$this->from()}{$where}", $bindings);
+    }
+
+    /**
+     * A page of the records: Tempest's PaginatedData ($result->data, currentPage,
+     * totalPages, totalItems, hasNext, nextPage, pageRange…). A page past the
+     * last one gives the last one.
+     *
+     * @return PaginatedData<array<string, mixed>>
+     */
+    public function paginate(int $page = 1, int $perPage = 20): PaginatedData
+    {
+        return new Paginator(totalItems: $this->count(), itemsPerPage: max(1, $perPage), currentPage: max(1, $page))
+            ->paginateWith(
+                /** @return list<array<string, mixed>> */
+                fn (int $limit, int $offset): array => $this->limit($limit)->offset($offset)->get(),
+            );
+    }
+
+    /** @return array<string, mixed>|null */
+    public function find(int $id): ?array
+    {
+        $copy = clone $this;
+        $copy->where[] = ['"id" = ?', [$id]];
+
+        return $copy->first();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     *
+     * @throws InvalidArgumentException an unknown column
+     */
+    public function findBy(string $column, mixed $value): ?array
+    {
+        return $this->where($column, $value)->first();
+    }
+
+    /**
+     * @param array<array-key, mixed> $input
+     * @return array{0: array<string, mixed>, 1: array<string, string>} [clean values, errors by column]
+     */
+    // @mago-expect lint:halstead one pass over the columns: clean, slug, uniqueness, errors; the cases read best together.
+    public function validate(array $input, ?int $id = null): array
+    {
+        $values = [];
+        $errors = [];
+
+        foreach ($this->table->columns as $name => $column) {
+            if (! array_key_exists($name, $input) && null !== $id) {
+                continue; // partial update
+            }
+
+            /** @var mixed $value */
+            [$value, $error] = $column->clean($input[$name] ?? (null === $id ? $column->default : null));
+
+            if ('slug' === $column->type && (null === $value || '' === $value) && null !== $column->from) {
+                /** @var mixed $source */
+                $source = $input[$column->from] ?? $this->find((int) $id)[$column->from] ?? '';
+                $slug = PageRepository::slugify(is_scalar($source) ? (string) $source : '');
+                $value = '' === $slug ? null : $slug;
+            }
+
+            if (null !== $error) {
+                $errors[$name] = $error;
+
+                continue;
+            }
+
+            $unique = $column->unique && null !== $value;
+
+            if ($unique && 'slug' === $column->type) {
+                $value = $this->uniqueSlug(is_scalar($value) ? (string) $value : '', $name, $id);
+            }
+
+            $taken = $unique && 'slug' !== $column->type && $this->taken($name, $value, $id);
+
+            if ($taken) {
+                $errors[$name] = translate('lapis.data.value_already_taken');
+
+                continue;
+            }
+
+            $values[$name] = $value;
+        }
+
+        return [$values, $errors];
+    }
+
+    /**
+     * @param array<array-key, mixed> $input
+     * @return array<string, mixed> the stored record
+     *
+     * @throws DataValidationFailed
+     */
+    public function create(array $input): array
+    {
+        [$values, $errors] = $this->validate($input);
+
+        if ([] !== $errors) {
+            throw new DataValidationFailed($errors);
+        }
+
+        $now = Db::now();
+        [$scope, $scopeBindings] = $this->scope();
+        $sort = $this->table->sortable
+            ? (int) $this->db->value("SELECT COALESCE(MAX(sort), 0) + 10 FROM {$this->from()}" . (null === $scope ? '' : " WHERE {$scope}"), $scopeBindings)
+            : 0;
+        $columns = $this->table->documents
+            ? ['collection' => $this->table->name, 'data' => json_encode($values, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
+            : $values;
+        $id = $this->db->insert($this->table->sqlName(), [...$columns, 'sort' => $sort, 'created_at' => $now, 'updated_at' => $now]);
+        event(new DataChanged($this->table->name, $id, 'created'));
+
+        return $this->stored($id);
+    }
+
+    /**
+     * @param array<array-key, mixed> $input
+     * @return array<string, mixed> the stored record
+     *
+     * @throws DataValidationFailed
+     */
+    public function update(int $id, array $input): array
+    {
+        $existing = $this->find($id);
+
+        if (null === $existing) {
+            throw new DataValidationFailed(['id' => translate('lapis.data.no_such_record')]);
+        }
+
+        [$values, $errors] = $this->validate($input, $id);
+
+        if ([] !== $errors) {
+            throw new DataValidationFailed($errors);
+        }
+
+        $columns = $this->table->documents
+            ? ['data' => json_encode(self::forStorage([...array_intersect_key($existing, $this->table->columns), ...$values]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
+            : $values;
+        $this->db->update($this->table->sqlName(), [...$columns, 'updated_at' => Db::now()], 'id = ?', [$id]);
+        event(new DataChanged($this->table->name, $id, 'updated'));
+
+        return $this->stored($id);
+    }
+
+    /**
+     * A record just written: deleted in between, it fails like a missing one.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws DataValidationFailed
+     */
+    private function stored(int $id): array
+    {
+        return $this->find($id) ?? throw new DataValidationFailed(['id' => translate('lapis.data.no_such_record')]);
+    }
+
+    /** Deletes a row (in a document collection, only one of this collection). */
+    public function delete(int $id): void
+    {
+        [$scope, $bindings] = $this->scope();
+        $this->db->run("DELETE FROM {$this->from()} WHERE id = ?" . (null === $scope ? '' : " AND {$scope}"), [$id, ...$bindings]);
+        event(new DataChanged($this->table->name, $id, 'deleted'));
+    }
+
+    /** @param list<int> $ids */
+    public function reorder(array $ids): void
+    {
+        $this->db->transaction(function () use ($ids): void {
+            foreach (array_values($ids) as $i => $id) {
+                [$scope, $bindings] = $this->scope();
+                $this->db->run("UPDATE {$this->from()} SET sort = ? WHERE id = ?" . (null === $scope ? '' : " AND {$scope}"), [($i + 1) * 10, $id, ...$bindings]);
+            }
+        });
+
+        event(new DataChanged($this->table->name, null, 'reordered'));
+    }
+
+    /** @throws InvalidArgumentException an unknown column */
+    private function column(string $name): string
+    {
+        if (! $this->table->hasColumn($name)) {
+            throw new InvalidArgumentException("Unknown column {$name} in data table {$this->table->name}");
+        }
+
+        return $this->expression($name);
+    }
+
+    /** The SQL of a column that is there (checked by column(), or one of the table's own). */
+    private function expression(string $name): string
+    {
+        // A document collection's fields live in its JSON.
+        $declared = $this->table->columns[$name] ?? null;
+
+        if (! $this->table->documents || null === $declared) {
+            return "\"{$name}\"";
+        }
+
+        // The cast gives the expression the column's affinity, so bound strings compare as numbers.
+        $field = $this->db->json('"data"', $name);
+        $type = $declared->sqlType();
+
+        return 'TEXT' === $type ? $field : $this->db->cast($field, $type);
+    }
+
+    /**
+     * The table's quoted SQL name.
+     *
+     * @mutation-free
+     */
+    private function from(): string
+    {
+        return "\"{$this->table->sqlName()}\"";
+    }
+
+    /** @return array{0: ?string, 1: list<mixed>} the condition every query of a collection carries */
+    private function scope(): array
+    {
+        return $this->table->documents ? ['"collection" = ?', [$this->table->name]] : [null, []];
+    }
+
+    /** Whether another row has this value in the column. */
+    private function taken(string $column, mixed $value, ?int $id): bool
+    {
+        [$scope, $bindings] = $this->scope();
+        return $this->db->value(
+            "SELECT id FROM {$this->from()} WHERE {$this->expression($column)} = ? AND id != ?" . (null === $scope ? '' : " AND {$scope}"),
+            [$value, $id ?? 0, ...$bindings],
+        ) !== null;
+    }
+
+    /** @return array{0: string, 1: list<mixed>} */
+    private function whereSql(): array
+    {
+        [$scope, $scopeBindings] = $this->scope();
+        $conditions = null === $scope ? $this->where : [[$scope, $scopeBindings], ...$this->where];
+
+        if ([] === $conditions) {
+            return ['', []];
+        }
+
+        $sql = [];
+        $bindings = [];
+
+        foreach ($conditions as [$condition, $values]) {
+            $sql[] = $condition;
+            array_push($bindings, ...$values);
+        }
+
+        return [' WHERE ' . implode(' AND ', $sql), $bindings];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function hydrate(array $row): array
+    {
+        if ($this->table->documents) {
+            /** @var mixed $data */
+            $data = json_decode(is_string($row['data'] ?? null) ? $row['data'] : '{}', associative: true);
+            unset($row['data'], $row['collection']);
+            // A field added after the document was saved reads as its default (like a new column).
+            $defaults = array_map(static fn (Column $column): mixed => $column->default ?? ('toggle' === $column->type ? false : null), $this->table->columns);
+            $row = [...$row, ...$defaults, ...array_intersect_key(is_array($data) ? $data : [], $this->table->columns)];
+        }
+
+        /** @var array<string, mixed> $row */
+        $row['id'] = is_scalar($row['id'] ?? null) ? (int) $row['id'] : 0;
+        $row['sort'] = is_scalar($row['sort'] ?? null) ? (int) $row['sort'] : 0;
+
+        foreach ($this->table->columns as $name => $column) {
+            if (! array_key_exists($name, $row)) {
+                continue;
+            }
+
+            $row[$name] = $column->fromStorage($row[$name]);
+        }
+
+        return $row;
+    }
+
+    /** The slug, with -2, -3… until no other row has it. */
+    private function uniqueSlug(string $slug, string $column, ?int $id): string
+    {
+        $candidate = $slug;
+        $taken = $this->taken($column, $candidate, $id);
+
+        for ($i = 2; $taken; $i++) {
+            $candidate = "{$slug}-{$i}";
+            $taken = $this->taken($column, $candidate, $id);
+        }
+
+        return $candidate;
+    }
+
+    /**
+     * Converts hydrated booleans back to 1/0 for JSON document storage so integer casts work on MySQL and PostgreSQL.
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     *
+     * @pure
+     */
+    private static function forStorage(array $values): array
+    {
+        return array_map(static fn (mixed $v): mixed => is_bool($v) ? (int) $v : $v, $values);
+    }
+}

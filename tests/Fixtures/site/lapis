@@ -1,0 +1,8 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+[$root, $kernelRoot, $storage] = require __DIR__ . '/boot.php';
+
+Lapis\Lapis::console($root, $kernelRoot, $storage)->run();
