@@ -398,9 +398,11 @@ button { cursor: pointer; }
 
 .lp-panel-body {
     flex: 1;
+    min-height: 0;
     padding: 6px 20px 20px;
     overflow: auto;
     display: grid;
+    grid-auto-rows: max-content;
     gap: 16px;
     align-content: start;
 }
@@ -888,7 +890,8 @@ button { cursor: pointer; }
 
 .lp-len-warn { color: #b06000; }
 
-.lp-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--lp-line); margin-bottom: 14px; overflow-x: auto; scrollbar-width: none; }
+.lp-tabs { display: flex; flex-shrink: 0; gap: 4px; border-bottom: 1px solid var(--lp-line); margin-bottom: 14px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; min-height: max-content; }
+.lp-panel-body > .lp-tabs { margin-bottom: 0; }
 
 .lp-tabs button { font: inherit; padding: 8px 12px; border: 0; background: none; color: var(--lp-muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 
