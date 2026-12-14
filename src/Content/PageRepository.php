@@ -451,6 +451,9 @@ final class PageRepository
             throw new InvalidArgumentException('Only a stored page can be translated: ensure() it first.');
         }
 
+        // Reload in case the caller still holds an older readonly copy before a translation group was assigned.
+        $source = $this->find((int) $source->id) ?? throw new InvalidArgumentException('Only a stored page can be translated: ensure() it first.');
+
         if (! $this->config->hasLocale($targetLocale) || $targetLocale === $source->locale) {
             throw new InvalidArgumentException("Cannot translate into '{$targetLocale}': unknown, or the page's own language.");
         }
@@ -498,6 +501,10 @@ final class PageRepository
         if (! $first->exists() || ! $second->exists()) {
             throw new InvalidArgumentException('Only stored pages can be linked: ensure() them first.');
         }
+
+        // Reload both so chained linkTranslations($a, $b); linkTranslations($a, $c) merges into one group.
+        $first = $this->find((int) $first->id) ?? throw new InvalidArgumentException('Only stored pages can be linked: ensure() them first.');
+        $second = $this->find((int) $second->id) ?? throw new InvalidArgumentException('Only stored pages can be linked: ensure() them first.');
 
         $firstGroup = $this->translations($first);
         $secondGroup = $this->translations($second);

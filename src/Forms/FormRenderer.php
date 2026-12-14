@@ -216,7 +216,7 @@ final readonly class FormRenderer
     private function text(Form $form, string $key, string $default, string $tag, array $attributes = []): string
     {
         $block = $this->cms->blockView("form.{$form->name}.{$key}", 'text', true, ['tag' => $tag, ...$attributes]);
-        $inner = $block->showDefault() ? Html::e($default) : $block->html();
+        $inner = $block->showDefault() ? Html::e(translate($default)) : $block->html();
 
         return $block->open() . $inner . $block->close();
     }

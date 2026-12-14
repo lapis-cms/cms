@@ -37,7 +37,7 @@ final class FormControls
         foreach ($field->options as $optionValue => $optionLabel) {
             $checked = is_scalar($value) && (string) $value === (string) $optionValue;
             $input = Html::attributes(['type' => 'radio', 'name' => $field->name, 'value' => (string) $optionValue, 'required' => $field->required, 'checked' => $checked]);
-            $options .= '<label class="form-check"><input' . $input . '> ' . Html::e($optionLabel) . '</label>';
+            $options .= '<label class="form-check"><input' . $input . '> ' . Html::e(translate($optionLabel)) . '</label>';
         }
 
         return $options;
@@ -51,10 +51,11 @@ final class FormControls
     public static function control(FormField $field, array $common, mixed $value): string
     {
         $text = is_scalar($value) ? (string) $value : null;
+        $placeholder = null === $field->placeholder ? null : translate($field->placeholder);
 
         return match ($field->type) {
             'textarea' => '<textarea'
-                . Html::attributes([...$common, 'rows' => (string) $field->rows, 'maxlength' => self::max($field), 'placeholder' => $field->placeholder])
+                . Html::attributes([...$common, 'rows' => (string) $field->rows, 'maxlength' => self::max($field), 'placeholder' => $placeholder])
                 . '>'
                 . Html::e($text ?? '')
                 . '</textarea>',
@@ -65,7 +66,7 @@ final class FormControls
                     'type' => $field->type,
                     'value' => $text,
                     'maxlength' => in_array($field->type, ['number', 'date'], strict: true) ? null : self::max($field),
-                    'placeholder' => $field->placeholder,
+                    'placeholder' => $placeholder,
                     'autocomplete' => $field->autocomplete,
                 ])
                 . '>',
@@ -79,7 +80,7 @@ final class FormControls
 
         foreach ($field->options as $optionValue => $optionLabel) {
             $selected = null !== $value && $value === (string) $optionValue;
-            $html .= '<option' . Html::attributes(['value' => (string) $optionValue, 'selected' => $selected]) . '>' . Html::e($optionLabel) . '</option>';
+            $html .= '<option' . Html::attributes(['value' => (string) $optionValue, 'selected' => $selected]) . '>' . Html::e(translate($optionLabel)) . '</option>';
         }
 
         return $html;
