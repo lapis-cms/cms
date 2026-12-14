@@ -7,6 +7,11 @@ use Lapis\LapisConfig;
 use Tempest\Http\Ip\TrustedProxiesConfig;
 use Tempest\Http\Status;
 
+// Fixed clock so a 60-second rate-limit window never rolls over mid-test.
+beforeEach(function () {
+    $this->clock('2026-06-01 12:00:00');
+});
+
 it('ignores a spoofed X-Forwarded-For by default', function () {
     $this->http->fromIp('203.0.113.60');
 
