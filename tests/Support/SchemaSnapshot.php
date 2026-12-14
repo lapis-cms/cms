@@ -43,6 +43,7 @@ final class SchemaSnapshot
         'revisions',
         'schedules',
         'settings',
+        'setting_translations',
         'uploads',
         'users',
     ];

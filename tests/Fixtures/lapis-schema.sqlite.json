@@ -676,6 +676,40 @@
         "autoincrement": false,
         "indexes": []
     },
+    "setting_translations": {
+        "columns": [
+            {
+                "name": "key",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "locale",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 2
+            },
+            {
+                "name": "updated_at",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "value",
+                "type": "TEXT",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
     "uploads": {
         "columns": [
             {

@@ -8,6 +8,10 @@ use Lapis\Content\PageRepository;
 use Lapis\Database\Db;
 use Lapis\LapisConfig;
 use Lapis\Locale\LocaleContext;
+use Lapis\Seo\IndexNow;
+use Lapis\Seo\Redirects;
+use Lapis\Seo\Seo;
+use Lapis\Seo\Sitemap;
 use Lapis\Settings\Fields\Rows;
 use Lapis\Settings\Fields\Text;
 use Lapis\Settings\Settings;
@@ -993,5 +997,172 @@ it('accepts global:{locale} and path:{locale}:{path} scopes in POST /_lapis/api/
             'type' => 'text',
             'value' => 'Invalid',
         ])
+        ->assertStatus(Status::UNPROCESSABLE_CONTENT);
+});
+
+it('queues localized IndexNow URLs for page blocks, global:{locale} blocks, and moved English pages', function () {
+    $config = $this->container->get(LapisConfig::class);
+    $config->locale = 'hu';
+    $config->locales = ['hu' => 'Magyar', 'en' => 'English'];
+
+    $pages = $this->container->get(PageRepository::class);
+    $enAbout = $pages->create('about', 'About', status: 'published', locale: 'en');
+    $enMoved = $pages->create('old-slug', 'Old Slug', status: 'published', locale: 'en');
+    $pages->create('secret', 'Secret', status: 'draft', locale: 'en');
+
+    putenv('ENVIRONMENT=production');
+    $_ENV['ENVIRONMENT'] = 'production';
+    $this->fakeMail('https://example.hu');
+    $http = $this->fakeHttp();
+    $seo = $this->container->get(Seo::class);
+    $indexNow = new IndexNow($seo, $this->paths, $config, $http);
+    $this->container->singleton(IndexNow::class, $indexNow);
+
+    try {
+        $this->actingAsEditor();
+
+        // 1. Publishing a page:{id} block on an English page queues en/about (not about).
+        $this->api()->saveBlock($enAbout->scope(), 'body', 'English about body');
+        $this->api()->publish([$enAbout->scope()])->assertOk();
+
+        expect($indexNow->queued())
+            ->toBe(['https://example.hu/en/about'])
+            ->not->toContain('https://example.hu/about');
+        expect($indexNow->flush()?->status)->toBe(200);
+
+        // 2. Publishing a global:en block queues public sitemap paths (excluding drafts).
+        $this
+            ->api()
+            ->post('block', [
+                'scope' => 'global:en',
+                'name' => 'footer_note',
+                'type' => 'text',
+                'value' => 'English footer',
+            ])
+            ->assertOk();
+        $this->api()->publish(['global:en'])->assertOk();
+
+        $expectedPublic = array_map(
+            static fn (array $entry): string => $seo->absolute('/' . ltrim($entry['path'], characters: '/')),
+            $this->container->get(Sitemap::class)->entries(),
+        );
+
+        expect($indexNow->queued())
+            ->toBe($expectedPublic)
+            ->toContain('https://example.hu/en/about', 'https://example.hu/en/old-slug')
+            ->not->toContain('https://example.hu/en/secret');
+        expect($indexNow->flush()?->status)->toBe(200);
+
+        // 3. Updating a published English page queues both new and old full URL paths.
+        $this
+            ->api()
+            ->post('page', ['id' => $enMoved->id, 'changes' => ['path' => 'new-slug']])
+            ->assertOk();
+
+        expect($indexNow->queued())->toBe([
+            'https://example.hu/en/new-slug',
+            'https://example.hu/en/old-slug',
+        ]);
+    } finally {
+        putenv('ENVIRONMENT=testing');
+        $_ENV['ENVIRONMENT'] = 'testing';
+    }
+});
+
+it('scopes duplicate title detection in GET /_lapis/api/seo by locale', function () {
+    $config = $this->container->get(LapisConfig::class);
+    $config->locale = 'hu';
+    $config->locales = ['hu' => 'Magyar', 'en' => 'English'];
+
+    $pages = $this->container->get(PageRepository::class);
+    $pages->create('blog', 'Blog', status: 'published', locale: 'hu');
+    $pages->create('blog', 'Blog', status: 'published', locale: 'en');
+    $pages->create('news-one', 'News', status: 'published', locale: 'en');
+    $pages->create('news-two', 'News', status: 'published', locale: 'en');
+
+    $this->actingAsEditor();
+    $duplicates = $this->http->get('/_lapis/api/seo')->assertOk()->body['duplicateTitles'];
+
+    expect($duplicates)
+        ->toHaveCount(1)
+        ->and($duplicates[0]['title'])
+        ->toBe('News')
+        ->and($duplicates[0]['count'])
+        ->toBe(2);
+});
+
+it('preserves the locale prefix in the 404 log when a guest visits a missing localized path', function () {
+    $config = $this->container->get(LapisConfig::class);
+    $config->locale = 'hu';
+    $config->locales = ['hu' => 'Magyar', 'en' => 'English'];
+
+    $this->asGuest();
+    $this->visit('/en/missing-page')->assertNotFound();
+
+    $notFound = $this->container->get(Redirects::class)->notFound();
+
+    expect(array_column($notFound, 'path'))->toContain('/en/missing-page');
+});
+
+it('duplicates a page into another locale via POST /_lapis/api/page/duplicate', function () {
+    $config = $this->container->get(LapisConfig::class);
+    $config->locale = 'hu';
+    $config->locales = ['hu' => 'Magyar', 'en' => 'English', 'de' => 'Deutsch'];
+    $config->linkTranslations = false;
+
+    $huPage = $this->container->get(LocaleContext::class)->runInLocale(
+        'hu',
+        fn () => $this->page('rolunk', 'Rólunk')->withBlocks(['body' => ['type' => 'richtext', 'value' => '<p>Magyar szöveg</p>']])->page,
+    );
+
+    $this->actingAsEditor();
+
+    // Keeps the same path when free in de, sets draft, translationGroup null, and copies blocks.
+    $first = $this
+        ->api()
+        ->post('page/duplicate', ['id' => $huPage->id, 'locale' => 'de'])
+        ->assertOk()
+        ->body;
+
+    $copy1 = $first['page'];
+    $blocks = new BlockRepository($this->container->get(Db::class));
+
+    expect($first['ok'])
+        ->toBeTrue()
+        ->and($copy1)
+        ->toBeInstanceOf(Page::class)
+        ->and($copy1->locale)
+        ->toBe('de')
+        ->and($copy1->path)
+        ->toBe('rolunk')
+        ->and($copy1->status)
+        ->toBe('draft')
+        ->and($copy1->translationGroup)
+        ->toBeNull()
+        ->and($blocks->value("page:{$copy1->id}", 'body'))
+        ->toBe('<p>Magyar szöveg</p>');
+
+    // Appends -2 when the path is already taken in de.
+    $second = $this
+        ->api()
+        ->post('page/duplicate', ['id' => $huPage->id, 'locale' => 'de'])
+        ->assertOk()
+        ->body;
+
+    $copy2 = $second['page'];
+
+    expect($copy2->locale)
+        ->toBe('de')
+        ->and($copy2->path)
+        ->toBe('rolunk-2')
+        ->and($copy2->status)
+        ->toBe('draft')
+        ->and($copy2->translationGroup)
+        ->toBeNull();
+
+    // Rejects unknown locale with 422.
+    $this
+        ->api()
+        ->post('page/duplicate', ['id' => $huPage->id, 'locale' => 'zz'])
         ->assertStatus(Status::UNPROCESSABLE_CONTENT);
 });
