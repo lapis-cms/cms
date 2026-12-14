@@ -63,11 +63,17 @@ final class PageRendered
         $matches = [];
         $matched = preg_match("/<{$tag}(?:\\s[^>]*)?>/i", $this->html, $matches, PREG_OFFSET_CAPTURE);
 
-        if (1 !== $matched || ! isset($matches[0])) {
+        if (1 !== $matched) {
             return;
         }
 
-        $offset = $matches[0][1] + strlen($matches[0][0]);
+        $match = $matches[0] ?? null;
+
+        if (null === $match) {
+            return;
+        }
+
+        $offset = $match[1] + strlen($match[0]);
         $this->html = substr_replace($this->html, $html, $offset, length: 0);
     }
 }
