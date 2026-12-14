@@ -586,21 +586,25 @@ final class Cms
 
         foreach ($this->locales->locales() as $code => $name) {
             $target = $stored[$code] ?? null;
-            $exists = null !== $target && ($target->isPublished() || $this->isEditor());
+            $hidden = null !== $target && ! $target->isPublished() && ! $this->isEditor();
+
+            if ($hidden) {
+                $target = null;
+            }
 
             // A static file page (no record) is the same file in every language.
             if (null === $target && null !== $page && ! $page->exists()) {
                 $record = $this->pageRepository->findByPath($page->path, $code);
-                $exists = null === $record && get(FileRouter::class)->hasStaticRoute($page->path);
-                $target = $exists ? Page::virtual($page->path, '', $code) : null;
+                $isStatic = null === $record && get(FileRouter::class)->hasStaticRoute($page->path);
+                $target = $isStatic ? Page::virtual($page->path, '', $code) : null;
             }
 
             $alternates[] = [
                 'locale' => $code,
                 'name' => $name,
-                'url' => $exists ? $target->url() : $this->locales->url('', $code),
+                'url' => null === $target ? $this->locales->url('', $code) : $target->url(),
                 'current' => $this->locales->current() === $code,
-                'exists' => $exists,
+                'exists' => null !== $target,
             ];
         }
 
