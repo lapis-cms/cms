@@ -48,7 +48,7 @@ These field types are available in `Lapis\Settings\Fields`:
 | `Rows` | repeatable rows of sub fields, each of its own type |
 | `Menu` | a list of menu items |
 
-The `group:` argument puts a setting into a group of the Settings panel. Plugins use the same field types to describe how their blocks are edited, see [Plugins](plugins.md).
+The `group:` argument puts a setting into a group of the Settings panel. On [multilingual sites](multilingual.md#translatable-settings), pass `translatable: true` to store a separate value per content language (falling back to the default language when empty; on `Rows`, set it on the `Rows` field itself rather than its sub-fields). Plugins use the same field types to describe how their blocks are edited, see [Plugins](plugins.md).
 
 ## In templates
 
@@ -76,6 +76,9 @@ Every argument of `LapisConfig` is optional and has a default:
 | Option | Default | What it sets |
 |---|---|---|
 | `locale` | `'en'` | Language of `<html lang>`, `og:locale` and the editor ([Translations](templates.md#translations)) |
+| `locales` | `[]` | Content languages as `code => name`; more than one enables multilingual mode ([Multilingual sites](multilingual.md)) |
+| `prefixDefaultLocale` | `false` | Prefix the default language's URLs too (`/en/about`), with `Accept-Language` redirect on `/` ([Multilingual sites](multilingual.md#enabling-it-in-lapisconfigphp)) |
+| `editorLocale` | `null` | Language of the editor UI, independent of content language; `null` uses `locale` ([Multilingual sites](multilingual.md#enabling-it-in-lapisconfigphp)) |
 | `settings` | `[]` | Global settings shown in the Settings panel |
 | `pageTypes` | `['page' => 'Page']` | Page types offered when creating a page ([Routing](routing.md#page-types)) |
 | `pageCache` | `null` | Full page cache for guests: `null` enables it in production only |
