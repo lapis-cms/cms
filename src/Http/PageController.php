@@ -165,11 +165,11 @@ final readonly class PageController
         }
         $this->preview->activate(null, $innerPath);
 
-        return $this->middleware->run($request, $innerPath, function (Request $request) use ($innerPath): Response {
+        return $this->middleware->run($request, $innerPath, function (Request $request) use ($innerPath, $path): Response {
             $resolved = $this->router->resolve($innerPath);
 
             if (null === $resolved) {
-                return $this->pages->notFound($request, $innerPath);
+                return $this->pages->notFound($request, $innerPath, loggedPath: $path);
             }
 
             $file = $this->pages->file($resolved);
@@ -294,7 +294,7 @@ final readonly class PageController
         $resolved = $this->router->resolve($innerPath);
 
         if (null === $resolved) {
-            return $this->pages->notFound($request, $innerPath);
+            return $this->pages->notFound($request, $innerPath, loggedPath: $path);
         }
 
         $file = $this->pages->file($resolved);

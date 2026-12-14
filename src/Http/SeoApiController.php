@@ -32,7 +32,11 @@ final readonly class SeoApiController
         private PageCache $cache,
     ) {}
 
-    /** The SEO panel: page checks for everyone, redirects and the 404 log for admins. */
+    /**
+     * The SEO panel: page checks for everyone, redirects and the 404 log for admins.
+     *
+     * @throws InvalidArgumentException never: iterates configured locales
+     */
     #[Get('/_lapis/api/seo')]
     public function overview(Request $request): Response
     {
@@ -60,7 +64,7 @@ final readonly class SeoApiController
             'duplicateTitles' => $this->db->all(
                 // Only aggregates outside the GROUP BY: MySQL and PostgreSQL take nothing else.
                 "SELECT MIN(title) AS title, COUNT(*) AS count, {$this->db->groupConcat($this->db->concat("'/'", 'path'), ' ')} AS paths FROM pages
-                 WHERE status = 'published' AND title != '' GROUP BY LOWER(title) HAVING COUNT(*) > 1",
+                 WHERE status = 'published' AND title != '' GROUP BY locale, LOWER(title) HAVING COUNT(*) > 1",
             ),
         ]);
     }
