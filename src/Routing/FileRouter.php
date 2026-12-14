@@ -21,10 +21,10 @@ use function basename;
 use function explode;
 use function file_get_contents;
 use function file_put_contents;
+use function implode;
 use function is_array;
 use function is_dir;
 use function is_file;
-use function json_encode;
 use function preg_match;
 use function serialize;
 use function str_ends_with;
@@ -36,7 +36,6 @@ use function ucfirst;
 use function unserialize;
 use function usort;
 
-use const JSON_THROW_ON_ERROR;
 use const LOCK_EX;
 
 /**
@@ -316,16 +315,13 @@ final class FileRouter
                 $routeSegments[] = ['static', $base];
             }
 
-            $key = json_encode(
+            $key = implode(
+                '/',
                 array_map(
-                    /**
-                     * @param array{0: 'static'|'param'|'catchall', 1: string} $s
-                     * @return array{0: string, 1: string}
-                     */
-                    static fn (array $s): array => 'static' === $s[0] ? $s : [$s[0], '*'],
+                    /** @param array{0: 'static'|'param'|'catchall', 1: string} $s */
+                    static fn (array $s): string => 'static' === $s[0] ? "s:{$s[1]}" : $s[0],
                     $routeSegments,
                 ),
-                JSON_THROW_ON_ERROR,
             );
             $existing = $routes[$key] ?? new FileRoute($routeSegments, null);
 

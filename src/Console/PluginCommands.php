@@ -53,7 +53,17 @@ final readonly class PluginCommands
             'page types' => implode(', ', array_keys($this->plugins->pageTypes)),
             'panels' => implode(', ', array_keys($this->plugins->panels)),
             'middleware' => [] === $this->plugins->middleware ? '' : count($this->plugins->middleware),
-            'editor modules' => implode(', ', array_merge([], ...array_values(array_map(array_keys(...), $this->plugins->editorScripts)))),
+            'editor modules' => implode(', ', array_merge(
+                [],
+                ...array_values(array_map(
+                    /**
+                     * @param array<string, string> $scripts
+                     * @return list<string>
+                     */
+                    static fn (array $scripts): array => array_keys($scripts),
+                    $this->plugins->editorScripts,
+                )),
+            )),
         ]);
 
         if ([] !== $added) {

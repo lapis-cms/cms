@@ -306,6 +306,10 @@ final class SvgSanitizer
         $nodes = false === $found ? [] : iterator_to_array($found);
 
         foreach ($nodes as $node) {
+            if (! $node instanceof DOMNode) {
+                continue;
+            }
+
             $node->parentNode?->removeChild($node);
         }
 

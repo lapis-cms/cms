@@ -6,6 +6,7 @@ namespace Lapis\Testing;
 
 use DirectoryIterator;
 use InvalidArgumentException;
+use JsonException;
 use Laminas\Diactoros\UploadedFile;
 use Lapis\Assets\HttpFetcher;
 use Lapis\Auth\Auth;
@@ -589,6 +590,8 @@ abstract class LapisTestCase extends IntegrationTest
      * The editor's initial state (lapis-state JSON) on a page, as the signed-in editor sees it.
      *
      * @return array<string, mixed>
+     *
+     * @throws JsonException
      */
     protected function editorState(string $uri): array
     {

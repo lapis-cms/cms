@@ -33,7 +33,6 @@ use function strtolower;
 use function Tempest\EventBus\event;
 use function Tempest\Intl\translate;
 
-use const JSON_THROW_ON_ERROR;
 use const PHP_URL_HOST;
 
 /**
@@ -112,7 +111,7 @@ final readonly class FormController
             }
 
             if ($state['submitted'] ?? false) {
-                $response = $response->addHeader('HX-Trigger', json_encode(['lapis:form-submitted' => ['form' => $form->name]], JSON_THROW_ON_ERROR));
+                $response = $response->addHeader('HX-Trigger', (string) json_encode(['lapis:form-submitted' => ['form' => $form->name]]));
             }
 
             return $response;

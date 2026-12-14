@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Backup;
 
+use BadMethodCallException;
 use FilesystemIterator;
 use Lapis\Media\Variants;
 use Lapis\Seo\OgImage;
@@ -91,6 +92,8 @@ final readonly class BackupArchive
             }
 
             $done = true;
+        } catch (BadMethodCallException $e) {
+            throw new RuntimeException($e->getMessage(), previous: $e);
         } finally {
             foreach ([$tmpTar, $done ? '' : $tmpGz] as $leftover) {
                 $exists = '' !== $leftover && is_file($leftover);
@@ -110,9 +113,14 @@ final readonly class BackupArchive
     public function extract(string $archiveFile, string $destination): void
     {
         self::checkTarEntries($archiveFile);
-        $archive = new PharData($archiveFile);
-        self::checkArchive($archive);
-        $archive->extractTo($destination);
+
+        try {
+            $archive = new PharData($archiveFile);
+            self::checkArchive($archive);
+            $archive->extractTo($destination);
+        } catch (BadMethodCallException $e) {
+            throw new RuntimeException($e->getMessage(), previous: $e);
+        }
     }
 
     /**

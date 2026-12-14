@@ -199,10 +199,18 @@ final class Dump
         return false === $statement ? throw new RuntimeException('The backup\'s database.sqlite is not readable.') : $statement;
     }
 
-    /** JSON, Unicode and slashes as they are. */
+    /**
+     * JSON, Unicode and slashes as they are.
+     *
+     * @throws RuntimeException
+     */
     private static function json(mixed $value): string
     {
-        return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        try {
+            return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            throw new RuntimeException('Cannot encode database dump as JSON.', previous: $e);
+        }
     }
 
     /**
