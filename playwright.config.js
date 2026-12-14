@@ -27,7 +27,6 @@ export default defineConfig({
     },
     webServer: external ? undefined : {
         command: 'php -S 127.0.0.1:8000 -t tests/Fixtures/site/public tests/Fixtures/site/public/index.php',
-        env: { ...process.env, PHP_CLI_SERVER_WORKERS: '4' },
         url: 'http://127.0.0.1:8000/',
         reuseExistingServer: !process.env.CI,
     },
