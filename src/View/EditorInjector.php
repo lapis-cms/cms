@@ -7,10 +7,14 @@ namespace Lapis\View;
 use FilesystemIterator;
 use Lapis\Auth\Auth;
 use Lapis\Content\BlockRepository;
+use Lapis\Content\Page;
+use Lapis\Content\PageRepository;
 use Lapis\Data\DataRegistry;
 use Lapis\Events\EditorStateBuilding;
 use Lapis\Forms\FormRegistry;
 use Lapis\Forms\Submissions;
+use Lapis\LapisConfig;
+use Lapis\Locale\LocaleContext;
 use Lapis\Paths;
 use Lapis\Plugins\BlockType;
 use Lapis\Plugins\Plugin;
@@ -54,6 +58,7 @@ use const JSON_UNESCAPED_UNICODE;
  * Adds the floating editor toolbar to pages rendered for logged in editors.
  */
 #[Singleton]
+// @mago-expect lint:cyclomatic-complexity the editor's state is built from many parts, one short step each.
 final readonly class EditorInjector
 {
     /** The URL prefix of the editor's routes and API. */
@@ -70,6 +75,9 @@ final readonly class EditorInjector
         private Cms $cms,
         private PluginRegistry $plugins,
         private EditorStrings $strings,
+        private LapisConfig $config,
+        private LocaleContext $locales,
+        private PageRepository $pages,
     ) {}
 
     /** Adds the editor (its state, script and style) to a page for a signed-in editor. */
@@ -81,6 +89,10 @@ final readonly class EditorInjector
             'prefix' => self::PREFIX,
             'token' => $this->auth->token(),
             'locale' => $this->cms->locale(),
+            'defaultLocale' => $this->config->locale,
+            'prefixDefaultLocale' => $this->config->prefixDefaultLocale,
+            'locales' => (object) $this->config->activeLocales(),
+            'translations' => (object) $this->translationsFor($page, $resolved),
             // The editor's messages (Tempest's MessageFormat 2), in the site's language.
             'strings' => (object) $this->strings(),
             'editMode' => $this->auth->editMode(),
@@ -128,6 +140,46 @@ final readonly class EditorInjector
         $position = strripos($html, needle: '</body>');
 
         return false === $position ? $html . $tags : substr_replace($html, "{$tags}\n", $position, length: 0);
+    }
+
+    /**
+     * The page in every content language: its stored translations, or the language's URL where there is none.
+     *
+     * @return array<string, array{id: ?int, title: ?string, path: ?string, url: string, status: ?string, exists: bool}>
+     */
+    private function translationsFor(Page $page, ResolvedPage $resolved): array
+    {
+        $isStatic = null !== $resolved->route && $resolved->route->isStatic();
+
+        if (! $page->exists() && ! $isStatic) {
+            return [];
+        }
+
+        $stored = $page->exists() ? $this->pages->translations($page) : [];
+        $result = [];
+
+        foreach (array_keys($this->config->activeLocales()) as $code) {
+            $found = $stored[$code] ?? ($page->exists() ? null : $this->pages->findByPath($page->path, $code));
+
+            if (null !== $found) {
+                $result[$code] = [
+                    'id' => $found->id,
+                    'title' => $found->title,
+                    'path' => $found->path,
+                    'url' => $found->url(),
+                    'status' => $found->status,
+                    'exists' => true,
+                ];
+
+                continue;
+            }
+
+            $result[$code] = $page->exists()
+                ? ['id' => null, 'title' => null, 'path' => null, 'url' => $this->locales->url('', $code), 'status' => null, 'exists' => false]
+                : ['id' => null, 'title' => null, 'path' => $page->path, 'url' => $this->locales->url($page->path, $code), 'status' => 'published', 'exists' => true];
+        }
+
+        return $result;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Http;
 
+use InvalidArgumentException;
 use Lapis\Auth\Auth;
 use Lapis\Content\BlockRepository;
 use Lapis\Content\BlockTypes;
@@ -11,6 +12,7 @@ use Lapis\Content\BuiltInBlock;
 use Lapis\Content\PageRepository;
 use Lapis\Content\PluginBlock;
 use Lapis\Content\ScheduledPublishing;
+use Lapis\LapisConfig;
 use Lapis\View\Cms;
 use Tempest\Http\Request;
 use Tempest\Http\Response;
@@ -29,6 +31,7 @@ use function is_int;
 use function is_string;
 use function preg_match;
 use function str_starts_with;
+use function strpos;
 use function substr;
 use function Tempest\Clock\now;
 use function Tempest\Intl\translate;
@@ -51,9 +54,14 @@ final readonly class BlocksApiController
         private Cms $cms,
         private BlockTypes $blockTypes,
         private ScheduledPublishing $schedules,
+        private LapisConfig $config,
     ) {}
 
-    /** Saves a block's draft, cleaned for its type. */
+    /**
+     * Saves a block's draft, cleaned for its type.
+     *
+     * @throws InvalidArgumentException never: validScope() checks the language of a path scope
+     */
     #[Post('/_lapis/api/block')]
     public function saveBlock(Request $request): Response
     {
@@ -73,7 +81,8 @@ final readonly class BlocksApiController
 
         // First edit on a static file page: create its record.
         if (str_starts_with($scope, 'path:')) {
-            $scope = $this->pages->ensure(substr($scope, offset: 5))->scope();
+            [$locale, $path] = $this->pathScope($scope);
+            $scope = $this->pages->ensure($path, locale: $locale)->scope();
         }
 
         /** @var mixed $value */
@@ -167,7 +176,9 @@ final readonly class BlocksApiController
         $items = [];
 
         foreach ($pending as $item) {
-            $item['page'] = BlockRepository::GLOBAL === $item['scope'] ? ['title' => translate('lapis.http.global'), 'url' => null] : $titles[$item['scope']] ?? null;
+            $isGlobal = BlockRepository::GLOBAL === $item['scope'] || str_starts_with($item['scope'], 'global:');
+            $locale = BlockRepository::GLOBAL === $item['scope'] ? $this->config->locale : substr($item['scope'], offset: 7);
+            $item['page'] = $isGlobal ? ['title' => translate('lapis.http.global'), 'url' => null, 'locale' => $locale] : $titles[$item['scope']] ?? null;
             $items[] = $item;
         }
 
@@ -269,15 +280,38 @@ final readonly class BlocksApiController
     }
 
     /**
-     * Whether a scope names the global blocks, a page record or a page path.
+     * A `path:` scope's language and path: `path:{path}` is the site's language, `path:{locale}:{path}` another one.
      *
-     * @pure
+     * @return array{0: string, 1: string}
+     */
+    private function pathScope(string $scope): array
+    {
+        $rest = substr($scope, offset: 5);
+        $colon = strpos($rest, needle: ':');
+        $locale = false === $colon ? '' : substr($rest, offset: 0, length: $colon);
+
+        if (false !== $colon && $this->config->hasLocale($locale)) {
+            return [$locale, substr($rest, offset: $colon + 1)];
+        }
+
+        return [$this->config->locale, $rest];
+    }
+
+    /**
+     * Whether a scope names the global blocks (of a language), a page record or a page path (in a language).
+     *
+     * @mutation-free
      */
     private function validScope(string $scope): bool
     {
-        $page = 1 === preg_match('/^page:\d+$/', $scope);
-        $path = 1 === preg_match('#^path:[a-z0-9/_-]*$#', $scope) && 1 !== preg_match('#(^|/)(_lapis|assets|uploads)(/|$)#', substr($scope, offset: 5));
+        if (str_starts_with($scope, 'path:')) {
+            $path = $this->pathScope($scope)[1];
 
-        return BlockRepository::GLOBAL === $scope || $page || $path;
+            return 1 === preg_match('#^[a-z0-9/_-]*$#', $path) && 1 !== preg_match('#(^|/)(_lapis|assets|uploads)(/|$)#', $path);
+        }
+
+        $global = BlockRepository::GLOBAL === $scope || str_starts_with($scope, 'global:') && $this->config->hasLocale(substr($scope, offset: 7));
+
+        return $global || 1 === preg_match('/^page:\d+$/', $scope);
     }
 }

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Lapis\Http;
 
+use InvalidArgumentException;
 use Lapis\Auth\Auth;
+use Lapis\LapisConfig;
 use Lapis\Settings\Settings;
 use Tempest\Http\Request;
 use Tempest\Http\Response;
@@ -12,17 +14,20 @@ use Tempest\Http\Responses\Json;
 use Tempest\Router\Get;
 use Tempest\Router\Post;
 
+use function Tempest\Intl\translate;
+
 /**
  * The editor's session: its token and editing on/off; and the global settings it saves.
  * Editor endpoints: EditorApi checks the sign-in, and the X-Lapis-Token header on writes.
  */
 final readonly class SessionApiController
 {
-    /** The editor API's checks, authentication and the settings. */
+    /** The editor API's checks, authentication, the settings and the configuration. */
     public function __construct(
         private EditorApi $api,
         private Auth $auth,
         private Settings $settings,
+        private LapisConfig $config,
     ) {}
 
     /**
@@ -57,7 +62,11 @@ final readonly class SessionApiController
         return new Json(['ok' => true, 'editMode' => $this->auth->editMode()]);
     }
 
-    /** Saves settings (admins only): the saved values. */
+    /**
+     * Saves settings (admins only): the saved values.
+     *
+     * @throws InvalidArgumentException never: locale is validated against config before saving
+     */
     #[Post('/_lapis/api/settings')]
     public function saveSettings(Request $request): Response
     {
@@ -67,8 +76,15 @@ final readonly class SessionApiController
             return $denied;
         }
 
-        $this->settings->save(EditorApi::array($request, 'values'));
+        $rawLocale = EditorApi::string($request, 'locale');
+        $locale = '' === $rawLocale ? null : $rawLocale;
 
-        return new Json(['ok' => true, 'values' => (object) $this->settings->all()]);
+        if (null !== $locale && ! $this->config->hasLocale($locale)) {
+            return EditorApi::error(translate('lapis.http.invalid_page'));
+        }
+
+        $this->settings->save(EditorApi::array($request, 'values'), $locale);
+
+        return new Json(['ok' => true, 'values' => (object) $this->settings->all($locale)]);
     }
 }
