@@ -284,7 +284,11 @@ abstract class LapisTestCase extends IntegrationTest
 
     // State builders -------------------------------------------------------
 
-    /** Creates (or returns) a published page record. */
+    /**
+     * Creates (or returns) a published page record.
+     *
+     * @throws InvalidArgumentException never: uses the active locale
+     */
     protected function page(string $path, string $title = '', string $type = 'page', string $status = 'published'): PageBuilder
     {
         $pages = $this->container->get(PageRepository::class);
@@ -322,7 +326,11 @@ abstract class LapisTestCase extends IntegrationTest
         return $this;
     }
 
-    /** @param array<string, mixed> $values */
+    /**
+     * @param array<string, mixed> $values
+     *
+     * @throws InvalidArgumentException never: uses the active locale
+     */
     protected function settings(array $values): self
     {
         $this->container->get(Settings::class)->save($values);
@@ -397,6 +405,8 @@ abstract class LapisTestCase extends IntegrationTest
      * Puts an uploaded image into an image block of a page (published).
      *
      * @param array{url: string, ...} $upload what upload() gave
+     *
+     * @throws InvalidArgumentException never: uses the active locale
      */
     protected function useImage(string $pagePath, string $block, array $upload, string $alt = ''): self
     {

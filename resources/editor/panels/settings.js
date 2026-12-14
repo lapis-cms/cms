@@ -3,10 +3,17 @@
  */
 
 import { settingControl } from '../controls.js';
-import { api, field, h, state, t } from '../core.js';
+import { api, field, h, isMultilingual, state, t } from '../core.js';
 import { closePanel, panelShell, toast } from '../shell.js';
 
 export function settingsPanel({ keys = null, title = null } = {}) {
+    const multi = isMultilingual();
+    const localeName = state.locales?.[state.locale] ?? state.locale;
+    const localeTag = () => h('span', {
+        class: 'lp-locale-tag',
+        title: t('lapis.editor.translated_for_locale', { language: localeName }),
+    }, state.locale.toUpperCase());
+
     const { values } = state.settings;
     const fields = keys ? Object.fromEntries(keys.filter((key) => key in state.settings.fields).map((key) => [key, state.settings.fields[key]])) : state.settings.fields;
     const controls = {};
@@ -28,7 +35,14 @@ export function settingsPanel({ keys = null, title = null } = {}) {
         for (const [key, def] of entries) {
             const control = settingControl(def, values[key] ?? def.default);
             controls[key] = control;
-            body.push(def.type === 'toggle' ? h('div', { class: 'lp-field' }, control.element, def.help ? h('p', { class: 'lp-help' }, def.help) : null) : field(def.label, control.element, def.help));
+            const translatable = multi && def.translatable === true;
+            if (def.type === 'toggle') {
+                if (translatable) control.element.append(localeTag());
+                body.push(h('div', { class: 'lp-field' }, control.element, def.help ? h('p', { class: 'lp-help' }, def.help) : null));
+            } else {
+                const label = translatable ? [def.label, localeTag()] : def.label;
+                body.push(field(label, control.element, def.help));
+            }
         }
     }
 
@@ -37,7 +51,7 @@ export function settingsPanel({ keys = null, title = null } = {}) {
         for (const [key, control] of Object.entries(controls)) payload[key] = control.value;
 
         try {
-            const result = await api('settings', { values: payload });
+            const result = await api('settings', multi ? { values: payload, locale: state.locale } : { values: payload });
             state.settings.values = result.values;
             toast(t('lapis.editor.settings_saved_sentence'));
             location.reload();

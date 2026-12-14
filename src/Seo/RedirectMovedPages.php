@@ -19,12 +19,13 @@ final readonly class RedirectMovedPages
     #[EventHandler]
     public function __invoke(PageUpdated $event): void
     {
-        $moved = $event->before->path !== $event->page->path && $event->before->isPublished();
+        $changed = $event->before->path !== $event->page->path || $event->before->locale !== $event->page->locale;
+        $moved = $changed && $event->before->isPublished();
 
         if (! $moved) {
             return;
         }
 
-        $this->redirects->pageMoved($event->before->path, $event->page->path);
+        $this->redirects->pageMoved($event->before->url(), $event->page->url());
     }
 }

@@ -10,19 +10,25 @@ use Lapis\Events\PageCreated;
 use Lapis\Events\PageDeleted;
 use Lapis\Events\PagesReordered;
 use Lapis\Events\PageUpdated;
+use Lapis\LapisConfig;
+use Lapis\Locale\LocaleContext;
 use Tempest\Container\Singleton;
 
 use function array_diff_key;
 use function array_filter;
 use function array_flip;
+use function array_intersect_key;
 use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function array_values;
 use function basename;
+use function bin2hex;
 use function explode;
 use function implode;
 use function json_encode;
 use function preg_replace;
+use function random_bytes;
 use function strtolower;
 use function Tempest\EventBus\event;
 use function Tempest\Intl\translate;
@@ -35,15 +41,17 @@ use const JSON_UNESCAPED_UNICODE;
 
 /** @phpstan-import-type PageRow from Page */
 #[Singleton]
-// @mago-expect lint:cyclomatic-complexity,too-many-methods the pages table: queries, paths and copies of the same rows.
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods the pages table: queries, paths and copies of the same rows.
 final class PageRepository
 {
     /** @var array<string, Page|null> */
     private array $byPath = [];
 
-    /** The database. */
+    /** The database, the site's configuration and the content language. */
     public function __construct(
         private readonly Db $db,
+        private readonly LapisConfig $config,
+        private readonly LocaleContext $locales,
     ) {}
 
     /** A page path as stored: lower case, no empty or dot segments, no outer slashes. */
@@ -76,22 +84,37 @@ final class PageRepository
         return null === $row ? null : Page::fromRow($row);
     }
 
-    /** The page at a path, null for none (cached per request). */
-    public function findByPath(string $path): ?Page
+    /** The page at a path in a language (default: the current one), null for none (cached per request). */
+    public function findByPath(string $path, ?string $locale = null): ?Page
     {
         $path = trim($path, characters: '/');
+        $loc = $locale ?? $this->locales->current();
+        $key = "{$loc}\0{$path}";
 
-        if (array_key_exists($path, $this->byPath)) {
-            return $this->byPath[$path];
+        if (array_key_exists($key, $this->byPath)) {
+            return $this->byPath[$key];
         }
 
+        // Pages stored before the site was multilingual have no language: they are the default language's.
         /** @var PageRow|null $row */
-        $row = $this->db->first('SELECT * FROM pages WHERE path = ?', [$path]);
+        $row = $this->db->first("SELECT * FROM pages WHERE path = ? AND {$this->localeFilter($loc)}", [$path, $loc]);
 
-        return $this->byPath[$path] = null === $row ? null : Page::fromRow($row);
+        return $this->byPath[$key] = null === $row ? null : Page::fromRow($row);
     }
 
     /**
+     * The SQL condition for pages in a language: the default one also takes the language-less rows.
+     *
+     * @mutation-free
+     */
+    private function localeFilter(string $locale): string
+    {
+        return $locale === $this->config->locale ? "(locale = ? OR locale = '')" : 'locale = ?';
+    }
+
+    /**
+     * @param ?string $locale a language; null: the current one; 'all': every language
+     *
      * @return list<Page>
      */
     // @mago-expect lint:excessive-parameter-list the filters of $cms->pages(), passed by name from templates.
@@ -102,8 +125,9 @@ final class PageRepository
         string $order = 'published_at DESC',
         int $limit = 0,
         int $offset = 0,
+        ?string $locale = null,
     ): array {
-        [$where, $bindings] = $this->where($under, $type, $includeDrafts);
+        [$where, $bindings] = $this->where($under, $type, $includeDrafts, $locale);
 
         $order = match ($order) {
             'title' => 'LOWER(title) ASC',
@@ -122,10 +146,14 @@ final class PageRepository
         return array_map(Page::fromRow(...), $rows);
     }
 
-    /** How many pages match the given filters. */
-    public function count(?string $under = null, ?string $type = null, bool $includeDrafts = false): int
+    /**
+     * How many pages match the given filters.
+     *
+     * @param ?string $locale a language; null: the current one; 'all': every language
+     */
+    public function count(?string $under = null, ?string $type = null, bool $includeDrafts = false, ?string $locale = null): int
     {
-        [$where, $bindings] = $this->where($under, $type, $includeDrafts);
+        [$where, $bindings] = $this->where($under, $type, $includeDrafts, $locale);
 
         return (int) $this->db->value("SELECT COUNT(*) FROM pages{$where}", $bindings);
     }
@@ -136,10 +164,16 @@ final class PageRepository
      * @return array{0: string, 1: list<string>}
      */
     // @mago-expect lint:no-boolean-flag-parameter a filter of the query, matching query().
-    private function where(?string $under, ?string $type, bool $includeDrafts): array
+    private function where(?string $under, ?string $type, bool $includeDrafts, ?string $locale): array
     {
         $where = [];
         $bindings = [];
+
+        if ('all' !== $locale) {
+            $loc = $locale ?? $this->locales->current();
+            $where[] = $this->localeFilter($loc);
+            $bindings[] = $loc;
+        }
 
         if (null !== $under) {
             $under = trim($under, characters: '/');
@@ -162,14 +196,34 @@ final class PageRepository
         return [[] === $where ? '' : ' WHERE ' . implode(' AND ', $where), $bindings];
     }
 
-    /** Creates a page record. */
-    public function create(string $path, string $title, string $type = 'page', string $status = 'draft', string $description = ''): Page
-    {
+    /**
+     * Creates a page record in a language (default: the current one).
+     *
+     * @throws InvalidArgumentException the language is not configured
+     */
+    // @mago-expect lint:excessive-parameter-list the columns of a new page record, passed by name.
+    public function create(
+        string $path,
+        string $title,
+        string $type = 'page',
+        string $status = 'draft',
+        string $description = '',
+        ?string $locale = null,
+        ?string $translationGroup = null,
+    ): Page {
+        $loc = $locale ?? $this->locales->current();
+
+        if (! $this->config->hasLocale($loc)) {
+            throw new InvalidArgumentException("Unknown locale '{$loc}'.");
+        }
+
         $now = Db::now();
         $path = self::normalizePath($path);
 
         $id = $this->db->insert('pages', [
             'path' => $path,
+            'locale' => $loc,
+            'translation_group' => $translationGroup,
             'type' => $type,
             'title' => $title,
             'description' => $description,
@@ -180,7 +234,7 @@ final class PageRepository
             'updated_at' => $now,
         ]);
 
-        unset($this->byPath[$path]);
+        unset($this->byPath["{$loc}\0{$path}"]);
 
         $page = new Page(
             id: $id,
@@ -192,6 +246,8 @@ final class PageRepository
             publishedAt: 'published' === $status ? $now : null,
             createdAt: $now,
             updatedAt: $now,
+            locale: $loc,
+            translationGroup: $translationGroup,
         );
         event(new PageCreated($page));
 
@@ -199,13 +255,19 @@ final class PageRepository
     }
 
     /**
-     * @param array{path?: string, type?: string, title?: string, description?: string, status?: string, sort?: int, meta?: array<array-key, mixed>} $changes
+     * @param array{path?: string, type?: string, title?: string, description?: string, status?: string, sort?: int, meta?: array<array-key, mixed>, locale?: string, translation_group?: ?string} $changes
      *
-     * @throws InvalidArgumentException the page is not stored (see ensure())
+     * @throws InvalidArgumentException the page is not stored (see ensure()), or the language is not configured
      */
+    // @mago-expect lint:halstead one column per changed field of the page record.
     public function update(Page $page, array $changes): Page
     {
         $id = $page->id ?? throw new InvalidArgumentException('Only a stored page can be updated: ensure() it first.');
+
+        if (array_key_exists('locale', $changes) && ! $this->config->hasLocale($changes['locale'])) {
+            throw new InvalidArgumentException("Unknown locale '{$changes['locale']}'.");
+        }
+
         $now = Db::now();
         $updated = new Page(
             id: $id,
@@ -219,6 +281,8 @@ final class PageRepository
             publishedAt: $page->publishedAt ?? (($changes['status'] ?? null) === 'published' ? $now : null),
             createdAt: $page->createdAt,
             updatedAt: $now,
+            locale: $changes['locale'] ?? $page->locale,
+            translationGroup: array_key_exists('translation_group', $changes) ? $changes['translation_group'] : $page->translationGroup,
         );
 
         $values = ['updated_at' => $now];
@@ -230,6 +294,8 @@ final class PageRepository
             'description' => $updated->description,
             'status' => $updated->status,
             'sort' => $updated->sort,
+            'locale' => $updated->locale,
+            'translation_group' => $updated->translationGroup,
         ] as $column => $value) {
             if (! array_key_exists($column, $changes)) {
                 continue;
@@ -255,23 +321,39 @@ final class PageRepository
 
     /**
      * A hidden copy of a page with its content (published values and drafts).
-     * The path gets "-copy" (and a number when taken).
+     * The path gets "-copy" (and a number when taken); into another language the page's own path is kept
+     * when free there. A copy is intentionally never linked as a translation.
      *
-     * @throws InvalidArgumentException the page is not stored
+     * @throws InvalidArgumentException the page is not stored, or the language is not configured
      */
-    public function duplicate(Page $page, ?string $path = null, ?string $title = null): Page
+    public function duplicate(Page $page, ?string $path = null, ?string $title = null, ?string $targetLocale = null): Page
     {
-        $base = self::normalizePath(null === $path ? "{$page->path}-copy" : $path);
+        $locale = $targetLocale ?? $page->locale;
+
+        if (! $this->config->hasLocale($locale)) {
+            throw new InvalidArgumentException("Unknown language '{$locale}'.");
+        }
+
+        $default = $locale === $page->locale ? "{$page->path}-copy" : $page->path;
+        $base = self::normalizePath($path ?? $default);
         $path = $base;
-        $taken = null !== $this->findByPath($path);
+        $taken = null !== $this->findByPath($path, $locale);
 
         for ($i = 2; $taken; $i++) {
             $path = "{$base}-{$i}";
-            $taken = null !== $this->findByPath($path);
+            $taken = null !== $this->findByPath($path, $locale);
         }
 
         $meta = array_diff_key($page->meta, array_flip(['canonical', 'in_menu']));
-        $copy = $this->create($path, $title ?? translate('lapis.content.title_copy', title: $page->title), $page->type, 'draft', $page->description);
+        $copy = $this->create(
+            $path,
+            $title ?? translate('lapis.content.title_copy', title: $page->title),
+            $page->type,
+            'draft',
+            $page->description,
+            $locale,
+            translationGroup: null,
+        );
         $copy = $this->update($copy, ['meta' => $meta, 'sort' => $page->sort]);
 
         $this->db->run(
@@ -310,13 +392,16 @@ final class PageRepository
 
     /**
      * Static file pages get their record when first edited. Blocks saved before
-     * that (scope `path:…`) are moved over to the new page scope.
+     * that (scope `path:…`, `path:{locale}:…` outside the default language) are moved over to the new page scope.
+     *
+     * @throws InvalidArgumentException the language is not configured
      */
-    public function ensure(string $path, string $title = ''): Page
+    public function ensure(string $path, string $title = '', ?string $locale = null): Page
     {
         $path = trim($path, characters: '/');
+        $loc = $locale ?? $this->locales->current();
 
-        $page = $this->findByPath($path);
+        $page = $this->findByPath($path, $loc);
 
         if (null !== $page) {
             return $page;
@@ -326,9 +411,142 @@ final class PageRepository
             $title = '' === $path ? translate('lapis.common.home') : ucfirst(basename($path));
         }
 
-        $page = $this->create($path, $title, status: 'published');
-        $this->db->run('UPDATE blocks SET scope = ? WHERE scope = ?', [$page->scope(), "path:{$path}"]);
+        $page = $this->create($path, $title, status: 'published', locale: $loc);
+        $virtual = $loc === $this->config->locale ? "path:{$path}" : "path:{$loc}:{$path}";
+        $this->db->run('UPDATE blocks SET scope = ? WHERE scope = ?', [$page->scope(), $virtual]);
 
         return $page;
+    }
+
+    /**
+     * The stored translations of a page by language, itself included: pages sharing its translation group.
+     *
+     * @return array<string, Page> locale => page; empty for a page that is not stored
+     */
+    public function translations(Page $page): array
+    {
+        if (! $page->exists()) {
+            return [];
+        }
+
+        if (null === $page->translationGroup) {
+            return [$page->locale => $page];
+        }
+
+        /** @var list<PageRow> $rows */
+        $rows = $this->db->all('SELECT * FROM pages WHERE translation_group = ?', [$page->translationGroup]);
+        $found = [];
+
+        foreach ($rows as $row) {
+            $translation = Page::fromRow($row);
+            $found[$translation->locale] = $translation;
+        }
+
+        return $found;
+    }
+
+    /**
+     * A draft translation of a page in another language, in the same translation group;
+     * its blocks are copied unless $copyBlocks is false. The path is the page's own unless given.
+     *
+     * @throws InvalidArgumentException the page is not stored, the language is not configured or the page's own,
+     *                                  the page has a translation in it already, or the path is taken there
+     */
+    // @mago-expect lint:no-boolean-flag-parameter whether the blocks are copied: an option of the translation copy, passed by name.
+    public function duplicateToLocale(Page $source, string $targetLocale, ?string $path = null, ?string $title = null, bool $copyBlocks = true): Page
+    {
+        if (! $source->exists()) {
+            throw new InvalidArgumentException('Only a stored page can be translated: ensure() it first.');
+        }
+
+        // Reload in case the caller still holds an older readonly copy before a translation group was assigned.
+        $source = $this->find((int) $source->id) ?? throw new InvalidArgumentException('Only a stored page can be translated: ensure() it first.');
+
+        if (! $this->config->hasLocale($targetLocale) || $targetLocale === $source->locale) {
+            throw new InvalidArgumentException("Cannot translate into '{$targetLocale}': unknown, or the page's own language.");
+        }
+
+        $existing = $this->translations($source);
+
+        if (array_key_exists($targetLocale, $existing)) {
+            throw new InvalidArgumentException("The page has a '{$targetLocale}' translation already.");
+        }
+
+        $targetPath = self::normalizePath($path ?? $source->path);
+        $occupant = $this->findByPath($targetPath, $targetLocale);
+
+        if (null !== $occupant) {
+            throw new InvalidArgumentException("The path '{$targetPath}' is taken in '{$targetLocale}'.");
+        }
+
+        $group = $source->translationGroup ?? bin2hex(random_bytes(16));
+        $meta = array_diff_key($source->meta, array_flip(['canonical', 'in_menu']));
+        $copy = $this->create($targetPath, $title ?? $source->title, $source->type, 'draft', $source->description, $targetLocale, $group);
+        $copy = $this->update($copy, ['meta' => $meta, 'sort' => $source->sort]);
+
+        if (null === $source->translationGroup) {
+            $this->update($source, ['translation_group' => $group]);
+        }
+
+        if ($copyBlocks) {
+            $this->db->run(
+                'INSERT INTO blocks (scope, name, type, value, draft, has_draft, updated_at, updated_by)
+                 SELECT ?, name, type, value, draft, has_draft, ?, updated_by FROM blocks WHERE scope = ?',
+                [$copy->scope(), Db::now(), $source->scope()],
+            );
+        }
+
+        return $copy;
+    }
+
+    /**
+     * Makes two stored pages translations of each other (their groups merge); returns the group.
+     *
+     * @throws InvalidArgumentException a page is not stored, or the merged group would have two pages in a language
+     */
+    public function linkTranslations(Page $first, Page $second): string
+    {
+        if (! $first->exists() || ! $second->exists()) {
+            throw new InvalidArgumentException('Only stored pages can be linked: ensure() them first.');
+        }
+
+        // Reload both so chained linkTranslations($a, $b); linkTranslations($a, $c) merges into one group.
+        $first = $this->find((int) $first->id) ?? throw new InvalidArgumentException('Only stored pages can be linked: ensure() them first.');
+        $second = $this->find((int) $second->id) ?? throw new InvalidArgumentException('Only stored pages can be linked: ensure() them first.');
+
+        $firstGroup = $this->translations($first);
+        $secondGroup = $this->translations($second);
+
+        if (null !== $first->translationGroup && $first->translationGroup === $second->translationGroup) {
+            return $first->translationGroup;
+        }
+
+        $clash = array_intersect_key($firstGroup, $secondGroup);
+
+        if ([] !== $clash) {
+            throw new InvalidArgumentException("Both groups have a page in '" . implode("', '", array_keys($clash)) . "'.");
+        }
+
+        $group = $first->translationGroup ?? $second->translationGroup ?? bin2hex(random_bytes(16));
+
+        foreach ([...$firstGroup, ...$secondGroup] as $page) {
+            if ($page->translationGroup === $group) {
+                continue;
+            }
+
+            $this->update($page, ['translation_group' => $group]);
+        }
+
+        return $group;
+    }
+
+    /**
+     * Takes a page out of its translation group.
+     *
+     * @throws InvalidArgumentException the page is not stored
+     */
+    public function unlinkTranslation(Page $page): Page
+    {
+        return $this->update($page, ['translation_group' => null]);
     }
 }

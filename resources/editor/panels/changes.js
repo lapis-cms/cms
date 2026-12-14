@@ -2,7 +2,7 @@
  * Pending drafts & scheduled publishing panel.
  */
 
-import { api, h, icon, state, t } from '../core.js';
+import { api, h, icon, isMultilingual, state, t } from '../core.js';
 import { panelShell, toast } from '../shell.js';
 
 export function changesPanel({ onDiscard, onPublish } = {}) {
@@ -68,19 +68,45 @@ export function changesPanel({ onDiscard, onPublish } = {}) {
                 return box;
             };
 
-            list.replaceChildren(...(groups.size ? [...groups].map(([scope, group]) => h('section', { class: 'lp-change-group' },
-                h('header', {},
-                    group.page?.url ? h('a', { href: group.page.url }, h('strong', {}, group.page.title)) : h('strong', {}, group.page?.title ?? scope),
-                    h('span', { class: 'lp-type' }, t('lapis.editor.count_changes', { count: group.items.length })),
-                    h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', onclick: () => onDiscard?.([scope]) }, t('lapis.editor.discard')),
-                    h('button', { class: 'lp-btn lp-btn-primary lp-btn-sm', onclick: () => onPublish?.([scope]) }, t('lapis.editor.publish')),
-                ),
-                scope.startsWith('page:') || scope === 'global' ? scheduler(scope) : null,
-                h('ul', {}, ...group.items.map((item) => h('li', {},
-                    h('span', {}, item.name.replace(/\.[a-z0-9_]+\./, ' › ')),
-                    h('small', {}, (typeLabel[item.type] ?? item.type) + ', ' + new Date(item.updated_at.replace(' ', 'T') + 'Z').toLocaleString(state.locale)),
-                ))),
-            )) : [h('p', { class: 'lp-empty' }, t('lapis.editor.no_drafts_everything_published'))]));
+            const multi = isMultilingual();
+            const groupLocale = (scope, group) => {
+                if (scope === 'global') return group.page?.locale ?? state.defaultLocale;
+                if (scope.startsWith('global:')) return scope.slice(7);
+                return group.page?.locale ?? null;
+            };
+
+            const entries = [...groups];
+            if (multi) {
+                entries.sort(([scopeA, groupA], [scopeB, groupB]) => {
+                    const aActive = groupLocale(scopeA, groupA) === state.locale ? 0 : 1;
+                    const bActive = groupLocale(scopeB, groupB) === state.locale ? 0 : 1;
+                    return aActive - bActive;
+                });
+            }
+
+            list.replaceChildren(...(entries.length ? entries.map(([scope, group]) => {
+                const loc = multi ? groupLocale(scope, group) : null;
+                const heading = group.page?.url
+                    ? h('a', { href: group.page.url }, h('strong', {}, group.page.title))
+                    : h('strong', {}, group.page?.title ?? scope);
+                const headerTitle = loc
+                    ? h('span', { class: 'lp-change-title' }, heading, h('span', { class: 'lp-locale-tag' }, loc.toUpperCase()))
+                    : heading;
+
+                return h('section', { class: 'lp-change-group' },
+                    h('header', {},
+                        headerTitle,
+                        h('span', { class: 'lp-type' }, t('lapis.editor.count_changes', { count: group.items.length })),
+                        h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', onclick: () => onDiscard?.([scope]) }, t('lapis.editor.discard')),
+                        h('button', { class: 'lp-btn lp-btn-primary lp-btn-sm', onclick: () => onPublish?.([scope]) }, t('lapis.editor.publish')),
+                    ),
+                    scope.startsWith('page:') || scope === 'global' || scope.startsWith('global:') ? scheduler(scope) : null,
+                    h('ul', {}, ...group.items.map((item) => h('li', {},
+                        h('span', {}, item.name.replace(/\.[a-z0-9_]+\./, ' › ')),
+                        h('small', {}, (typeLabel[item.type] ?? item.type) + ', ' + new Date(item.updated_at.replace(' ', 'T') + 'Z').toLocaleString(state.locale)),
+                    ))),
+                );
+            }) : [h('p', { class: 'lp-empty' }, t('lapis.editor.no_drafts_everything_published'))]));
         }).catch((e) => {
             toast(e.message, 'error');
             list.replaceChildren(

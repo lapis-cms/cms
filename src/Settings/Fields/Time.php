@@ -10,8 +10,8 @@ use Lapis\Settings\Field;
 final class Time extends Field
 {
     /** @param ?string $default e.g. '09:00' */
-    public function __construct(string $label, ?string $default = null, ?string $help = null, string $group = self::GENERAL)
+    public function __construct(string $label, ?string $default = null, ?string $help = null, string $group = self::GENERAL, bool $translatable = false)
     {
-        parent::__construct('time', $label, $default, $help, $group);
+        parent::__construct('time', $label, $default, $help, $group, translatable: $translatable);
     }
 }

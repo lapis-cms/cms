@@ -7,6 +7,7 @@ namespace Lapis\Seo;
 use Lapis\Content\Page;
 use Lapis\Content\PageRepository;
 use Lapis\LapisConfig;
+use Lapis\Locale\LocaleContext;
 use Lapis\Mail\MailStatus;
 use Lapis\Settings\Settings;
 use Lapis\Support\SafeUrl;
@@ -61,13 +62,15 @@ final readonly class Seo
         'menu_label' => 'text',
     ];
 
-    /** The view helper, the settings, the config, the site's base URL and the pages. */
+    /** The view helper, the settings, the config, the site's base URL, the pages and the locales. */
+    // @mago-expect lint:excessive-parameter-list autowired services, never called by hand.
     public function __construct(
         private Cms $cms,
         private Settings $settings,
         private LapisConfig $config,
         private MailStatus $site,
         private PageRepository $pages,
+        private LocaleContext $locales,
     ) {}
 
     /**
@@ -128,7 +131,9 @@ final readonly class Seo
             $image = get(OgImage::class)->url($ogTitle ?? self::nonEmpty($page->title ?? '') ?? $siteName, '' === $page?->path ? '' : $siteName);
         }
         $image = self::nonEmpty($image ?? '');
-        $url = $page?->url() ?? '/';
+        $url = $page?->url() ?? $this->locales->url('');
+        $locale = self::nonEmpty($page->locale ?? '') ?? $this->locales->current();
+        $translations = null !== $page && $this->locales->isMultilingual() ? $this->translations($page, $locale) : ['alternates' => [], 'ogLocaleAlternates' => []];
 
         $robots = array_filter([
             null !== $page && ! $page->isPublished() || ValueType::yes($page?->meta('noindex')) ? 'noindex' : null,
@@ -147,15 +152,68 @@ final readonly class Seo
                 'og:description' => self::nonEmpty(Value::text($page?->meta('og_description'))) ?? self::nonEmpty($description),
                 'og:url' => $this->absolute($url),
                 'og:image' => null === $image ? null : $this->absolute($this->ogImage($image)),
-                'og:locale' => str_replace('-', replace: '_', subject: match (true) {
-                    'en' === $this->config->locale => 'en_US',
-                    strlen($this->config->locale) === 2 => $this->config->locale . '_' . strtoupper($this->config->locale),
-                    default => $this->config->locale,
-                }),
+                'og:locale' => self::ogLocale($locale),
             ]),
+            ...$translations,
             'twitter:card' => null === $image ? 'summary' : 'summary_large_image',
             'jsonLd' => $this->jsonLd($page, $pageTitle, $description, $image),
         ];
+    }
+
+    /** og:locale format: en -> en_US, hu -> hu_HU, pt-br -> pt_BR. */
+    private static function ogLocale(string $locale): string
+    {
+        $parts = explode('_', str_replace('-', replace: '_', subject: $locale), limit: 2);
+        $region = $parts[1] ?? null;
+
+        return match (true) {
+            null !== $region => "{$parts[0]}_" . strtoupper($region),
+            'en' === $parts[0] => 'en_US',
+            strlen($parts[0]) === 2 => $parts[0] . '_' . strtoupper($parts[0]),
+            default => $parts[0],
+        };
+    }
+
+    /**
+     * hreflang links (published translations only, plus x-default) and the other og:locale values.
+     *
+     * @return array{alternates: list<array{hreflang: string, href: string}>, ogLocaleAlternates: list<string>}
+     */
+    private function translations(Page $page, string $locale): array
+    {
+        if (! $this->config->linkTranslations && '' !== $page->path) {
+            return ['alternates' => [], 'ogLocaleAlternates' => []];
+        }
+        $stored = $this->pages->translations($page);
+        $default = $this->locales->default();
+        $links = [];
+        $others = [];
+        $x = null;
+
+        foreach ($this->cms->alternates($page) as $alt) {
+            // Drafts are visible to editors in the switcher, never to search engines.
+            $live = $alt['exists'] && ! ($page->exists() && ! ($stored[$alt['locale']] ?? null)?->isPublished());
+
+            if (! $live) {
+                continue;
+            }
+
+            $href = $this->absolute($alt['url']);
+            $links[] = ['hreflang' => $alt['locale'], 'href' => $href];
+            $x = $alt['locale'] === $default ? $href : $x;
+
+            if ($alt['locale'] !== $locale) {
+                $others[] = self::ogLocale($alt['locale']);
+            }
+        }
+
+        if ([] === $links) {
+            return ['alternates' => [], 'ogLocaleAlternates' => []];
+        }
+
+        $links[] = ['hreflang' => 'x-default', 'href' => $x ?? $this->absolute($this->locales->url('', $default))];
+
+        return ['alternates' => $links, 'ogLocaleAlternates' => $others];
     }
 
     /**
@@ -182,7 +240,7 @@ final readonly class Seo
     private function jsonLd(?Page $page, string $_title, string $description, ?string $image): array
     {
         $graph = [];
-        $home = $this->absolute('/');
+        $home = $this->absolute($this->locales->url(''));
         $siteName = self::nonEmpty(Value::text($this->settings->get('site_name')));
 
         if (null === $page || '' === $page->path) {
@@ -230,7 +288,7 @@ final readonly class Seo
     {
         $schema = $this->config->schema;
         $map = $schema->properties ?? SchemaOrg::DEFAULT_PROPERTIES;
-        $data = ['@context' => 'https://schema.org', '@type' => $schema->type, 'url' => $this->absolute('/')];
+        $data = ['@context' => 'https://schema.org', '@type' => $schema->type, 'url' => $this->absolute($this->locales->url(''))];
 
         foreach ($map as $property => $setting) {
             $value = trim(Value::text($this->settings->get($setting)));
@@ -253,13 +311,14 @@ final readonly class Seo
     /** @return array<string, mixed> */
     private function breadcrumbs(Page $page): array
     {
-        $items = [['name' => self::nonEmpty(Value::text($this->settings->get('site_name'))) ?? translate('lapis.common.home'), 'url' => '/']];
+        $locale = self::nonEmpty($page->locale) ?? $this->locales->current();
+        $items = [['name' => self::nonEmpty(Value::text($this->settings->get('site_name'))) ?? translate('lapis.common.home'), 'url' => $this->locales->url('', $locale)]];
         $path = '';
 
         foreach (explode('/', $page->path) as $segment) {
             $path = ltrim("{$path}/{$segment}", characters: '/');
-            $record = $path === $page->path ? $page : $this->pages->findByPath($path);
-            $items[] = ['name' => self::nonEmpty($record->title ?? '') ?? ucfirst(str_replace('-', replace: ' ', subject: $segment)), 'url' => "/{$path}"];
+            $record = $path === $page->path ? $page : $this->pages->findByPath($path, $locale);
+            $items[] = ['name' => self::nonEmpty($record->title ?? '') ?? ucfirst(str_replace('-', replace: ' ', subject: $segment)), 'url' => $this->locales->url($path, $locale)];
         }
 
         $list = [];

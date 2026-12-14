@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Lapis\View;
 
+use Lapis\LapisConfig;
+use Lapis\Locale\LocaleContext;
 use Lapis\Support\Files;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -34,9 +36,10 @@ final class EditorStrings
     /** @var array<string, array<string, string>> cached message maps keyed by locale pair + file signatures */
     private array $cache = [];
 
-    /** The translator's configuration: the message files and the locale. */
+    /** The translator's configuration (the message files), and the editor's language: not the content's. */
     public function __construct(
         private readonly IntlConfig $intl,
+        private readonly LapisConfig $config,
     ) {}
 
     /**
@@ -46,10 +49,13 @@ final class EditorStrings
      */
     public function all(): array
     {
-        $signatures = [$this->intl->fallbackLocale->value, $this->intl->currentLocale->value];
+        $editor = $this->config->isMultilingual() || null !== $this->config->editorLocale
+            ? LocaleContext::toTempestLocale($this->config->effectiveEditorLocale())
+            : $this->intl->currentLocale;
+        $signatures = [$this->intl->fallbackLocale->value, $editor->value];
         $files = [];
 
-        foreach ([$this->intl->fallbackLocale, $this->intl->currentLocale] as $locale) {
+        foreach ([$this->intl->fallbackLocale, $editor] as $locale) {
             foreach ($this->intl->translationMessagePaths[$locale->value] ?? [] as $file) {
                 if (str_contains($file, '/tempest/framework/')) {
                     continue;

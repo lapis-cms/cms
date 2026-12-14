@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Forms;
 
+use Lapis\Locale\LocaleContext;
 use Lapis\Support\Html;
 use Lapis\View\Cms;
 use Lapis\View\EditorInjector;
@@ -23,7 +24,7 @@ use const ARRAY_FILTER_USE_BOTH;
  * editable blocks (global scope: the same form reads the same everywhere).
  * Works without JavaScript; with htmx on the page it submits in place.
  */
-// @mago-expect lint:cyclomatic-complexity one form's HTML with its editable texts; the inputs themselves are in FormControls.
+// @mago-expect lint:cyclomatic-complexity,kan-defect one form's HTML with its editable texts; the inputs themselves are in FormControls.
 #[Singleton]
 final readonly class FormRenderer
 {
@@ -31,6 +32,7 @@ final readonly class FormRenderer
     public function __construct(
         private Cms $cms,
         private SpamGuard $spam,
+        private LocaleContext $locales,
     ) {}
 
     /**
@@ -84,6 +86,12 @@ final readonly class FormRenderer
         }
 
         $html .= $this->fields($form, $old, $errors) . $this->traps();
+
+        // Tells the submit handler which language the visitor is in.
+        if ($this->locales->isMultilingual()) {
+            $html .= '<input type="hidden" name="_locale" value="' . Html::e($this->locales->current()) . '">';
+        }
+
         $html .= $this->spam->captcha()?->widget() ?? '';
 
         $button = $this->text($form, 'submit', $form->submit ?? translate('lapis.forms.send'), 'span');
@@ -208,7 +216,7 @@ final readonly class FormRenderer
     private function text(Form $form, string $key, string $default, string $tag, array $attributes = []): string
     {
         $block = $this->cms->blockView("form.{$form->name}.{$key}", 'text', true, ['tag' => $tag, ...$attributes]);
-        $inner = $block->showDefault() ? Html::e($default) : $block->html();
+        $inner = $block->showDefault() ? Html::e(translate($default)) : $block->html();
 
         return $block->open() . $inner . $block->close();
     }

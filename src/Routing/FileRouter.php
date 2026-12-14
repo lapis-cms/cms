@@ -9,6 +9,7 @@ use Lapis\Content\Page;
 use Lapis\Content\PageRepository;
 use Lapis\Content\Preview;
 use Lapis\LapisConfig;
+use Lapis\Locale\LocaleContext;
 use Lapis\Paths;
 use Lapis\Plugins\PluginRegistry;
 use Lapis\Support\Files;
@@ -54,7 +55,7 @@ use const LOCK_EX;
  * Files and folders starting with `_` are never routed.
  */
 #[Singleton]
-// @mago-expect lint:cyclomatic-complexity,kan-defect maps URLs to page files and records; the route table and its cache belong to it.
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods maps URLs to page files and records; the route table and its cache belong to it.
 final class FileRouter
 {
     /** A [param] or [...catchall] segment of a page file name, with an optional .type. */
@@ -63,21 +64,41 @@ final class FileRouter
     /** @var list<FileRoute>|null */
     private ?array $routes = null;
 
-    /** The site's folders, the pages, authentication, the config and the plugins (their pages). */
+    /** The site's folders, the pages, authentication, the config, the plugins (their pages) and the content language. */
+    // @mago-expect lint:excessive-parameter-list autowired services, never called by hand.
     public function __construct(
         private readonly Paths $paths,
         private readonly PageRepository $pages,
         private readonly Auth $auth,
         private readonly LapisConfig $config,
         private readonly PluginRegistry $plugins,
+        private readonly LocaleContext $locales,
     ) {}
 
-    /** The page file and record a URL path means, null for none. */
+    /** Whether a page file (not a route file) answers the path: a static page that needs no record. */
+    public function hasStaticRoute(string $path): bool
+    {
+        $path = trim($path, characters: '/');
+        $segments = '' === $path ? [] : explode('/', $path);
+
+        foreach ($this->routes() as $route) {
+            if (null === $route->match($segments) || ! $route->isStatic()) {
+                continue;
+            }
+
+            return null !== $route->file && ! RouteFile::is($route->file);
+        }
+
+        return false;
+    }
+
+    /** The page file and record a URL path (without a language prefix) means in a language (default: the current one), null for none. */
     // @mago-expect lint:halstead the resolution order (route file, record, loader, type template) reads as one sequence.
-    public function resolve(string $path): ?ResolvedPage
+    public function resolve(string $path, ?string $locale = null): ?ResolvedPage
     {
         // Tempest already URL-decodes the request path once; decoding again would diverge from PageMiddleware.
         $path = trim($path, characters: '/');
+        $loc = $locale ?? $this->locales->current();
         $segments = '' === $path ? [] : explode('/', $path);
         $record = null;
         $recordLoaded = false;
@@ -92,7 +113,7 @@ final class FileRouter
             $isStatic = $route->isStatic();
 
             if ($isStatic) {
-                $page = $this->pages->findByPath($path);
+                $page = $this->pages->findByPath($path, $loc);
 
                 $hidden = null !== $page && ! $this->visible($page);
 
@@ -104,18 +125,18 @@ final class FileRouter
                     continue;
                 }
 
-                return new ResolvedPage($page ?? Page::virtual($path), $route->file, $params, $route);
+                return new ResolvedPage($page ?? Page::virtual($path, '', $loc), $route->file, $params, $route);
             }
 
             // A route file (a function, no template) needs no page record.
             $routeFile = RouteFile::is($route->file);
 
             if ($routeFile && null !== $route->file) {
-                return new ResolvedPage(Page::virtual($path), $route->file, $params, $route);
+                return new ResolvedPage(Page::virtual($path, '', $loc), $route->file, $params, $route);
             }
 
             if (! $recordLoaded) {
-                $record = $this->pages->findByPath($path);
+                $record = $this->pages->findByPath($path, $loc);
                 $recordLoaded = true;
             }
 
@@ -123,7 +144,7 @@ final class FileRouter
             $loaderDecides = (null === $record || ! $this->visible($record)) && null !== $route->file && RouteFile::hasLoader($route->file);
 
             if ($loaderDecides) {
-                return new ResolvedPage(Page::virtual($path), $route->file, $params, $route);
+                return new ResolvedPage(Page::virtual($path, '', $loc), $route->file, $params, $route);
             }
 
             $hidden = null === $record || ! $this->visible($record);
@@ -139,7 +160,7 @@ final class FileRouter
             }
         }
 
-        $record = $recordLoaded ? $record : $this->pages->findByPath($path);
+        $record = $recordLoaded ? $record : $this->pages->findByPath($path, $loc);
 
         if (null === $record) {
             return null;

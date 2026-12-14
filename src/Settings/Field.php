@@ -45,6 +45,8 @@ abstract class Field implements JsonSerializable
         public readonly array $options = [],
         /** @var array<string, Field> rows: the fields of one row */
         public readonly array $fields = [],
+        /** Multilingual sites: the value can differ per content language (falls back to the default language's). */
+        public readonly bool $translatable = false,
     ) {}
 
     /** The same field in another group of the Settings panel. */
@@ -111,6 +113,7 @@ abstract class Field implements JsonSerializable
             'group' => translate($this->group),
             'options' => $this->options,
             'fields' => $this->fields,
+            'translatable' => $this->translatable,
         ];
     }
 }

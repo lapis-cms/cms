@@ -333,6 +333,13 @@
                 "pk": 1
             },
             {
+                "name": "locale",
+                "type": "character varying(16)",
+                "notnull": true,
+                "default": "''::character varying",
+                "pk": 0
+            },
+            {
                 "name": "meta",
                 "type": "text",
                 "notnull": true,
@@ -375,6 +382,13 @@
                 "pk": 0
             },
             {
+                "name": "translation_group",
+                "type": "character varying(36)",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
                 "name": "type",
                 "type": "character varying(255)",
                 "notnull": true,
@@ -393,9 +407,24 @@
         "indexes": [
             {
                 "columns": [
+                    "locale",
                     "path"
                 ],
                 "unique": true
+            },
+            {
+                "columns": [
+                    "locale",
+                    "type",
+                    "status"
+                ],
+                "unique": false
+            },
+            {
+                "columns": [
+                    "translation_group"
+                ],
+                "unique": false
             },
             {
                 "columns": [
@@ -628,6 +657,40 @@
                 "notnull": true,
                 "default": null,
                 "pk": 1
+            },
+            {
+                "name": "updated_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "value",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": false,
+        "indexes": []
+    },
+    "setting_translations": {
+        "columns": [
+            {
+                "name": "key",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "locale",
+                "type": "character varying(16)",
+                "notnull": true,
+                "default": null,
+                "pk": 2
             },
             {
                 "name": "updated_at",

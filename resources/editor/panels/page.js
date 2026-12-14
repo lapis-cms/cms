@@ -3,8 +3,9 @@
  */
 
 import { imageInput } from '../controls.js';
-import { api, field, h, icon, isStaticPage, pageLabel, state, t, typeOptions } from '../core.js';
+import { api, field, h, icon, isMultilingual, isStaticPage, localePrefix, pageLabel, state, t, typeOptions } from '../core.js';
 import { closePanel, panelShell, toast } from '../shell.js';
+import { openCreateTranslationModal } from '../translate-modal.js';
 import { googlePreview } from './seo-preview.js';
 
 export function pagePanel() {
@@ -55,7 +56,9 @@ export function pagePanel() {
         }
 
         try {
-            const result = await api('page', { id: page.id, path: page.path, changes });
+            const payload = { id: page.id, path: page.path, changes };
+            if (isMultilingual()) payload.locale = page.locale;
+            const result = await api('page', payload);
             toast(t('lapis.editor.page_saved'));
 
             if (result.page.url !== location.pathname) location.href = result.page.url;
@@ -83,9 +86,21 @@ export function pagePanel() {
         }
     };
 
+    const duplicateLocale = isMultilingual() && page.exists && !isStaticPage()
+        ? h('select', {
+            class: 'lp-select',
+            'aria-label': t('lapis.editor.duplicate_to_language'),
+        }, ...Object.entries(state.locales ?? {}).map(([code, name]) =>
+            h('option', { value: code, selected: code === (page.locale || state.locale) }, `${name} (${code.toUpperCase()})`),
+        ))
+        : null;
+
     const duplicate = async () => {
         try {
-            const result = await api('page/duplicate', { id: page.id });
+            const payload = duplicateLocale
+                ? { id: page.id, locale: duplicateLocale.value }
+                : { id: page.id };
+            const result = await api('page/duplicate', payload);
             toast(t('lapis.editor.copy_made_hidden_editing_now'));
             location.href = result.page.url;
         } catch (error) {
@@ -93,21 +108,187 @@ export function pagePanel() {
         }
     };
 
+    const pageActionsSection = () => {
+        const canDuplicate = page.exists && !isStaticPage();
+        const canPreview = !state.notFound;
+        if (!canDuplicate && !canPreview) return null;
+
+        const duplicateBtn = canDuplicate
+            ? h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', onclick: duplicate, title: t('lapis.editor.hidden_copy_page_with_content') }, t('lapis.editor.duplicate'))
+            : null;
+        const previewBtn = canPreview
+            ? h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', onclick: previewLink, title: t('lapis.editor.link_shows_page_with_drafts') }, t('lapis.editor.preview_link'))
+            : null;
+
+        if (duplicateLocale) {
+            return h('div', { class: 'lp-page-actions' },
+                field(
+                    t('lapis.editor.duplicate_to_language'),
+                    h('div', { class: 'lp-action-row' }, duplicateLocale, duplicateBtn),
+                    t('lapis.editor.hidden_copy_page_with_content'),
+                ),
+                previewBtn ? h('div', { class: 'lp-action-row' }, previewBtn) : null,
+                previewBox,
+            );
+        }
+
+        return h('div', { class: 'lp-page-actions' },
+            h('div', { class: 'lp-action-row' }, duplicateBtn, previewBtn),
+            previewBox,
+        );
+    };
+
     const remove = async () => {
         if (!confirm(t('lapis.editor.delete_title_content_deleted_too', { title: page.title }))) return;
 
         try {
             await api('page/delete', { id: page.id });
-            location.href = '/';
+            location.href = localePrefix(page.locale);
         } catch (error) {
             toast(error.message, 'error');
         }
     };
 
+    const translationsSection = () => {
+        if (!isMultilingual() || !state.linkTranslations || state.notFound) return null;
+
+        const currentLocale = page.locale || state.locale;
+        const otherLocales = Object.entries(state.locales ?? {}).filter(([code]) => code !== currentLocale);
+        if (!otherLocales.length) return null;
+
+        const listEl = h('ul', { class: 'lp-translations' });
+
+        const syncTranslations = (map) => {
+            state.translations ??= {};
+            for (const code of Object.keys(state.locales ?? {})) {
+                state.translations[code] = map?.[code]
+                    ? { ...map[code], exists: true }
+                    : { id: null, title: null, path: null, url: localePrefix(code), status: null, exists: false };
+            }
+        };
+
+        const render = () => {
+            const translations = state.translations ?? {};
+            listEl.replaceChildren(...otherLocales.map(([code, name]) => {
+                const alt = translations[code];
+                if (alt?.exists) {
+                    const status = alt.status === 'published' ? 'published' : 'draft';
+                    const unlinkBtn = !isStaticPage() && alt.id && page.id
+                        ? h('button', {
+                            class: 'lp-btn lp-btn-secondary lp-btn-sm',
+                            type: 'button',
+                            onclick: async (e) => {
+                                const btn = e.currentTarget;
+                                btn.disabled = true;
+                                try {
+                                    const result = await api('page/unlink', { page_id: page.id, target_id: alt.id });
+                                    syncTranslations(result.translations);
+                                    toast(t('lapis.editor.translation_unlinked'));
+                                    render();
+                                } catch (error) {
+                                    toast(error.message, 'error');
+                                    btn.disabled = false;
+                                }
+                            },
+                        }, t('lapis.editor.unlink'))
+                        : null;
+
+                    return h('li', {},
+                        h('span', { class: `lp-lang-dot lp-lang-dot-${status}`, 'aria-hidden': 'true' }),
+                        h('span', { class: 'lp-locale-tag' }, code.toUpperCase()),
+                        h('a', { class: 'lp-translations-label', href: alt.url, title: `${name} · ${alt.url}` }, alt.title || name),
+                        unlinkBtn ? h('span', { class: 'lp-translations-actions' }, unlinkBtn) : null,
+                    );
+                }
+
+                const linkContainer = h('div', { class: 'lp-translations-link', hidden: true });
+                let loaded = false;
+
+                const openLinkPicker = async () => {
+                    if (!linkContainer.hidden) {
+                        linkContainer.hidden = true;
+                        return;
+                    }
+                    linkContainer.hidden = false;
+                    if (loaded) {
+                        linkContainer.querySelector('select')?.focus();
+                        return;
+                    }
+                    linkContainer.replaceChildren(h('span', { class: 'lp-help' }, t('lapis.editor.loading')));
+                    try {
+                        const data = await api('pages?locale=' + encodeURIComponent(code));
+                        loaded = true;
+                        const candidates = (data.items ?? []).filter((item) => item.exists && !item.endpoint && !item.static && item.id && item.id !== page.id);
+                        if (!candidates.length) {
+                            linkContainer.replaceChildren(h('span', { class: 'lp-help' }, t('lapis.editor.no_pages_in_locale', { language: name })));
+                            return;
+                        }
+                        const select = h('select', { class: 'lp-select lp-select-sm', 'aria-label': t('lapis.editor.choose_page_to_link') },
+                            h('option', { value: '' }, t('lapis.editor.choose_page_to_link')),
+                            ...candidates.map((item) => h('option', { value: String(item.id) }, `${item.title || t('lapis.editor.untitled')} (${item.url})`)),
+                        );
+                        const confirmBtn = h('button', {
+                            class: 'lp-btn lp-btn-primary lp-btn-sm',
+                            type: 'button',
+                            disabled: true,
+                            onclick: async () => {
+                                if (!select.value) return;
+                                confirmBtn.disabled = true;
+                                try {
+                                    const result = await api('page/link', { page_id: page.id, target_id: Number(select.value) });
+                                    syncTranslations(result.translations);
+                                    toast(t('lapis.editor.translation_linked'));
+                                    render();
+                                } catch (error) {
+                                    toast(error.message, 'error');
+                                    confirmBtn.disabled = false;
+                                }
+                            },
+                        }, t('lapis.editor.link_translation'));
+                        select.addEventListener('change', () => { confirmBtn.disabled = !select.value; });
+                        linkContainer.replaceChildren(
+                            select,
+                            confirmBtn,
+                            h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', type: 'button', onclick: () => { linkContainer.hidden = true; } }, t('lapis.editor.cancel')),
+                        );
+                        select.focus();
+                    } catch (error) {
+                        toast(error.message, 'error');
+                        linkContainer.hidden = true;
+                    }
+                };
+
+                return h('li', {},
+                    h('span', { class: 'lp-lang-dot lp-lang-dot-missing', 'aria-hidden': 'true' }),
+                    h('span', { class: 'lp-locale-tag' }, code.toUpperCase()),
+                    h('span', { class: 'lp-translations-label lp-translations-missing' }, t('lapis.editor.translation_missing')),
+                    h('span', { class: 'lp-translations-actions' },
+                        h('button', {
+                            class: 'lp-btn lp-btn-secondary lp-btn-sm',
+                            type: 'button',
+                            onclick: () => openCreateTranslationModal({ targetLocale: code, sourcePage: page }),
+                        }, icon('plus'), t('lapis.editor.create')),
+                        !isStaticPage() && page.id
+                            ? h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', type: 'button', onclick: openLinkPicker }, t('lapis.editor.link_page'))
+                            : null,
+                    ),
+                    linkContainer,
+                );
+            }));
+        };
+
+        render();
+
+        return h('details', { class: 'lp-details', open: true },
+            h('summary', {}, t('lapis.editor.translations')),
+            listEl,
+        );
+    };
+
     return panelShell(t('lapis.editor.page_properties'), [
         field(t('lapis.editor.title'), title),
         h('div', { class: 'lp-row' },
-            field(t('lapis.editor.path'), h('div', { class: 'lp-input-prefix' }, h('span', {}, '/'), path), isStaticPage() ? t('lapis.editor.comes_from_file_file', { file: state.template }) : null),
+            field(t('lapis.editor.path'), h('div', { class: 'lp-input-prefix' }, h('span', {}, localePrefix(page.locale)), path), isStaticPage() ? t('lapis.editor.comes_from_file_file', { file: state.template }) : null),
             field(t('lapis.editor.type'), type),
         ),
         field(t('lapis.editor.description'), description),
@@ -115,6 +296,7 @@ export function pagePanel() {
         h('label', { class: 'lp-check' }, published, t('lapis.editor.public_visible_visitors')),
         h('label', { class: 'lp-check' }, inMenu, t('lapis.editor.show_in_menu')),
         field(t('lapis.editor.menu_label'), menuLabel, t('lapis.editor.if_empty_page_title_order')),
+        translationsSection(),
         h('details', { class: 'lp-details', open: Boolean(meta.seo_title || meta.noindex || meta.canonical) },
             h('summary', {}, t('lapis.editor.search_engines_sharing')),
             preview.element,
@@ -126,12 +308,10 @@ export function pagePanel() {
             h('label', { class: 'lp-check' }, nofollow, t('lapis.editor.search_engines_should_not_follow')),
             h('label', { class: 'lp-check' }, sitemapExclude, t('lapis.editor.leave_out_sitemap_xml')),
         ),
-        previewBox,
+        pageActionsSection(),
         state.template ? h('p', { class: 'lp-help' }, t('lapis.editor.template'), ' ', h('code', {}, state.template)) : null,
     ], [
         page.exists && !isStaticPage() ? h('button', { class: 'lp-btn lp-btn-danger', onclick: remove }, icon('trash'), t('lapis.editor.delete')) : null,
-        page.exists && !isStaticPage() ? h('button', { class: 'lp-btn lp-btn-secondary', onclick: duplicate, title: t('lapis.editor.hidden_copy_page_with_content') }, t('lapis.editor.duplicate')) : null,
-        state.notFound ? null : h('button', { class: 'lp-btn lp-btn-secondary', onclick: previewLink, title: t('lapis.editor.link_shows_page_with_drafts') }, t('lapis.editor.preview_link')),
         h('span', { class: 'lp-spacer' }),
         h('button', { class: 'lp-btn lp-btn-secondary', onclick: closePanel }, t('lapis.editor.cancel')),
         h('button', { class: 'lp-btn lp-btn-primary', onclick: save }, t('lapis.editor.save')),

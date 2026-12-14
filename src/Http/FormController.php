@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Http;
 
+use InvalidArgumentException;
 use Lapis\Events\FormSubmitted;
 use Lapis\Forms\Form;
 use Lapis\Forms\FormNotifier;
@@ -11,6 +12,7 @@ use Lapis\Forms\FormRegistry;
 use Lapis\Forms\FormRenderer;
 use Lapis\Forms\SpamGuard;
 use Lapis\Forms\Submissions;
+use Lapis\Locale\LocaleContext;
 use Lapis\Mail\MailStatus;
 use Tempest\Http\Request;
 use Tempest\Http\Response;
@@ -34,6 +36,7 @@ use function Tempest\EventBus\event;
 use function Tempest\Intl\translate;
 
 use const PHP_URL_HOST;
+use const PHP_URL_PATH;
 
 /**
  * Receives form submissions. With htmx: answers with the form (errors) or the
@@ -54,9 +57,13 @@ final readonly class FormController
         private FormRenderer $renderer,
         private Session $session,
         private MailStatus $mail,
+        private LocaleContext $locales,
     ) {}
 
-    /** A form submission: checked for spam and validated, saved and mailed, then a redirect or the errors. */
+    /** A form submission: checked for spam and validated, saved and mailed, then a redirect or the errors.
+     *
+     * @throws InvalidArgumentException
+     */
     #[Post('/_lapis/forms/{name}')]
     public function submit(Request $request, string $name): Response
     {
@@ -67,6 +74,7 @@ final readonly class FormController
         }
 
         $input = $request->body;
+        $this->switchLocale($request, $input);
 
         $verdict = $this->spam->check($form, $input, $request->ip?->toString());
 
@@ -93,6 +101,33 @@ final readonly class FormController
         $this->notifier->notify($form, $id, $values);
 
         return $this->answer($request, $form, ['success' => true, 'submitted' => true]);
+    }
+
+    /**
+     * Answer in the visitor's language: the posted _locale, else the Referer's language prefix.
+     *
+     * @param array<array-key, mixed> $input
+     *
+     * @throws InvalidArgumentException
+     */
+    private function switchLocale(Request $request, array $input): void
+    {
+        if (! $this->locales->isMultilingual()) {
+            return;
+        }
+
+        /** @var mixed $posted */
+        $posted = $input['_locale'] ?? null;
+        $locale = is_string($posted) ? $posted : null;
+
+        if (null === $locale) {
+            $refererPath = parse_url((string) $request->headers->get('referer'), PHP_URL_PATH);
+            $locale = is_string($refererPath) ? $this->locales->stripPrefix($refererPath)['locale'] : null;
+        }
+
+        if (null !== $locale && array_key_exists($locale, $this->locales->locales())) {
+            $this->locales->switch($locale);
+        }
     }
 
     /** @param array{errors?: array<string, string>, old?: array<string, mixed>, success?: bool, submitted?: bool, message?: string} $state */

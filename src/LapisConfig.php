@@ -6,8 +6,13 @@ namespace Lapis;
 
 use Lapis\Settings\Field;
 
+use function array_key_exists;
+use function count;
 use function is_file;
+use function is_string;
+use function preg_match;
 use function Tempest\env;
+use function trim;
 
 /**
  * Project level configuration, returned from `lapis.config.php` in the project root.
@@ -97,6 +102,26 @@ final class LapisConfig
 
         /** A captcha for forms (optional): Turnstile::fromEnv(), HCaptcha::fromEnv(), ReCaptcha::fromEnv(version: 3), FriendlyCaptcha::fromEnv(). */
         public ?Forms\Captcha $captcha = null,
+
+        /**
+         * Content languages (`['hu' => 'Magyar', 'en' => 'English']`); `locale` is the default one.
+         * Empty: a single-language site.
+         *
+         * @var array<string, string>
+         */
+        public array $locales = [],
+
+        /** Give the default language a URL prefix too (/en/about), not only the others (/de/about). */
+        public bool $prefixDefaultLocale = false,
+
+        /** Language of the editor UI; null: `locale`. Switching the content language never changes it. */
+        public ?string $editorLocale = null,
+
+        /**
+         * Match individual pages across languages (translation groups, hreflang pairing, and editor link/unlink UI).
+         * False by default: switching languages goes straight to the target language's home page.
+         */
+        public bool $linkTranslations = false,
     ) {
         // Checked: lapis.config.php is the site's code, not typed by anything.
         /** @var mixed $size */
@@ -105,6 +130,50 @@ final class LapisConfig
                 throw new SiteCodeWasInvalid("lapis.config.php imageSizes['{$name}']: use new ImageSize(width, height, fit: 'cover') (Lapis\\Media\\ImageSize).");
             }
         }
+
+        $this->validateLocales();
+    }
+
+    /**
+     * More than one content language.
+     *
+     * @mutation-free
+     */
+    public function isMultilingual(): bool
+    {
+        return count($this->locales) > 1;
+    }
+
+    /**
+     * The content languages as code => display name: `locales`, or just `locale` for a single-language site.
+     *
+     * @return non-empty-array<string, string>
+     *
+     * @mutation-free
+     */
+    public function activeLocales(): array
+    {
+        return [] === $this->locales ? [$this->locale => $this->locale] : $this->locales;
+    }
+
+    /**
+     * Whether the code is one of the content languages.
+     *
+     * @mutation-free
+     */
+    public function hasLocale(string $locale): bool
+    {
+        return array_key_exists($locale, $this->activeLocales());
+    }
+
+    /**
+     * The editor UI's language: editorLocale, or else `locale`.
+     *
+     * @mutation-free
+     */
+    public function effectiveEditorLocale(): string
+    {
+        return $this->editorLocale ?? $this->locale;
     }
 
     /** Whether guests get pages from the page cache: pageCache, or else in production. */
@@ -127,6 +196,36 @@ final class LapisConfig
         $given = is_file($file);
 
         return $given ? self::checked(require $file) : new self();
+    }
+
+    /** Locale codes look like hu, en, pt-br with non-empty display names; `locale` is one of `locales`. */
+    private function validateLocales(): void
+    {
+        $pattern = '/^[a-z]{2}(-[a-z]{2})?$/';
+
+        /** @var mixed $name */
+        foreach ($this->locales as $code => $name) {
+            $validCode = 1 === preg_match($pattern, $code);
+            $validName = is_string($name) && '' !== trim($name);
+
+            if (! $validCode || ! $validName) {
+                throw new SiteCodeWasInvalid(
+                    "lapis.config.php locales['{$code}']: locale code must match xx or xx-yy (e.g. 'en', 'pt-br') with a non-empty display name.",
+                );
+            }
+        }
+
+        if ([] !== $this->locales && ! array_key_exists($this->locale, $this->locales)) {
+            throw new SiteCodeWasInvalid("lapis.config.php locale '{$this->locale}' must be a key in locales.");
+        }
+
+        if (null !== $this->editorLocale) {
+            $validEditor = 1 === preg_match($pattern, $this->editorLocale);
+
+            if (! $validEditor) {
+                throw new SiteCodeWasInvalid("lapis.config.php editorLocale '{$this->editorLocale}': must match xx or xx-yy (e.g. 'en', 'pt-br').");
+            }
+        }
     }
 
     /** The file's result, which must be a LapisConfig. */

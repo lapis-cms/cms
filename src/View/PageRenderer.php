@@ -121,13 +121,13 @@ final readonly class PageRenderer
         return $html;
     }
 
-    /** The 404 page (the path logged for the SEO panel unless an editor is signed in). */
-    public function notFound(Request $request, string $path): Response
+    /** The 404 page (the path logged for the SEO panel, with its language prefix when given, unless an editor is signed in). */
+    public function notFound(Request $request, string $path, ?string $loggedPath = null): Response
     {
         $signedIn = $this->auth->check();
 
         if (! $signedIn) {
-            $this->redirects->recordNotFound($path, $request->headers->get('referer'));
+            $this->redirects->recordNotFound($loggedPath ?? $path, $request->headers->get('referer'));
         }
 
         return PassThroughExceptionRenderer::mark(new NotFound($this->render(new ResolvedPage(

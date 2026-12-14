@@ -21,6 +21,8 @@ $__json = static fn (array $data) => json_encode($data, JSON_UNESCAPED_UNICODE |
 <link rel="canonical" :href="$__seo['canonical']">
 <meta name="robots" :if="$__seo['robots']" :content="$__seo['robots']">
 <meta :foreach="$__seo['og'] as $__property => $__content" :property="$__property" :content="$__content">
+<meta :foreach="$__seo['ogLocaleAlternates'] as $__ogAlt" property="og:locale:alternate" :content="$__ogAlt">
+<link :foreach="$__seo['alternates'] as $__alt" rel="alternate" :hreflang="$__alt['hreflang']" :href="$__alt['href']">
 <meta name="twitter:card" :content="$__seo['twitter:card']">
 <?php foreach ($__seo['jsonLd'] as $__data): ?>
 <script type="application/ld+json">{!! $__json($__data) !!}</script>

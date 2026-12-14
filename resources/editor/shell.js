@@ -2,7 +2,7 @@
  * Shadow DOM UI shell, toasts, persistent notices, plugin SDK, and async panel router.
  */
 
-import { api, h, icon, snapshot, state, store, t } from './core.js';
+import { api, h, icon, isMultilingual, snapshot, state, store, t } from './core.js';
 
 export const host = h('div', { id: 'lapis-editor' });
 export const shadow = host.attachShadow({ mode: 'open' });
@@ -111,7 +111,7 @@ export const lapis = Object.freeze({
         get(key) { return snapshot(state.settings.values?.[key]); },
         async set(keyOrValues, value) {
             const values = typeof keyOrValues === 'string' ? { [keyOrValues]: value } : keyOrValues;
-            const result = await api('settings', { values });
+            const result = await api('settings', isMultilingual() ? { values, locale: state.locale } : { values });
             state.settings.values = result.values;
             return snapshot(result.values);
         },
