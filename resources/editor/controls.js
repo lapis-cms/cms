@@ -5,6 +5,7 @@
 import { api, cleanPastedHtml, field, h, icon, t } from './core.js';
 import { showFormatBar } from './format-bar.js';
 import { autofocus, closePanel, els, panelShell, setActivePanelState, shadow, syncScrim, toast, trapFocus, ui } from './shell.js';
+export { openCreateTranslationModal } from './translate-modal.js';
 
 export function settingControl(def, value) {
     switch (def.type) {

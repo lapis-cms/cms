@@ -204,6 +204,13 @@ export function isStaticPage() {
     return !state.dynamic && !state.notFound;
 }
 
+export const isMultilingual = () => Object.keys(state.locales ?? {}).length > 1;
+
+export const localePrefix = (locale = state.locale) => {
+    const loc = locale || state.locale;
+    return isMultilingual() && (loc !== state.defaultLocale || state.prefixDefaultLocale) ? `/${loc}/` : '/';
+};
+
 export function isSafeHref(url) {
     const trimmed = String(url ?? '').trim();
     if (/[\x00-\x1f\x7f]/.test(trimmed)) return false;

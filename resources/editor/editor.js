@@ -6,10 +6,11 @@
  */
 
 import { blocks, flushAll, initBlock, initRecoveryListeners, recovery, restoreUnsaved, saving, unsaved } from './blocks.js';
-import { api, debounce, h, icon, state, store, t } from './core.js';
+import { api, debounce, h, icon, isMultilingual, localePrefix, state, store, t } from './core.js';
 import { hidePanelFormatBar } from './format-bar.js';
 import { initRepeat } from './repeat.js';
 import { closePanel, els, getActivePanel, loadPluginScripts, pluginPanels, setBarRenderer, setFitBar, setOnClosePanel, setPanelLoaders, setStatus, toast, togglePanel, ui, updatePending } from './shell.js';
+import { openCreateTranslationModal } from './translate-modal.js';
 
 const unreadSubmissions = () => (state.forms ?? []).reduce((sum, f) => sum + f.unread, 0);
 
@@ -36,12 +37,90 @@ function fitBar() {
     }
 }
 
+function toggleLangMenu(force) {
+    if (!els.lang) return;
+    const open = force ?? !els.langMenu;
+    els.langMenu?.remove();
+    els.langMenu = null;
+    els.lang.setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    toggleMoreMenu(false);
+
+    const translations = state.translations ?? {};
+    const entries = Object.entries(state.locales ?? {});
+
+    const item = ([code, name]) => {
+        const alt = translations[code];
+        const isCurrent = code === state.locale;
+        const exists = Boolean(alt?.exists);
+        const status = !exists ? 'missing' : (alt.status === 'published' ? 'published' : 'draft');
+        const statusText = status === 'published'
+            ? t('lapis.editor.public')
+            : status === 'draft'
+                ? t('lapis.editor.hidden')
+                : t('lapis.editor.translation_missing');
+
+        return h('button', {
+            class: 'lp-btn lp-lang-item',
+            role: 'menuitemradio',
+            type: 'button',
+            'aria-checked': String(isCurrent),
+            'aria-label': `${name} (${code.toUpperCase()}) — ${statusText}`,
+            onclick: async () => {
+                toggleLangMenu(false);
+                if (isCurrent) return;
+                if (exists && alt?.url) {
+                    await flushAll();
+                    location.href = alt.url;
+                    return;
+                }
+                if (state.notFound) {
+                    await flushAll();
+                    location.href = alt?.url ?? localePrefix(code);
+                    return;
+                }
+                openCreateTranslationModal({ targetLocale: code, sourcePage: state.page });
+            },
+        },
+            h('span', { class: `lp-lang-dot lp-lang-dot-${status}`, 'aria-hidden': 'true' }),
+            h('span', { class: 'lp-lang-item-name' }, name),
+            h('span', { class: 'lp-lang-item-code' }, code.toUpperCase()),
+            h('span', { class: 'lp-lang-item-mark', 'aria-hidden': 'true' },
+                isCurrent ? icon('check') : (!exists && !state.notFound ? icon('plus') : null),
+            ),
+        );
+    };
+
+    const rect = els.lang.getBoundingClientRect();
+    els.langMenu = h('div', {
+        class: 'lp-more-menu lp-lang-menu',
+        role: 'menu',
+        'aria-label': t('lapis.editor.languages'),
+        onkeydown: (e) => {
+            const items = [...els.langMenu.querySelectorAll('[role="menuitemradio"]')];
+            const index = items.indexOf(e.target);
+            if (!items.length) return;
+            if (e.key === 'ArrowDown') { e.preventDefault(); items[(index + 1) % items.length].focus(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); items[(index - 1 + items.length) % items.length].focus(); }
+            else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+            else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+            else if (e.key === 'Tab') { toggleLangMenu(false); }
+        },
+    }, ...entries.map(item));
+
+    els.langMenu.style.left = Math.min(Math.max(rect.left, 8), Math.max(8, innerWidth - 236)) + 'px';
+    els.langMenu.style.bottom = (innerHeight - rect.top + 8) + 'px';
+    ui.append(els.langMenu);
+    (els.langMenu.querySelector('[aria-checked="true"]') ?? els.langMenu.querySelector('button'))?.focus();
+}
+
 function toggleMoreMenu(force) {
     const open = force ?? !els.moreMenu;
     els.moreMenu?.remove();
     els.moreMenu = null;
-    els.more.setAttribute('aria-expanded', String(open));
+    els.more?.setAttribute('aria-expanded', String(open));
     if (!open) return;
+    toggleLangMenu(false);
 
     const hidden = [...els.bar.querySelectorAll(':scope > [data-panel][hidden]')];
     const primary = hidden.filter((tool) => !tool.hasAttribute('data-secondary'));
@@ -96,7 +175,11 @@ function toggleMoreMenu(force) {
 function toggleCollapsed(force) {
     const collapsed = force ?? !els.bar.classList.contains('lp-collapsed');
     store.set({ collapsed });
-    if (collapsed) closePanel();
+    if (collapsed) {
+        toggleLangMenu(false);
+        toggleMoreMenu(false);
+        closePanel();
+    }
     renderBar();
 }
 
@@ -172,6 +255,15 @@ function renderBar() {
     els.publish = h('button', { class: 'lp-btn lp-btn-primary', onclick: () => publish(), title: t('lapis.editor.publish_every_draft_ctrl_shift') }, t('lapis.editor.publish'));
     els.discard = h('button', { class: 'lp-btn lp-drafts lp-hide-sm', onclick: () => togglePanel('changes'), title: t('lapis.editor.unpublished_changes') });
     els.brandCount = h('span', { class: 'lp-count', hidden: true });
+    els.lang = isMultilingual() ? h('button', {
+        class: 'lp-btn lp-lang-btn',
+        type: 'button',
+        'aria-haspopup': 'menu',
+        'aria-expanded': 'false',
+        title: t('lapis.editor.language_current', { language: state.locales?.[state.locale] ?? state.locale.toUpperCase(), code: state.locale.toUpperCase() }),
+        'aria-label': t('lapis.editor.language_current', { language: state.locales?.[state.locale] ?? state.locale.toUpperCase(), code: state.locale.toUpperCase() }),
+        onclick: () => toggleLangMenu(),
+    }, state.locale.toUpperCase(), icon('down')) : null;
 
     const bar = h('div', { class: 'lp-bar' + (collapsed ? ' lp-collapsed' : ''), role: 'toolbar', 'aria-label': t('lapis.editor.lapis_editor') },
         h('button', {
@@ -194,6 +286,7 @@ function renderBar() {
             h('span', {}, page.url),
         ),
         state.notFound ? null : h('span', { class: 'lp-badge ' + (page.status === 'published' ? 'lp-badge-published' : 'lp-badge-draft') }, page.status === 'published' ? t('lapis.editor.public') : t('lapis.editor.hidden')),
+        els.lang,
         h('span', { class: 'lp-sep lp-hide-sm' }),
         state.notFound
             ? h('button', { class: 'lp-btn', onclick: () => togglePanel('pages', { create: page.path }) }, icon('plus'), t('lapis.editor.create_page'))
@@ -251,11 +344,11 @@ setPanelLoaders({
     log: () => import('./panels/log.js').then((m) => m.logPanel),
 });
 
-addEventListener('resize', debounce(() => { toggleMoreMenu(false); fitBar(); }, 150));
+addEventListener('resize', debounce(() => { toggleLangMenu(false); toggleMoreMenu(false); fitBar(); }, 150));
 document.addEventListener('pointerdown', (e) => {
-    if (!els.moreMenu) return;
     const path = e.composedPath();
-    if (!path.includes(els.moreMenu) && !path.includes(els.more)) toggleMoreMenu(false);
+    if (els.moreMenu && !path.includes(els.moreMenu) && !path.includes(els.more)) toggleMoreMenu(false);
+    if (els.langMenu && !path.includes(els.langMenu) && !path.includes(els.lang)) toggleLangMenu(false);
 });
 
 renderBar();
@@ -298,6 +391,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (mod && e.key.toLowerCase() === 'e') { e.preventDefault(); toggleEditMode(); return; }
     if (e.key === 'Escape') {
+        if (els.langMenu) { toggleLangMenu(false); els.lang?.focus(); return; }
         if (els.moreMenu) { toggleMoreMenu(false); els.more?.focus(); return; }
         if (getActivePanel()) closePanel();
     }
