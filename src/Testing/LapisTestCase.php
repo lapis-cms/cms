@@ -405,6 +405,8 @@ abstract class LapisTestCase extends IntegrationTest
      * Puts an uploaded image into an image block of a page (published).
      *
      * @param array{url: string, ...} $upload what upload() gave
+     *
+     * @throws InvalidArgumentException never: uses the active locale
      */
     protected function useImage(string $pagePath, string $block, array $upload, string $alt = ''): self
     {
