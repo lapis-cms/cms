@@ -94,9 +94,13 @@ it('answers htmx with the form in place', function () {
         ->assertOk()
         ->assertHeaderContains('HX-Retarget', 'closest .lapis-form')
         ->assertHeaderContains('HX-Reswap', 'outerHTML')
-        ->assertHeaderContains('HX-Reselect', '.lapis-form');
+        ->assertHeaderContains('HX-Reselect', '.lapis-form')
+        ->assertHeaderContains('HX-Trigger', '{"lapis:form-submitted":{"form":"contact"}}');
     $success = (string) $successResponse->body;
-    expect(html_entity_decode($success))->toContain('<div class="done" role="status">')->toContain('Thank you!');
+    expect(html_entity_decode($success))
+        ->toContain('data-lapis-form-submitted="contact"')
+        ->toContain('<div class="done" role="status">')
+        ->toContain('Thank you!');
 });
 
 it('silently drops spam: honeypot, missing or too fresh token', function (array $overrides) {
@@ -106,11 +110,13 @@ it('silently drops spam: honeypot, missing or too fresh token', function (array 
         $overrides[SpamGuard::STAMP] = $this->container->get(SpamGuard::class)->token();
     }
 
-    $response = (string) $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...$overrides]), headers: [
+    $httpResponse = $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...$overrides]), headers: [
         'HX-Request' => 'true',
-    ])->assertOk()->body;
+    ])->assertOk();
+    $httpResponse->assertDoesNotHaveHeader('HX-Trigger');
+    $response = (string) $httpResponse->body;
 
-    expect(html_entity_decode($response))->toContain('Thank you!');
+    expect(html_entity_decode($response))->toContain('Thank you!')->not->toContain('data-lapis-form-submitted');
     expect($this->container->get(Submissions::class)->list('contact'))->toBeEmpty()->and($mail->sent)->toBeEmpty();
 })->with([
     'honeypot' => [[SpamGuard::HONEYPOT => 'http://spam.example']],

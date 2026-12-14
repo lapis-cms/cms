@@ -25,6 +25,7 @@ use function array_key_exists;
 use function array_keys;
 use function in_array;
 use function is_string;
+use function json_encode;
 use function mb_substr;
 use function parse_url;
 use function rawurlencode;
@@ -32,6 +33,7 @@ use function strtolower;
 use function Tempest\EventBus\event;
 use function Tempest\Intl\translate;
 
+use const JSON_THROW_ON_ERROR;
 use const PHP_URL_HOST;
 
 /**
@@ -91,10 +93,10 @@ final readonly class FormController
         event(new FormSubmitted($form->name, $id, $values));
         $this->notifier->notify($form, $id, $values);
 
-        return $this->answer($request, $form, ['success' => true]);
+        return $this->answer($request, $form, ['success' => true, 'submitted' => true]);
     }
 
-    /** @param array{errors?: array<string, string>, old?: array<string, mixed>, success?: bool, message?: string} $state */
+    /** @param array{errors?: array<string, string>, old?: array<string, mixed>, success?: bool, submitted?: bool, message?: string} $state */
     private function answer(Request $request, Form $form, array $state): Response
     {
         $htmx = $request->headers->get('hx-request') !== null;
@@ -107,6 +109,10 @@ final readonly class FormController
                     ->addHeader('HX-Retarget', 'closest .lapis-form')
                     ->addHeader('HX-Reswap', 'outerHTML')
                     ->addHeader('HX-Reselect', '.lapis-form');
+            }
+
+            if ($state['submitted'] ?? false) {
+                $response = $response->addHeader('HX-Trigger', json_encode(['lapis:form-submitted' => ['form' => $form->name]], JSON_THROW_ON_ERROR));
             }
 
             return $response;

@@ -37,21 +37,22 @@ final readonly class FormRenderer
      * The form, or its success message once it was sent.
      *
      * @param array<string, mixed> $attributes of <x-form> (class, id, …)
-     * @param array{errors?: array<string, string>, old?: array<string, mixed>, success?: bool, message?: string} $state
+     * @param array{errors?: array<string, string>, old?: array<string, mixed>, success?: bool, submitted?: bool, message?: string} $state
      */
     public function render(Form $form, array $attributes = [], array $state = []): string
     {
         $id = "form-{$form->name}";
         $inner = $state['success'] ?? false ? $this->success($form) : $this->form($form, $attributes, $state);
+        $submitted = $state['submitted'] ?? false ? ' data-lapis-form-submitted="' . Html::e($form->name) . '"' : '';
 
-        return "<div class=\"lapis-form\" id=\"{$id}\">{$inner}</div>";
+        return "<div class=\"lapis-form\" id=\"{$id}\"{$submitted}>{$inner}</div>";
     }
 
     /**
      * The <form> with its fields (in their groups), the spam traps, the captcha and the button.
      *
      * @param array<string, mixed> $attributes
-     * @param array{errors?: array<string, string>, old?: array<string, mixed>, success?: bool, message?: string} $state
+     * @param array{errors?: array<string, string>, old?: array<string, mixed>, success?: bool, submitted?: bool, message?: string} $state
      */
     private function form(Form $form, array $attributes, array $state): string
     {
