@@ -14,6 +14,7 @@ use Tempest\Http\Responses\NotFound;
 use Tempest\Http\Responses\Ok;
 use Tempest\Router\Get;
 
+use function array_any;
 use function array_map;
 use function explode;
 use function htmlspecialchars;
@@ -23,6 +24,7 @@ use function Tempest\env;
 
 use const ENT_XML1;
 
+// @mago-expect lint:cyclomatic-complexity sitemap XML with optional xhtml:link alternates, robots.txt and IndexNow.
 final readonly class SeoController
 {
     /** The sitemap, the page SEO, the config (robots rules) and IndexNow. */
@@ -33,16 +35,37 @@ final readonly class SeoController
         private IndexNow $indexNow,
     ) {}
 
-    /** sitemap.xml: the pages search engines may list. */
+    /**
+     * sitemap.xml: the pages search engines may list.
+     *
+     * @throws \InvalidArgumentException never: iterates configured locales
+     */
     #[Get('/sitemap.xml')]
     public function sitemap(Request $request): Response
     {
         $base = $this->base($request);
-        $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+        $entries = $this->sitemap->entries();
+        $linked =
+            $this->config->isMultilingual()
+            || array_any(
+                $entries,
+                /** @param array{path: string, lastmod: ?string, alternates: list<array{hreflang: string, path: string}>} $entry */ static fn (array $entry): bool => []
+                !== $entry['alternates'],
+            );
+        $xhtml = $linked ? ' xmlns:xhtml="http://www.w3.org/1999/xhtml"' : '';
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"{$xhtml}>" . "\n";
 
-        foreach ($this->sitemap->entries() as $entry) {
-            $loc = htmlspecialchars($base . '/' . implode('/', array_map('rawurlencode', '' === $entry['path'] ? [] : explode('/', $entry['path']))), ENT_XML1);
-            $xml .= "  <url><loc>{$loc}</loc>" . ($entry['lastmod'] ? "<lastmod>{$entry['lastmod']}</lastmod>" : '') . "</url>\n";
+        foreach ($entries as $entry) {
+            $loc = $this->url($base, $entry['path']);
+            $links = '';
+
+            foreach ($entry['alternates'] as $alternate) {
+                $href = $this->url($base, $alternate['path']);
+                $hreflang = htmlspecialchars($alternate['hreflang'], ENT_XML1);
+                $links .= "<xhtml:link rel=\"alternate\" hreflang=\"{$hreflang}\" href=\"{$href}\"/>";
+            }
+
+            $xml .= "  <url><loc>{$loc}</loc>" . ($entry['lastmod'] ? "<lastmod>{$entry['lastmod']}</lastmod>" : '') . "{$links}</url>\n";
         }
 
         $hasBase = '' !== $this->seo->base();
@@ -83,7 +106,13 @@ final readonly class SeoController
         return new Ok($this->indexNow->key())->addHeader('Content-Type', 'text/plain; charset=utf-8');
     }
 
-    /** Sitemaps need absolute URLs: BASE_URI, or this request's origin when it is not set. */
+    /** The escaped absolute URL of a sitemap path. */
+    private function url(string $base, string $path): string
+    {
+        return htmlspecialchars($base . '/' . implode('/', array_map('rawurlencode', '' === $path ? [] : explode('/', $path))), ENT_XML1);
+    }
+
+    /** Sitemaps need absolute URLs:BASE_URI, or this request's origin when it is not set. */
     private function base(Request $request): string
     {
         $base = $this->seo->base();
