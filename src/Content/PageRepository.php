@@ -321,19 +321,27 @@ final class PageRepository
 
     /**
      * A hidden copy of a page with its content (published values and drafts).
-     * The path gets "-copy" (and a number when taken).
+     * The path gets "-copy" (and a number when taken); into another language the page's own path is kept
+     * when free there. A copy is intentionally never linked as a translation.
      *
-     * @throws InvalidArgumentException the page is not stored
+     * @throws InvalidArgumentException the page is not stored, or the language is not configured
      */
-    public function duplicate(Page $page, ?string $path = null, ?string $title = null): Page
+    public function duplicate(Page $page, ?string $path = null, ?string $title = null, ?string $targetLocale = null): Page
     {
-        $base = self::normalizePath(null === $path ? "{$page->path}-copy" : $path);
+        $locale = $targetLocale ?? $page->locale;
+
+        if (! $this->config->hasLocale($locale)) {
+            throw new InvalidArgumentException("Unknown language '{$locale}'.");
+        }
+
+        $default = $locale === $page->locale ? "{$page->path}-copy" : $page->path;
+        $base = self::normalizePath($path ?? $default);
         $path = $base;
-        $taken = null !== $this->findByPath($path, $page->locale);
+        $taken = null !== $this->findByPath($path, $locale);
 
         for ($i = 2; $taken; $i++) {
             $path = "{$base}-{$i}";
-            $taken = null !== $this->findByPath($path, $page->locale);
+            $taken = null !== $this->findByPath($path, $locale);
         }
 
         $meta = array_diff_key($page->meta, array_flip(['canonical', 'in_menu']));
@@ -343,7 +351,7 @@ final class PageRepository
             $page->type,
             'draft',
             $page->description,
-            $page->locale,
+            $locale,
             translationGroup: null,
         );
         $copy = $this->update($copy, ['meta' => $meta, 'sort' => $page->sort]);

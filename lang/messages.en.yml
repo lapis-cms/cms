@@ -195,6 +195,7 @@ lapis:
     drop_image_here_click_browse: "Drop the image here, or click to browse"
     duplicate: "Duplicate"
     duplicate_item: "Duplicate item"
+    duplicate_to_language: "Language for the copy"
     e_g_about_us: "e.g. About us"
     earlier_entries: "Earlier entries"
     earlier_versions: "Earlier versions"

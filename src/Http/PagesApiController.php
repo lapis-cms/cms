@@ -301,9 +301,15 @@ final readonly class PagesApiController
         }
 
         $path = EditorApi::string($request, 'path');
+        $locale = EditorApi::string($request, 'locale');
+        $targetLocale = '' === $locale ? null : $locale;
+
+        if (null !== $targetLocale && ! $this->config->hasLocale($targetLocale)) {
+            return EditorApi::error(translate('lapis.http.invalid_page'));
+        }
 
         try {
-            $copy = $this->pages->duplicate($page, '' === $path ? null : $path);
+            $copy = $this->pages->duplicate($page, '' === $path ? null : $path, targetLocale: $targetLocale);
         } catch (InvalidArgumentException $exception) {
             return EditorApi::error($exception->getMessage());
         }

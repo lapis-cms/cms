@@ -422,6 +422,8 @@ button { cursor: pointer; }
 }
 
 .lp-panel-foot .lp-spacer { flex: 1; }
+.lp-duplicate-group { display: inline-flex; align-items: center; gap: 4px; }
+.lp-panel-foot .lp-select-sm { height: 34px; min-height: 0; }
 
 /* sheet buttons: lapis primary, quiet secondary */
 .lp-panel .lp-btn-primary,
@@ -805,6 +807,7 @@ button { cursor: pointer; }
     .lp-input, .lp-select, .lp-input-prefix .lp-input { height: 44px; }
     .lp-input-prefix .lp-input { height: 42px; }
     .lp-panel .lp-btn, .lp-modal .lp-btn { height: 40px; }
+    .lp-panel-foot .lp-select-sm { height: 40px; }
     .lp-list-row .lp-row-actions .lp-btn { width: 40px; height: 40px; }
     .lp-panel-head .lp-icon-btn { width: 40px; }
 }

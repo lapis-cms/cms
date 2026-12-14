@@ -151,6 +151,7 @@ lapis:
     drop_image_here_click_browse: "Húzd ide a képet, vagy kattints a tallózáshoz"
     duplicate: "Duplikálás"
     duplicate_item: "Elem duplikálása"
+    duplicate_to_language: "Másolat nyelve"
     e_g_about_us: "pl. Rólunk"
     earlier_entries: "Korábbi bejegyzések"
     earlier_versions: "Korábbi változatok"

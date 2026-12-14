@@ -86,14 +86,33 @@ export function pagePanel() {
         }
     };
 
+    const duplicateLocale = isMultilingual() && page.exists && !isStaticPage()
+        ? h('select', {
+            class: 'lp-select lp-select-sm',
+            'aria-label': t('lapis.editor.duplicate_to_language'),
+            title: t('lapis.editor.duplicate_to_language'),
+        }, ...Object.entries(state.locales ?? {}).map(([code, name]) =>
+            h('option', { value: code, selected: code === (page.locale || state.locale), title: name }, code.toUpperCase()),
+        ))
+        : null;
+
     const duplicate = async () => {
         try {
-            const result = await api('page/duplicate', { id: page.id });
+            const payload = duplicateLocale
+                ? { id: page.id, locale: duplicateLocale.value }
+                : { id: page.id };
+            const result = await api('page/duplicate', payload);
             toast(t('lapis.editor.copy_made_hidden_editing_now'));
             location.href = result.page.url;
         } catch (error) {
             toast(error.message, 'error');
         }
+    };
+
+    const duplicateControl = () => {
+        if (!page.exists || isStaticPage()) return null;
+        const button = h('button', { class: 'lp-btn lp-btn-secondary', onclick: duplicate, title: t('lapis.editor.hidden_copy_page_with_content') }, t('lapis.editor.duplicate'));
+        return duplicateLocale ? h('span', { class: 'lp-duplicate-group' }, button, duplicateLocale) : button;
     };
 
     const remove = async () => {
@@ -270,7 +289,7 @@ export function pagePanel() {
         state.template ? h('p', { class: 'lp-help' }, t('lapis.editor.template'), ' ', h('code', {}, state.template)) : null,
     ], [
         page.exists && !isStaticPage() ? h('button', { class: 'lp-btn lp-btn-danger', onclick: remove }, icon('trash'), t('lapis.editor.delete')) : null,
-        page.exists && !isStaticPage() ? h('button', { class: 'lp-btn lp-btn-secondary', onclick: duplicate, title: t('lapis.editor.hidden_copy_page_with_content') }, t('lapis.editor.duplicate')) : null,
+        duplicateControl(),
         state.notFound ? null : h('button', { class: 'lp-btn lp-btn-secondary', onclick: previewLink, title: t('lapis.editor.link_shows_page_with_drafts') }, t('lapis.editor.preview_link')),
         h('span', { class: 'lp-spacer' }),
         h('button', { class: 'lp-btn lp-btn-secondary', onclick: closePanel }, t('lapis.editor.cancel')),
