@@ -122,6 +122,15 @@ final class LapisConfig
          * False by default: switching languages goes straight to the target language's home page.
          */
         public bool $linkTranslations = false,
+
+        /**
+         * Reverse proxies (Nginx, a load balancer, Cloudflare) whose X-Forwarded-For / X-Forwarded-Proto are believed:
+         * IPs, IPv4/IPv6 CIDRs ('10.0.0.0/8'), 'private' (the app's own network) or '*' (any peer, e.g. behind a CDN).
+         * Null: the comma-separated TRUSTED_PROXIES in .env. None: the connecting address is the client, headers are ignored.
+         *
+         * @var list<string>|null
+         */
+        public ?array $trustedProxies = null,
     ) {
         // Checked: lapis.config.php is the site's code, not typed by anything.
         /** @var mixed $size */
@@ -132,6 +141,19 @@ final class LapisConfig
         }
 
         $this->validateLocales();
+        $this->trustedProxies();
+    }
+
+    /**
+     * The proxies to trust: `trustedProxies`, or else TRUSTED_PROXIES from .env.
+     *
+     * @return list<string>
+     *
+     * @throws SiteCodeWasInvalid an entry that is no IP, CIDR, 'private' or '*'
+     */
+    public function trustedProxies(): array
+    {
+        return Http\TrustedProxies::parse($this->trustedProxies);
     }
 
     /**

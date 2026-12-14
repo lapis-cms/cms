@@ -27,6 +27,7 @@ use Tempest\Core\Exceptions\ExceptionReporter;
 use Tempest\Core\Exceptions\ExceptionsConfig;
 use Tempest\Core\Exceptions\LoggingExceptionReporter;
 use Tempest\DateTime\Duration;
+use Tempest\Http\Ip\TrustedProxiesConfig;
 use Tempest\Http\Session\Config\FileSessionConfig;
 use Tempest\Intl\IntlConfig;
 use Tempest\Intl\Locale;
@@ -56,6 +57,8 @@ final class Configuration
         $config = LapisConfig::load($paths);
         $container->config($config);
 
+        // Forwarding headers are read only from these proxies (none by default: Tempest resolves Request::$ip from them).
+        $container->config(new TrustedProxiesConfig(proxies: $config->trustedProxies()));
         $container->config(DatabaseFromEnv::config($paths));
         self::texts($container->get(IntlConfig::class), $config, $paths);
 

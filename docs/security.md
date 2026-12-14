@@ -14,7 +14,7 @@ Lapis is secure by default: you do not have to switch anything on. This page lis
 - Passwords are hashed with Argon2id (where PHP provides it) and rehashed on sign-in when settings change. Every sign-in check runs inside a 300 ms timelock, whether the account exists or not, to prevent timing probes.
 - A new session id is issued on sign-in and on sign-out, against session fixation.
 - Disabling an account or changing its password invalidates existing sessions on the very next request.
-- Failed sign-ins are limited in the database. Within 15 minutes, 5 failed attempts are allowed per IP address and e-mail pair, and 20 per IP address. While a limit holds, even the right password does not sign in.
+- Failed sign-ins are limited in the database. Within 15 minutes, 5 failed attempts are allowed per IP address and e-mail pair, and 20 per IP address. While a limit holds, even the right password does not sign in. Behind a proxy, set `TRUSTED_PROXIES` so that the visitor's own address is used (see [Behind a proxy](deploy.md#behind-a-proxy)). Without it, a forged `X-Forwarded-For` is ignored.
 
 ## The editor API
 

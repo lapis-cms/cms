@@ -55,7 +55,7 @@ All of these are in `Lapis\Middleware`, and each also works in a page function's
 | `NoIndex` | Hides the page from search engines and from the sitemap. |
 | `Skip(Class::class, …)` | Drops one or more middleware classes inherited from an outer folder (closures cannot be skipped). |
 | `Cache(enabled:, ttl:, bypassCookies:)` | Sets the page cache rules for guests. |
-| `RateLimit(max:, seconds:, methods:, key:, name:)` | Allows at most `max` requests per window, per IP or per your own key, counted in the database. Above it, the answer is a 429 with `Retry-After`. `name:` separates multiple limiters on the same path. |
+| `RateLimit(max:, seconds:, methods:, key:, name:)` | Allows at most `max` requests per window, per IP (behind a proxy: see `TRUSTED_PROXIES` in [Deploying](deploy.md#behind-a-proxy)) or per your own key, counted in the database. Above it, the answer is a 429 with `Retry-After`. `name:` separates multiple limiters on the same path. |
 | `Cors(origins:, methods:, …)` | Lets other origins call the pages with `fetch()`, see below. |
 
 ## CORS
