@@ -88,11 +88,10 @@ export function pagePanel() {
 
     const duplicateLocale = isMultilingual() && page.exists && !isStaticPage()
         ? h('select', {
-            class: 'lp-select lp-select-sm',
+            class: 'lp-select',
             'aria-label': t('lapis.editor.duplicate_to_language'),
-            title: t('lapis.editor.duplicate_to_language'),
         }, ...Object.entries(state.locales ?? {}).map(([code, name]) =>
-            h('option', { value: code, selected: code === (page.locale || state.locale), title: name }, code.toUpperCase()),
+            h('option', { value: code, selected: code === (page.locale || state.locale) }, `${name} (${code.toUpperCase()})`),
         ))
         : null;
 
@@ -109,10 +108,34 @@ export function pagePanel() {
         }
     };
 
-    const duplicateControl = () => {
-        if (!page.exists || isStaticPage()) return null;
-        const button = h('button', { class: 'lp-btn lp-btn-secondary', onclick: duplicate, title: t('lapis.editor.hidden_copy_page_with_content') }, t('lapis.editor.duplicate'));
-        return duplicateLocale ? h('span', { class: 'lp-duplicate-group' }, button, duplicateLocale) : button;
+    const pageActionsSection = () => {
+        const canDuplicate = page.exists && !isStaticPage();
+        const canPreview = !state.notFound;
+        if (!canDuplicate && !canPreview) return null;
+
+        const duplicateBtn = canDuplicate
+            ? h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', onclick: duplicate, title: t('lapis.editor.hidden_copy_page_with_content') }, t('lapis.editor.duplicate'))
+            : null;
+        const previewBtn = canPreview
+            ? h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', onclick: previewLink, title: t('lapis.editor.link_shows_page_with_drafts') }, t('lapis.editor.preview_link'))
+            : null;
+
+        if (duplicateLocale) {
+            return h('div', { class: 'lp-page-actions' },
+                field(
+                    t('lapis.editor.duplicate_to_language'),
+                    h('div', { class: 'lp-action-row' }, duplicateLocale, duplicateBtn),
+                    t('lapis.editor.hidden_copy_page_with_content'),
+                ),
+                previewBtn ? h('div', { class: 'lp-action-row' }, previewBtn) : null,
+                previewBox,
+            );
+        }
+
+        return h('div', { class: 'lp-page-actions' },
+            h('div', { class: 'lp-action-row' }, duplicateBtn, previewBtn),
+            previewBox,
+        );
     };
 
     const remove = async () => {
@@ -285,12 +308,10 @@ export function pagePanel() {
             h('label', { class: 'lp-check' }, nofollow, t('lapis.editor.search_engines_should_not_follow')),
             h('label', { class: 'lp-check' }, sitemapExclude, t('lapis.editor.leave_out_sitemap_xml')),
         ),
-        previewBox,
+        pageActionsSection(),
         state.template ? h('p', { class: 'lp-help' }, t('lapis.editor.template'), ' ', h('code', {}, state.template)) : null,
     ], [
         page.exists && !isStaticPage() ? h('button', { class: 'lp-btn lp-btn-danger', onclick: remove }, icon('trash'), t('lapis.editor.delete')) : null,
-        duplicateControl(),
-        state.notFound ? null : h('button', { class: 'lp-btn lp-btn-secondary', onclick: previewLink, title: t('lapis.editor.link_shows_page_with_drafts') }, t('lapis.editor.preview_link')),
         h('span', { class: 'lp-spacer' }),
         h('button', { class: 'lp-btn lp-btn-secondary', onclick: closePanel }, t('lapis.editor.cancel')),
         h('button', { class: 'lp-btn lp-btn-primary', onclick: save }, t('lapis.editor.save')),
