@@ -333,6 +333,13 @@
                 "pk": 1
             },
             {
+                "name": "locale",
+                "type": "TEXT",
+                "notnull": true,
+                "default": "''",
+                "pk": 0
+            },
+            {
                 "name": "meta",
                 "type": "TEXT",
                 "notnull": true,
@@ -375,6 +382,13 @@
                 "pk": 0
             },
             {
+                "name": "translation_group",
+                "type": "TEXT",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
                 "name": "type",
                 "type": "TEXT",
                 "notnull": true,
@@ -393,9 +407,24 @@
         "indexes": [
             {
                 "columns": [
+                    "locale",
                     "path"
                 ],
                 "unique": true
+            },
+            {
+                "columns": [
+                    "locale",
+                    "type",
+                    "status"
+                ],
+                "unique": false
+            },
+            {
+                "columns": [
+                    "translation_group"
+                ],
+                "unique": false
             },
             {
                 "columns": [

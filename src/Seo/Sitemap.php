@@ -174,7 +174,7 @@ final readonly class Sitemap
                     continue;
                 }
 
-                $resolved = $this->router->resolve($page->path);
+                $resolved = $this->router->resolve($page->path, $loc);
                 $record = null === $resolved ? null : $this->fromRecord($page);
                 $entries[$full] = null === $record ? null : [...$record, 'path' => $full, 'alternates' => $this->translationLinks($page)];
             }

@@ -106,7 +106,9 @@ final readonly class PageController
             return $redirect;
         }
 
-        $this->locales->switch($locale);
+        if ($this->locales->isMultilingual()) {
+            $this->locales->switch($locale);
+        }
 
         // A preview link shows the drafts: activated before the page renders.
         /** @var mixed $token */
@@ -158,7 +160,9 @@ final readonly class PageController
         $this->crossOrigin->reset();
 
         ['locale' => $locale, 'path' => $innerPath] = $this->locales->stripPrefix($path);
-        $this->locales->switch($locale);
+        if ($this->locales->isMultilingual()) {
+            $this->locales->switch($locale);
+        }
         $this->preview->activate(null, $innerPath);
 
         return $this->middleware->run($request, $innerPath, function (Request $request) use ($innerPath): Response {

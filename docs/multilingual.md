@@ -122,7 +122,7 @@ In `lapis.config.php`, pass `translatable: true` to any field from `Lapis\Settin
 | `$cms->locales()` | Returns configured languages as `['hu' => 'Magyar', 'en' => 'English']`. |
 | `$cms->url($path, $locale = null)` | Prefixes an internal path for `$locale` (default: current language), preserving query strings and `#fragments`. External URLs and `#` links are returned unchanged. |
 | `$cms->alternates(?Page $page = null)` | Returns every configured language as `['locale', 'name', 'url', 'current', 'exists']` for `$page` (default: current page). When a translation is missing or unpublished for guests, `exists` is `false` and `url` points to that language's home page. |
-| `$cms->pages(..., ?string $locale = null)` | Queries pages in the current language by default; pass `locale: 'en'` for one language or `locale: 'all'` for all languages (`paginatePages()` and `find()` accept `locale:` too). |
+| `$cms->pages(..., ?string $locale = null)` | Queries pages in the current language by default. Pass `locale: 'en'` for one language or `locale: 'all'` for all languages (`paginatePages()` and `find()` accept `locale:` too). |
 | `$cms->menu(?string $setting = 'menu')` | Builds the menu from published pages marked "Show in menu" in the current language, falling back to `$setting` when none are marked. |
 
 ## SEO
@@ -137,7 +137,7 @@ Set `BASE_URI` in `.env` so `hreflang` links and `/sitemap.xml` use full absolut
 
 ## Editor workflow
 
-- **Toolbar language switcher**: shows the active language code with status dots for each configured language (public, hidden or missing). Choosing an existing translation switches to it; choosing a missing one opens the **Create translation** modal.
+- **Toolbar language switcher**: shows the active language code with status dots for each configured language (public, hidden or missing). Choosing an existing translation switches to it, and choosing a missing one opens the **Create translation** modal.
 - **Create translation modal**: creates a translation from the current page with its own title and slug (static pages keep their file path). **Copy blocks from …** is checked by default so editors start from the existing layout and blocks. New translations stay hidden (draft) until published in the Page panel.
 - **Pages panel**: adds language tabs to filter the page list and menu order per language, shows status pills for each page's other languages, and lets you choose a language when creating a new page.
 - **Linking and unlinking**: in the Page panel under **Translations**, editors can create a missing translation, **Link** an existing unlinked page in another language, or **Unlink** a translation from the group. Static pages match automatically by file path.

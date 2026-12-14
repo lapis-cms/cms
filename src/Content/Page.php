@@ -91,9 +91,7 @@ final readonly class Page implements JsonSerializable
             $title = '' === $path ? translate('lapis.common.home') : ucfirst(str_replace('-', replace: ' ', subject: basename($path)));
         }
 
-        $loc = $locale ?? get(LocaleContext::class)->current();
-
-        return new self(id: null, path: $path, title: $title, status: 'published', locale: $loc);
+        return new self(id: null, path: $path, title: $title, status: 'published', locale: $locale ?? '');
     }
 
     /**
