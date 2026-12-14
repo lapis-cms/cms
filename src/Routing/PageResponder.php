@@ -10,6 +10,7 @@ use Lapis\Data\DataValidationFailed;
 use Lapis\Http\CrossOrigin;
 use Lapis\Http\EditorApi;
 use Lapis\Http\PassThroughExceptionRenderer;
+use Lapis\Locale\LocaleContext;
 use Lapis\Support\Value;
 use Lapis\View\PageRenderer;
 use ReflectionFunction;
@@ -49,6 +50,7 @@ final readonly class PageResponder
         private HandlerInvoker $invoker,
         private LoaderCache $loaderCache,
         private PageRenderer $pages,
+        private LocaleContext $locales,
     ) {}
 
     /**
@@ -78,7 +80,9 @@ final readonly class PageResponder
 
         $rule = $rule->newInstance();
         $key =
-            $resolved->template
+            $this->locales->current()
+            . '|'
+            . $resolved->template
             . '|'
             . (string) json_encode($resolved->params, JSON_INVALID_UTF8_SUBSTITUTE)
             . '|'

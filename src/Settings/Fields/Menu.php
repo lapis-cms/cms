@@ -10,11 +10,19 @@ use Lapis\Settings\Field;
 final class Menu extends Field
 {
     /** @param list<array{label: string, url: string}> $default */
-    public function __construct(string $label, array $default = [], ?string $help = null, string $group = 'lapis.settings.navigation')
+    public function __construct(string $label, array $default = [], ?string $help = null, string $group = 'lapis.settings.navigation', bool $translatable = false)
     {
-        parent::__construct('list', $label, $default, $help, $group, fields: [
-            'label' => new Text('Label'),
-            'url' => new Url('Link'),
-        ]);
+        parent::__construct(
+            'list',
+            $label,
+            $default,
+            $help,
+            $group,
+            fields: [
+                'label' => new Text('Label'),
+                'url' => new Url('Link'),
+            ],
+            translatable: $translatable,
+        );
     }
 }

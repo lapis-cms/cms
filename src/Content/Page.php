@@ -7,6 +7,7 @@ namespace Lapis\Content;
 use IntlDateFormatter;
 use JsonSerializable;
 use Lapis\LapisConfig;
+use Lapis\Locale\LocaleContext;
 use Override;
 
 use function basename;
@@ -35,7 +36,7 @@ use function ucfirst;
  * Read-only: a template cannot change $page for what renders after it.
  * A changed copy: $page->with(title: '…').
  *
- * @phpstan-type PageRow array{id: int|string, path: string, type: string, title: string, description: string, status: string, sort: int|string, meta: ?string, published_at: ?string, created_at: ?string, updated_at: ?string}
+ * @phpstan-type PageRow array{id: int|string, path: string, type: string, title: string, description: string, status: string, sort: int|string, meta: ?string, published_at: ?string, created_at: ?string, updated_at: ?string, locale?: string, translation_group?: ?string}
  */
 // @mago-expect lint:cyclomatic-complexity,too-many-methods the page record, read by templates through these small accessors.
 final readonly class Page implements JsonSerializable
@@ -54,6 +55,8 @@ final readonly class Page implements JsonSerializable
         public ?string $publishedAt = null,
         public ?string $createdAt = null,
         public ?string $updatedAt = null,
+        public string $locale = '',
+        public ?string $translationGroup = null,
     ) {}
 
     /** @param PageRow $row */
@@ -61,6 +64,8 @@ final readonly class Page implements JsonSerializable
     {
         /** @var mixed $meta */
         $meta = json_decode('' === (string) $row['meta'] ? '{}' : (string) $row['meta'], associative: true);
+
+        $rawLocale = $row['locale'] ?? '';
 
         return new self(
             id: (int) $row['id'],
@@ -74,17 +79,21 @@ final readonly class Page implements JsonSerializable
             publishedAt: $row['published_at'],
             createdAt: $row['created_at'],
             updatedAt: $row['updated_at'],
+            locale: '' === $rawLocale ? get(LapisConfig::class)->locale : $rawLocale,
+            translationGroup: $row['translation_group'] ?? null,
         );
     }
 
-    /** A page that is not stored (yet), e.g. a static file page nobody edited. */
-    public static function virtual(string $path, string $title = ''): self
+    /** A page that is not stored (yet), e.g. a static file page nobody edited; in the given (default: current) language. */
+    public static function virtual(string $path, string $title = '', ?string $locale = null): self
     {
         if ('' === $title) {
             $title = '' === $path ? translate('lapis.common.home') : ucfirst(str_replace('-', replace: ' ', subject: basename($path)));
         }
 
-        return new self(id: null, path: $path, title: $title, status: 'published');
+        $loc = $locale ?? get(LocaleContext::class)->current();
+
+        return new self(id: null, path: $path, title: $title, status: 'published', locale: $loc);
     }
 
     /**
@@ -101,6 +110,8 @@ final readonly class Page implements JsonSerializable
         ?string $status = null,
         ?int $sort = null,
         ?array $meta = null,
+        ?string $locale = null,
+        ?string $translationGroup = null,
     ): self {
         return new self(
             id: $this->id,
@@ -114,6 +125,8 @@ final readonly class Page implements JsonSerializable
             publishedAt: $this->publishedAt,
             createdAt: $this->createdAt,
             updatedAt: $this->updatedAt,
+            locale: $locale ?? $this->locale,
+            translationGroup: $translationGroup ?? $this->translationGroup,
         );
     }
 
@@ -137,10 +150,20 @@ final readonly class Page implements JsonSerializable
         return 'published' === $this->status;
     }
 
-    /** The page's URL path. */
+    /** The page's URL path, with the language's prefix on a multilingual site (/en/about). */
     public function url(): string
     {
-        return "/{$this->path}";
+        return get(LocaleContext::class)->url($this->path, '' === $this->locale ? null : $this->locale);
+    }
+
+    /**
+     * The path without a language prefix.
+     *
+     * @mutation-free
+     */
+    public function rawPath(): string
+    {
+        return $this->path;
     }
 
     /** The last segment of the path, e.g. `hello-world` for `blog/hello-world`. */
@@ -152,7 +175,14 @@ final readonly class Page implements JsonSerializable
     /** The block scope of the page: its record's, or its path's. */
     public function scope(): string
     {
-        return null === $this->id ? "path:{$this->path}" : "page:{$this->id}";
+        if (null !== $this->id) {
+            return "page:{$this->id}";
+        }
+
+        $default = get(LapisConfig::class)->locale;
+        $loc = '' === $this->locale ? $default : $this->locale;
+
+        return $loc === $default ? "path:{$this->path}" : "path:{$loc}:{$this->path}";
     }
 
     /** Value of a block on this page (draft for editors, published for visitors). */
@@ -202,7 +232,7 @@ final readonly class Page implements JsonSerializable
         $intl = null === $format && class_exists(IntlDateFormatter::class);
 
         if ($intl) {
-            $locale = get(LapisConfig::class)->locale;
+            $locale = '' === $this->locale ? get(LocaleContext::class)->current() : $this->locale;
 
             return (string) new IntlDateFormatter($locale, IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE)->format($time);
         }
@@ -217,6 +247,9 @@ final readonly class Page implements JsonSerializable
         return [
             'id' => $this->id,
             'path' => $this->path,
+            'rawPath' => $this->path,
+            'locale' => $this->locale,
+            'translationGroup' => $this->translationGroup,
             'url' => $this->url(),
             'type' => $this->type,
             'title' => $this->title,

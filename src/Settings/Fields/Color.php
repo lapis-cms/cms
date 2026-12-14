@@ -10,8 +10,8 @@ use Lapis\Settings\Field;
 final class Color extends Field
 {
     /** A #rrggbb color: its label, its default, a help text, and its group (Appearance). */
-    public function __construct(string $label, string $default = '#000000', ?string $help = null, string $group = 'lapis.settings.appearance')
+    public function __construct(string $label, string $default = '#000000', ?string $help = null, string $group = 'lapis.settings.appearance', bool $translatable = false)
     {
-        parent::__construct('color', $label, $default, $help, $group);
+        parent::__construct('color', $label, $default, $help, $group, translatable: $translatable);
     }
 }

@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Lapis\Http;
 
+use InvalidArgumentException;
 use Lapis\Auth\Auth;
 use Lapis\Content\Preview;
 use Lapis\Content\ScheduledPublishing;
+use Lapis\LapisConfig;
+use Lapis\Locale\LocaleContext;
 use Lapis\Routing\ApiKey;
 use Lapis\Routing\FileRouter;
 use Lapis\Routing\Handlers;
@@ -28,12 +31,20 @@ use Tempest\Router\PreventCrossSiteRequestsMiddleware;
 use Tempest\Router\Put;
 use Tempest\Router\Query;
 
+use function array_key_exists;
+use function array_keys;
 use function array_unique;
 use function array_values;
+use function arsort;
+use function explode;
 use function implode;
+use function in_array;
+use function is_numeric;
 use function is_string;
 use function parse_url;
+use function preg_match;
 use function str_ends_with;
+use function strtolower;
 use function trim;
 
 use const PHP_URL_QUERY;
@@ -44,7 +55,7 @@ use const PHP_URL_QUERY;
  * (#[CrossSite], #[ApiKey] and Cors origins aside). PageRenderer renders,
  * PageResponder calls the page's functions.
  */
-// @mago-expect lint:cyclomatic-complexity the catch-all page route: cache, preview, cross-site and method checks before the responder.
+// @mago-expect lint:cyclomatic-complexity,kan-defect the catch-all page route: cache, preview, cross-site and method checks before the responder.
 final readonly class PageController
 {
     /** The router and the services a page request goes through. */
@@ -60,16 +71,26 @@ final readonly class PageController
         private CrossOrigin $crossOrigin,
         private PageRenderer $pages,
         private PageResponder $responder,
+        private LocaleContext $locales,
+        private LapisConfig $config,
     ) {}
 
-    /** The home page. */
+    /**
+     * The home page.
+     *
+     * @throws InvalidArgumentException never: the prefix is one of the configured languages
+     */
     #[Get('/')]
     public function home(Request $request): Response
     {
         return $this->show($request, '');
     }
 
-    /** A page, from the page cache when it may be. */
+    /**
+     * A page, from the page cache when it may be. The path's language prefix (/en/about) picks the content language.
+     *
+     * @throws InvalidArgumentException never: the prefix is one of the configured languages
+     */
     #[Get('/{path:.+}')]
     public function show(Request $request, string $path): Response
     {
@@ -78,14 +99,23 @@ final readonly class PageController
         // Hosts without cron: due scheduled publishing runs before the page cache is read.
         $this->schedules->runIfDue();
 
+        ['locale' => $locale, 'path' => $innerPath, 'prefixed' => $prefixed] = $this->locales->stripPrefix($path);
+        $redirect = $this->localeRedirect($request, $locale, $innerPath, $prefixed);
+
+        if (null !== $redirect) {
+            return $redirect;
+        }
+
+        $this->locales->switch($locale);
+
         // A preview link shows the drafts: activated before the page renders.
         /** @var mixed $token */
         $token = $request->query['preview'] ?? null;
-        $previewing = $this->preview->activate(is_string($token) ? $token : null, $path);
+        $previewing = $this->preview->activate(is_string($token) ? $token : null, $innerPath);
         $response = $this->middleware->run(
             $request,
-            $path,
-            fn (Request $request): Response => $this->page($request, $path),
+            $innerPath,
+            fn (Request $request): Response => $this->page($request, $path, $innerPath),
         );
 
         return $previewing
@@ -95,7 +125,11 @@ final readonly class PageController
 
     // Other methods go to the functions in the page files (#[Post] …). Lapis checks
     // cross-site requests itself, per function: #[CrossSite] lets webhooks in.
-    /** A non-GET request to the home page (see action()). */
+    /**
+     * A non-GET request to the home page (see action()).
+     *
+     * @throws InvalidArgumentException never: the prefix is one of the configured languages
+     */
     #[Post('/', without: [PreventCrossSiteRequestsMiddleware::class])]
     #[Put('/', without: [PreventCrossSiteRequestsMiddleware::class])]
     #[Patch('/', without: [PreventCrossSiteRequestsMiddleware::class])]
@@ -107,7 +141,11 @@ final readonly class PageController
         return $this->action($request, '');
     }
 
-    /** A non-GET request: the handler its page or route file has for the method. */
+    /**
+     * A non-GET request: the handler its page or route file has for the method.
+     *
+     * @throws InvalidArgumentException never: the prefix is one of the configured languages
+     */
     #[Post('/{path:.+}', without: [PreventCrossSiteRequestsMiddleware::class])]
     #[Put('/{path:.+}', without: [PreventCrossSiteRequestsMiddleware::class])]
     #[Patch('/{path:.+}', without: [PreventCrossSiteRequestsMiddleware::class])]
@@ -118,13 +156,16 @@ final readonly class PageController
     {
         $this->cacheRules->reset();
         $this->crossOrigin->reset();
-        $this->preview->activate(null, $path);
 
-        return $this->middleware->run($request, $path, function (Request $request) use ($path): Response {
-            $resolved = $this->router->resolve($path);
+        ['locale' => $locale, 'path' => $innerPath] = $this->locales->stripPrefix($path);
+        $this->locales->switch($locale);
+        $this->preview->activate(null, $innerPath);
+
+        return $this->middleware->run($request, $innerPath, function (Request $request) use ($innerPath): Response {
+            $resolved = $this->router->resolve($innerPath);
 
             if (null === $resolved) {
-                return $this->pages->notFound($request, $path);
+                return $this->pages->notFound($request, $innerPath);
             }
 
             $file = $this->pages->file($resolved);
@@ -156,8 +197,79 @@ final readonly class PageController
         });
     }
 
-    /** Renders a page, caching it when it may be. */
-    private function page(Request $request, string $path): Response
+    /**
+     * Where a GET goes before a page is looked for, null for none: the default language's
+     * prefix is dropped (301), and the bare home of a site that prefixes every language
+     * goes to the visitor's best language (302).
+     */
+    // @mago-expect lint:no-boolean-flag-parameter whether the URL had a language prefix, as stripPrefix() reports it.
+    private function localeRedirect(Request $request, string $locale, string $innerPath, bool $prefixed): ?Redirect
+    {
+        if (! $this->locales->isMultilingual() || 'GET' !== $request->method->value) {
+            return null;
+        }
+
+        $query = (string) parse_url($request->uri, PHP_URL_QUERY);
+        $suffix = '' === $query ? '' : "?{$query}";
+
+        if ($prefixed && $locale === $this->config->locale && ! $this->config->prefixDefaultLocale) {
+            return new Redirect("/{$innerPath}{$suffix}", permanent: true);
+        }
+
+        if ($prefixed || '' !== $innerPath || ! $this->config->prefixDefaultLocale) {
+            return null;
+        }
+
+        $accepted = (string) $request->headers->get('accept-language');
+
+        $negotiated = $this->negotiate($accepted);
+
+        return new Redirect("/{$negotiated}{$suffix}", permanent: false)->addHeader('Vary', 'Accept-Language');
+    }
+
+    /** The first active language of an Accept-Language header (by quality, then order; "pt-BR" also matches "pt"), else the default. */
+    private function negotiate(string $header): string
+    {
+        $active = array_keys($this->locales->locales());
+        /** @var array<string, float> $weights code => quality, the first mention of a code counts */
+        $weights = [];
+
+        foreach (explode(',', $header) as $part) {
+            $pieces = explode(';', trim($part));
+            $code = strtolower(trim($pieces[0]));
+            $found = [];
+            $hasQuality = 1 === preg_match('/q=([0-9.]+)/', $pieces[1] ?? '', $found);
+            $raw = $found[1] ?? '1';
+            $quality = $hasQuality && is_numeric($raw) ? (float) $raw : 1.0;
+
+            if ('' === $code || $quality <= 0 || array_key_exists($code, $weights)) {
+                continue;
+            }
+
+            $weights[$code] = $quality;
+        }
+
+        // arsort is stable: equal qualities keep the header's order.
+        arsort($weights);
+
+        foreach (array_keys($weights) as $code) {
+            foreach ([$code, explode('-', $code)[0]] as $candidate) {
+                if (in_array($candidate, $active, strict: true)) {
+                    return $candidate;
+                }
+            }
+        }
+
+        return $this->config->locale;
+    }
+
+    /**
+     * Renders a page, caching it when it may be.
+     *
+     * @param string $path the request path, with its language prefix: the page cache's key and the canonical redirect's target
+     * @param string $innerPath the path without the prefix, which the router resolves
+     */
+    private function page(Request $request, string $path, string $innerPath): Response
     {
         // Canonical URLs: no trailing slash (preserve query parameters).
         if ('' !== $path && str_ends_with($request->path, '/')) {
@@ -175,10 +287,10 @@ final readonly class PageController
                 ->addHeader('Vary', 'HX-Request');
         }
 
-        $resolved = $this->router->resolve($path);
+        $resolved = $this->router->resolve($innerPath);
 
         if (null === $resolved) {
-            return $this->pages->notFound($request, $path);
+            return $this->pages->notFound($request, $innerPath);
         }
 
         $file = $this->pages->file($resolved);

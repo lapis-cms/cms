@@ -18,8 +18,10 @@ use Lapis\Data\DataRegistry;
 use Lapis\Data\Records;
 use Lapis\Database\Db;
 use Lapis\LapisConfig;
+use Lapis\Locale\LocaleContext;
 use Lapis\Media\ImageSize;
 use Lapis\Media\Variants;
+use Lapis\Routing\FileRouter;
 use Lapis\Settings\Settings;
 use Lapis\Support\Value;
 use Lapis\Validation\ValueType;
@@ -78,6 +80,7 @@ final class Cms
         private readonly ImportMap $importMap,
         public readonly LapisConfig $config,
         private readonly BlockTypes $blockTypes,
+        private readonly LocaleContext $locales,
     ) {}
 
     /** Signed in and edit mode switched on: blocks get editor attributes. */
@@ -181,7 +184,7 @@ final class Cms
             return [$repeat->scope, "{$repeat->name}.{$id}.{$name}"];
         }
 
-        return [$global ? BlockRepository::GLOBAL : $this->page?->scope() ?? BlockRepository::GLOBAL, $name];
+        return [$global ? $this->locales->globalScope() : $this->page?->scope() ?? $this->locales->globalScope(), $name];
     }
 
     /**
@@ -265,15 +268,15 @@ final class Cms
         // A preview link shows the drafts of its page (and the shared blocks on it).
         $editor = $this->isEditor();
         $previewing = get(Preview::class)->active();
-        $draft = $editor || $previewing && (BlockRepository::GLOBAL === $scope || $scope === $this->page?->scope());
+        $draft = $editor || $previewing && ($this->locales->globalScope() === $scope || $scope === $this->page?->scope());
 
         return $this->blocks->value($scope, $name, draft: $draft);
     }
 
-    /** Value of a global block (`<x-block global>`). */
+    /** Value of a global block (`<x-block global>`) in the current language; no fallback to the default language's. */
     public function global(string $name, mixed $default = null): mixed
     {
-        return $this->blockValue(BlockRepository::GLOBAL, $name) ?? $default;
+        return $this->blockValue($this->locales->globalScope(), $name) ?? $default;
     }
 
     /** A setting's value. */
@@ -304,9 +307,10 @@ final class Cms
      *
      * @return list<Page>
      */
-    public function pages(?string $under = null, ?string $type = null, string $order = 'newest', int $limit = 0, int $offset = 0): array
+    // @mago-expect lint:excessive-parameter-list the filters of $cms->pages(), passed by name from templates.
+    public function pages(?string $under = null, ?string $type = null, string $order = 'newest', int $limit = 0, int $offset = 0, ?string $locale = null): array
     {
-        return $this->pageRepository->query($under, $type, includeDrafts: $this->isEditor(), order: $order, limit: $limit, offset: $offset);
+        return $this->pageRepository->query($under, $type, includeDrafts: $this->isEditor(), order: $order, limit: $limit, offset: $offset, locale: $locale);
     }
 
     /**
@@ -343,14 +347,23 @@ final class Cms
         ?int $page = null,
         string $param = 'page',
         int $maxLinks = 7,
+        ?string $locale = null,
     ): PaginatedData {
         $editors = $this->isEditor();
-        $total = $this->pageRepository->count($under, $type, includeDrafts: $editors);
+        $total = $this->pageRepository->count($under, $type, includeDrafts: $editors, locale: $locale);
         $current = $this->pageNumber($page, $param);
 
         return new Paginator(totalItems: $total, itemsPerPage: max(1, $perPage), currentPage: $current, maxLinks: max(1, $maxLinks))->paginateWith(
             /** @return list<Page> */
-            fn (int $limit, int $offset): array => $this->pageRepository->query($under, $type, includeDrafts: $editors, order: $order, limit: $limit, offset: $offset),
+            fn (int $limit, int $offset): array => $this->pageRepository->query(
+                $under,
+                $type,
+                includeDrafts: $editors,
+                order: $order,
+                limit: $limit,
+                offset: $offset,
+                locale: $locale,
+            ),
         );
     }
 
@@ -385,10 +398,10 @@ final class Cms
         return is_numeric($raw) ? max(1, (int) $raw) : 1;
     }
 
-    /** The page record at a path; a draft only for editors. */
-    public function find(string $path): ?Page
+    /** The page record at a path in a language (default: the current one); a draft only for editors. */
+    public function find(string $path, ?string $locale = null): ?Page
     {
-        $page = $this->pageRepository->findByPath($path);
+        $page = $this->pageRepository->findByPath($path, $locale);
         $editor = $this->isEditor();
 
         return null !== $page && ($editor || $page->isPublished()) ? $page : null;
@@ -402,7 +415,7 @@ final class Cms
      */
     public function menu(?string $setting = 'menu'): array
     {
-        $pages = array_filter($this->pageRepository->query(order: 'sort'), static fn (Page $p): bool => ValueType::yes($p->meta('in_menu')));
+        $pages = array_filter($this->pageRepository->query(order: 'sort', locale: $this->locales->current()), static fn (Page $p): bool => ValueType::yes($p->meta('in_menu')));
         $items = [];
 
         foreach ($pages as $p) {
@@ -446,10 +459,12 @@ final class Cms
             return false;
         }
 
-        $current = '/' . trim($this->page->path ?? '', characters: '/');
+        // Both sides are full URLs: with the language prefix on a multilingual site.
+        $current = '/' . trim((string) parse_url($this->page?->url() ?? $this->locales->url(''), PHP_URL_PATH), characters: '/');
         $url = '/' . trim((string) parse_url($url, PHP_URL_PATH), characters: '/');
+        $home = '/' . trim($this->locales->url(''), characters: '/');
 
-        return $exact || '/' === $url ? $current === $url : $current === $url || str_starts_with($current, "{$url}/");
+        return $exact || $home === $url ? $current === $url : $current === $url || str_starts_with($current, "{$url}/");
     }
 
     /** The page title with the site's name, for <title>. */
@@ -514,9 +529,66 @@ final class Cms
         return 'true' === $request && 'true' !== $boosted;
     }
 
-    /** The site's locale. */
+    /**
+     * The content language of this request (the site's locale on a single-language site).
+     *
+     * @mutation-free
+     */
     public function locale(): string
     {
-        return $this->config->locale;
+        return $this->locales->current();
+    }
+
+    /**
+     * The content languages as code => display name.
+     *
+     * @return non-empty-array<string, string>
+     *
+     * @mutation-free
+     */
+    public function locales(): array
+    {
+        return $this->locales->locales();
+    }
+
+    /** The URL of a path in a language (default: the current one): $cms->url('about', 'de') -> /de/about. */
+    public function url(string $path, ?string $locale = null): string
+    {
+        return $this->locales->url($path, $locale);
+    }
+
+    /**
+     * The page (default: the current one) in every content language, for a language switcher.
+     * `exists` is false where there is no translation: its url then goes to that language's home.
+     *
+     * @return list<array{locale: string, name: string, url: string, current: bool, exists: bool}>
+     */
+    public function alternates(?Page $page = null): array
+    {
+        $page ??= $this->page;
+        $stored = null === $page ? [] : $this->pageRepository->translations($page);
+        $alternates = [];
+
+        foreach ($this->locales->locales() as $code => $name) {
+            $target = $stored[$code] ?? null;
+            $exists = null !== $target && ($target->isPublished() || $this->isEditor());
+
+            // A static file page (no record) is the same file in every language.
+            if (null === $target && null !== $page && ! $page->exists()) {
+                $record = $this->pageRepository->findByPath($page->path, $code);
+                $exists = null === $record && get(FileRouter::class)->hasStaticRoute($page->path);
+                $target = $exists ? Page::virtual($page->path, '', $code) : null;
+            }
+
+            $alternates[] = [
+                'locale' => $code,
+                'name' => $name,
+                'url' => $exists ? $target->url() : $this->locales->url('', $code),
+                'current' => $this->locales->current() === $code,
+                'exists' => $exists,
+            ];
+        }
+
+        return $alternates;
     }
 }

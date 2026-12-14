@@ -8,6 +8,7 @@ use Closure;
 use InvalidArgumentException;
 use Lapis\Content\BlockRepository;
 use Lapis\LapisConfig;
+use Lapis\SiteCodeWasInvalid;
 use Tempest\Container\Singleton;
 use Tempest\Intl\IntlConfig;
 use Tempest\Intl\Locale;
@@ -111,14 +112,14 @@ final class LocaleContext
      * The URL path in the language (default: the current one): about -> /en/about.
      * External URLs and fragments are returned unchanged; query strings and fragments are preserved.
      *
-     * @throws InvalidArgumentException when the locale is not configured
+     * @mutation-free
      */
     public function url(string $path, ?string $locale = null): string
     {
         $target = $locale ?? $this->current();
 
         if (! $this->config->hasLocale($target)) {
-            throw new InvalidArgumentException("Unknown locale '{$target}'.");
+            throw new SiteCodeWasInvalid("Unknown locale '{$target}'.");
         }
 
         $hasScheme = 1 === preg_match('#^[a-z][a-z0-9+.-]*:#i', $path);
@@ -186,14 +187,14 @@ final class LocaleContext
     /**
      * The block scope of the global blocks: 'global' in the default language, 'global:en' elsewhere.
      *
-     * @throws InvalidArgumentException when the locale is not configured
+     * @mutation-free
      */
     public function globalScope(?string $locale = null): string
     {
         $target = $locale ?? $this->current();
 
         if (! $this->config->hasLocale($target)) {
-            throw new InvalidArgumentException("Unknown locale '{$target}'.");
+            throw new SiteCodeWasInvalid("Unknown locale '{$target}'.");
         }
 
         return ! $this->isMultilingual() || $this->isDefault($target) ? BlockRepository::GLOBAL : "global:{$target}";

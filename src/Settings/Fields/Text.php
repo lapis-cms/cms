@@ -10,8 +10,8 @@ use Lapis\Settings\Field;
 final class Text extends Field
 {
     /** One line of text: its label, its default, a help text, and its group. */
-    public function __construct(string $label, ?string $default = null, ?string $help = null, string $group = self::GENERAL)
+    public function __construct(string $label, ?string $default = null, ?string $help = null, string $group = self::GENERAL, bool $translatable = false)
     {
-        parent::__construct('text', $label, $default, $help, $group);
+        parent::__construct('text', $label, $default, $help, $group, translatable: $translatable);
     }
 }
