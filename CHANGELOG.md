@@ -2,6 +2,11 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
+## 1.1.0 – 2026-12-14
+
+- `PageRendered::addToHeadStart()` and `PageRendered::addToBodyStart()` insert HTML immediately after the opening `<head>` and `<body>` tags (for Consent Mode, GTM, and similar plugins).
+- Successful, non-spam form submissions now set `data-lapis-form-submitted="<name>"` on `.lapis-form` and send `HX-Trigger: {"lapis:form-submitted":{"form":"<name>"}}` on htmx responses.
+
 ## 1.0.0 – 2026-12-01
 
 The first release.
