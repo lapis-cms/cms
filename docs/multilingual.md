@@ -26,6 +26,7 @@ return new LapisConfig(
     ],
     prefixDefaultLocale: false,
     editorLocale: 'en',
+    linkTranslations: false,
     settings: [
         'site_name' => new Text('Site name', default: 'Lapis', translatable: true),
         'menu' => new Menu('Main menu', translatable: true),
@@ -38,6 +39,7 @@ return new LapisConfig(
 - `locales`: content languages as `code => name`. Codes must match `xx` or `xx-yy` (such as `'en'` or `'pt-br'`), with non-empty display names.
 - `prefixDefaultLocale`: `false` by default. When `false`, the default language has no URL prefix (`/`, `/contact`), while other languages do (`/en`, `/en/contact`). Requests to the prefixed default path (such as `/hu/contact`) redirect with `301` to the unprefixed URL. When `true`, every language uses a prefix (`/hu`, `/en`) and `GET /` redirects (`302`, with `Vary: Accept-Language`) to the visitor's best match from `Accept-Language`, falling back to `locale`.
 - `editorLocale`: fixes the language of the editor toolbar, panels and messages (`null` by default, which uses `locale`). Switching the content language while editing never changes the editor UI language.
+- `linkTranslations`: `false` by default. When `false`, switching languages goes straight to the target language's home page (`/` or `/{locale}`). Set it to `true` to enable 1-to-1 page matching, per-page `hreflang` and `xhtml:link` alternates, and the editor's link/unlink UI.
 
 ## URLs and translated slugs
 
@@ -134,6 +136,16 @@ In `lapis.config.php`, pass `translatable: true` to any field from `Lapis\Settin
 - **Sitemap**: `/sitemap.xml` includes published pages across every configured language and adds `<xhtml:link rel="alternate" hreflang="..." href="..."/>` elements (including `x-default` when the default language is published) whenever a page has at least two visible language versions.
 
 Set `BASE_URI` in `.env` so `hreflang` links and `/sitemap.xml` use full absolute URLs. See [SEO](seo.md#addresses-sitemap-robots).
+
+## Linking translations (optional)
+
+By default (`linkTranslations: false`), switching languages in `$cms->alternates()` or the editor toolbar goes straight to the target language's home page (`/` or `/{locale}`). Most multilingual sites do not need 1-to-1 page matching, and keeping it off keeps the editor simple.
+
+Set `linkTranslations: true` in `lapis.config.php` when you want per-page translation matching:
+
+- `$cms->alternates()` points to each page's linked translation (falling back to the target language's home page when missing).
+- `<x-seo />` and `/sitemap.xml` emit per-page `hreflang` and `xhtml:link` alternates for every linked translation (with `linkTranslations: false`, only the home page emits them).
+- The editor toolbar shows translation status dots and opens the **Create translation** modal for missing translations, the **Pages** panel shows translation status pills, and the **Page** panel adds a **Translations** section to link or unlink pages.
 
 ## Editor workflow
 

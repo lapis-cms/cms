@@ -79,6 +79,7 @@ Every argument of `LapisConfig` is optional and has a default:
 | `locales` | `[]` | Content languages as `code => name`. More than one enables multilingual mode ([Multilingual sites](multilingual.md)) |
 | `prefixDefaultLocale` | `false` | Prefix the default language's URLs too (`/en/about`), with `Accept-Language` redirect on `/` ([Multilingual sites](multilingual.md#enabling-it-in-lapisconfigphp)) |
 | `editorLocale` | `null` | Language of the editor UI, independent of content language. `null` uses `locale` ([Multilingual sites](multilingual.md#enabling-it-in-lapisconfigphp)) |
+| `linkTranslations` | `false` | Match individual pages across languages (translation groups, per-page `hreflang`, and editor link/unlink UI). When `false`, switching languages goes to the target language's home page ([Multilingual sites](multilingual.md#linking-translations-optional)) |
 | `settings` | `[]` | Global settings shown in the Settings panel |
 | `pageTypes` | `['page' => 'Page']` | Page types offered when creating a page ([Routing](routing.md#page-types)) |
 | `pageCache` | `null` | Full page cache for guests: `null` enables it in production only |

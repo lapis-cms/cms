@@ -108,7 +108,7 @@ export function pagePanel() {
     };
 
     const translationsSection = () => {
-        if (!isMultilingual() || state.notFound) return null;
+        if (!isMultilingual() || !state.linkTranslations || state.notFound) return null;
 
         const currentLocale = page.locale || state.locale;
         const otherLocales = Object.entries(state.locales ?? {}).filter(([code]) => code !== currentLocale);

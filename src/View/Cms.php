@@ -565,9 +565,24 @@ final class Cms
      */
     public function alternates(?Page $page = null): array
     {
+        $alternates = [];
+
+        if (! $this->config->linkTranslations) {
+            foreach ($this->locales->locales() as $code => $name) {
+                $alternates[] = [
+                    'locale' => $code,
+                    'name' => $name,
+                    'url' => $this->locales->url('', $code),
+                    'current' => $this->locales->current() === $code,
+                    'exists' => true,
+                ];
+            }
+
+            return $alternates;
+        }
+
         $page ??= $this->page;
         $stored = null === $page ? [] : $this->pageRepository->translations($page);
-        $alternates = [];
 
         foreach ($this->locales->locales() as $code => $name) {
             $target = $stored[$code] ?? null;

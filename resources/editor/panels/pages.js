@@ -18,7 +18,7 @@ export function pagesPanel({ create = null } = {}) {
     const scopedItems = () => (multi ? items.filter((p) => (p.locale || state.defaultLocale) === activeLocale) : items);
 
     const transPills = (p) => {
-        if (!multi || p.endpoint) return null;
+        if (!multi || !state.linkTranslations || p.endpoint) return null;
         const otherLocales = locales.filter(([code]) => code !== (p.locale || activeLocale));
         if (!otherLocales.length) return null;
 

@@ -91,6 +91,7 @@ final readonly class EditorInjector
             'locale' => $this->cms->locale(),
             'defaultLocale' => $this->config->locale,
             'prefixDefaultLocale' => $this->config->prefixDefaultLocale,
+            'linkTranslations' => $this->config->linkTranslations,
             'locales' => (object) $this->config->activeLocales(),
             'translations' => (object) $this->translationsFor($page, $resolved),
             // The editor's messages (Tempest's MessageFormat 2), in the site's language.
@@ -149,6 +150,22 @@ final readonly class EditorInjector
      */
     private function translationsFor(Page $page, ResolvedPage $resolved): array
     {
+        if (! $this->config->linkTranslations) {
+            $map = [];
+
+            foreach (array_keys($this->config->activeLocales()) as $code) {
+                $map[$code] = [
+                    'id' => null,
+                    'title' => null,
+                    'path' => '',
+                    'url' => $this->locales->url('', $code),
+                    'status' => 'published',
+                    'exists' => true,
+                ];
+            }
+
+            return $map;
+        }
         $isStatic = null !== $resolved->route && $resolved->route->isStatic();
 
         if (! $page->exists() && ! $isStatic) {

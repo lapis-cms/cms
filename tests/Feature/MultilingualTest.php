@@ -518,10 +518,41 @@ it('filters pages and menu by active locale and exposes locale helpers on $cms',
     expect(array_column($cms->pages(order: 'path', locale: 'all'), 'path'))->toBe(['about', 'rolunk']);
 });
 
+it('routes language switcher alternates to locale home by default when linkTranslations is false', function () {
+    $config = $this->container->get(LapisConfig::class);
+    $config->locale = 'hu';
+    $config->locales = ['hu' => 'Magyar', 'en' => 'English', 'de' => 'Deutsch'];
+
+    $pages = $this->container->get(PageRepository::class);
+    $hu = $pages->create('rolunk', 'Rólunk', status: 'published', locale: 'hu', translationGroup: 'g-default');
+    $pages->create('about', 'About', status: 'published', locale: 'en', translationGroup: 'g-default');
+
+    $cms = $this->container->get(Cms::class);
+    $this->container->get(LocaleContext::class)->switch('hu');
+
+    expect($cms->alternates($hu))->toBe([
+        ['locale' => 'hu', 'name' => 'Magyar', 'url' => '/', 'current' => true, 'exists' => true],
+        ['locale' => 'en', 'name' => 'English', 'url' => '/en', 'current' => false, 'exists' => true],
+        ['locale' => 'de', 'name' => 'Deutsch', 'url' => '/de', 'current' => false, 'exists' => true],
+    ]);
+
+    // Subpages omit per-page hreflang when linkTranslations is false.
+    $html = (string) $this->visit('/rolunk')->assertOk()->body;
+    expect($html)
+        ->not->toContain('rel="alternate" hreflang=')
+        ->not->toContain('og:locale:alternate');
+
+    // Editor state exposes linkTranslations: false with home URLs.
+    $this->actingAsEditor();
+    $state = $this->editorState('/rolunk');
+    expect($state['linkTranslations'])->toBeFalse()->and($state['translations']['en']['url'])->toBe('/en');
+});
+
 it('builds alternates for published, draft, and missing translations', function () {
     $config = $this->container->get(LapisConfig::class);
     $config->locale = 'hu';
     $config->locales = ['hu' => 'Magyar', 'en' => 'English', 'de' => 'Deutsch'];
+    $config->linkTranslations = true;
 
     $pages = $this->container->get(PageRepository::class);
     $hu = $pages->create('rolunk', 'Rólunk', status: 'published', locale: 'hu', translationGroup: 'g-about');
@@ -614,10 +645,11 @@ it('emits hreflang, x-default, og:locale and og:locale:alternate in multilingual
         ->not->toContain('x-default')
         ->not->toContain('og:locale:alternate');
 
-    // Multilingual mode.
+    // Multilingual mode with linkTranslations enabled.
     $config = $this->container->get(LapisConfig::class);
     $config->locale = 'hu';
     $config->locales = ['hu' => 'Magyar', 'en' => 'English'];
+    $config->linkTranslations = true;
 
     $pages = $this->container->get(PageRepository::class);
     $pages->create('rolunk', 'Rólunk', status: 'published', locale: 'hu', translationGroup: 'seo-about');
@@ -663,10 +695,11 @@ it('includes xmlns:xhtml and xhtml:link alternates in sitemap.xml only in multil
         ->not->toContain('xmlns:xhtml')
         ->not->toContain('xhtml:link')->and(simplexml_load_string($singleXml))->toBeInstanceOf(SimpleXMLElement::class);
 
-    // Multilingual mode.
+    // Multilingual mode with linkTranslations enabled.
     $config = $this->container->get(LapisConfig::class);
     $config->locale = 'hu';
     $config->locales = ['hu' => 'Magyar', 'en' => 'English'];
+    $config->linkTranslations = true;
 
     $pages = $this->container->get(PageRepository::class);
     $pages->create('rolunk', 'Rólunk', status: 'published', locale: 'hu', translationGroup: 'map-about');

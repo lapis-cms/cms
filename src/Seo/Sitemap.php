@@ -8,6 +8,7 @@ use Closure;
 use InvalidArgumentException;
 use Lapis\Content\Page;
 use Lapis\Content\PageRepository;
+use Lapis\LapisConfig;
 use Lapis\Locale\LocaleContext;
 use Lapis\Middleware\BasicAuth;
 use Lapis\Middleware\NoIndex;
@@ -58,12 +59,13 @@ final readonly class Sitemap
     /** Middleware that keeps a page out of the sitemap. */
     private const array PRIVATE = [BasicAuth::class, RequireEditor::class, RequireRole::class, NoIndex::class];
 
-    /** The router, the pages, the page middleware and the locales. */
+    /** The router, the pages, the page middleware, the locales and the config. */
     public function __construct(
         private FileRouter $router,
         private PageRepository $pages,
         private PageMiddleware $middleware,
         private LocaleContext $locales,
+        private LapisConfig $config,
     ) {}
 
     /** @return list<array{path: string, lastmod: ?string, alternates: list<array{hreflang: string, path: string}>}> sorted by path
@@ -176,7 +178,8 @@ final readonly class Sitemap
 
                 $resolved = $this->router->resolve($page->path, $loc);
                 $record = null === $resolved ? null : $this->fromRecord($page);
-                $entries[$full] = null === $record ? null : [...$record, 'path' => $full, 'alternates' => $this->translationLinks($page)];
+                $alternates = $this->config->linkTranslations || '' === $page->path ? $this->translationLinks($page) : [];
+                $entries[$full] = null === $record ? null : [...$record, 'path' => $full, 'alternates' => $alternates];
             }
         }
 
@@ -222,7 +225,7 @@ final readonly class Sitemap
                 $paths[$loc] = $entry['path'];
             }
 
-            $links = $this->links($paths);
+            $links = $this->config->linkTranslations || '' === $inner ? $this->links($paths) : [];
 
             foreach ($found as $entry) {
                 $entry['alternates'] = $links;

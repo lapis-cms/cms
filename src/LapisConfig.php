@@ -116,6 +116,12 @@ final class LapisConfig
 
         /** Language of the editor UI; null: `locale`. Switching the content language never changes it. */
         public ?string $editorLocale = null,
+
+        /**
+         * Match individual pages across languages (translation groups, hreflang pairing, and editor link/unlink UI).
+         * False by default: switching languages goes straight to the target language's home page.
+         */
+        public bool $linkTranslations = false,
     ) {
         // Checked: lapis.config.php is the site's code, not typed by anything.
         /** @var mixed $size */

@@ -181,6 +181,9 @@ final readonly class Seo
      */
     private function translations(Page $page, string $locale): array
     {
+        if (! $this->config->linkTranslations && '' !== $page->path) {
+            return ['alternates' => [], 'ogLocaleAlternates' => []];
+        }
         $stored = $this->pages->translations($page);
         $default = $this->locales->default();
         $links = [];

@@ -60,18 +60,23 @@ function toggleLangMenu(force) {
                 ? t('lapis.editor.hidden')
                 : t('lapis.editor.translation_missing');
 
+        const linking = Boolean(state.linkTranslations);
+        const label = linking
+            ? `${name} (${code.toUpperCase()}) — ${statusText}`
+            : `${name} (${code.toUpperCase()})`;
+
         return h('button', {
             class: 'lp-btn lp-lang-item',
             role: 'menuitemradio',
             type: 'button',
             'aria-checked': String(isCurrent),
-            'aria-label': `${name} (${code.toUpperCase()}) — ${statusText}`,
+            'aria-label': label,
             onclick: async () => {
                 toggleLangMenu(false);
                 if (isCurrent) return;
-                if (exists && alt?.url) {
+                if (!linking || (exists && alt?.url)) {
                     await flushAll();
-                    location.href = alt.url;
+                    location.href = alt?.url ?? localePrefix(code);
                     return;
                 }
                 if (state.notFound) {
@@ -82,11 +87,11 @@ function toggleLangMenu(force) {
                 openCreateTranslationModal({ targetLocale: code, sourcePage: state.page });
             },
         },
-            h('span', { class: `lp-lang-dot lp-lang-dot-${status}`, 'aria-hidden': 'true' }),
+            linking ? h('span', { class: `lp-lang-dot lp-lang-dot-${status}`, 'aria-hidden': 'true' }) : null,
             h('span', { class: 'lp-lang-item-name' }, name),
             h('span', { class: 'lp-lang-item-code' }, code.toUpperCase()),
             h('span', { class: 'lp-lang-item-mark', 'aria-hidden': 'true' },
-                isCurrent ? icon('check') : (!exists && !state.notFound ? icon('plus') : null),
+                isCurrent ? icon('check') : (linking && !exists && !state.notFound ? icon('plus') : null),
             ),
         );
     };
