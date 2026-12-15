@@ -147,6 +147,17 @@ Set `linkTranslations: true` in `lapis.config.php` when you want per-page transl
 - `<x-seo />` and `/sitemap.xml` emit per-page `hreflang` and `xhtml:link` alternates for every linked translation (with `linkTranslations: false`, only the home page emits them).
 - The editor toolbar shows translation status dots and opens the **Create translation** modal for missing translations, the **Pages** panel shows translation status pills, and the **Page** panel adds a **Translations** section to link or unlink pages.
 
+## Outdated translations
+
+With `linkTranslations: true`, Lapis flags a translation as **Outdated** when the default language page of its group was published after the translation was. A page's last change is its newest published block, or else the time it was published or created. Both draft and public translations can be outdated, and the default language page never is.
+
+- The toolbar language switcher and the **Pages** panel mark an outdated translation with an amber ring and the hint "Outdated: default language updated since last publish".
+- The **Pages** panel shows an **Outdated** badge on the page, and an **Outdated** filter chip appears while any translation is outdated.
+- Publishing the translation makes it newer than its source, so the flag clears on its own.
+- `GET /_lapis/api/pages?stale=1` lists only outdated translations. Every page in `GET /_lapis/api/pages` carries `stale` (boolean) and `source_updated_at` (a Unix timestamp of the default language page's last change, or `null`).
+
+Single-language sites never have outdated translations.
+
 ## Editor workflow
 
 - **Toolbar language switcher**: shows the active language code with status dots for each configured language (public, hidden or missing). Choosing an existing translation switches to it, and choosing a missing one opens the **Create translation** modal.

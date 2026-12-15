@@ -25,6 +25,7 @@ export function pagesPanel({ create = null } = {}) {
     let searchResults = null;
     let activeQuery = '';
     let searchSeq = 0;
+    let onlyStale = false;
     let trashed = [];
     let trashCount = 0;
 
@@ -64,6 +65,7 @@ export function pagesPanel({ create = null } = {}) {
 
         return h('span', { class: 'lp-trans-pills' }, ...otherLocales.map(([code, name]) => {
             let status = null;
+            const stale = Boolean(p.translationGroup && items.find((o) => o.translationGroup === p.translationGroup && o.locale === code)?.stale);
             const mapped = p.translations?.[code];
             if (typeof mapped === 'string') {
                 status = mapped;
@@ -81,15 +83,19 @@ export function pagesPanel({ create = null } = {}) {
                     ? t('lapis.editor.hidden')
                     : t('lapis.editor.translation_missing');
 
+            const title = stale ? t('lapis.editor.outdated_locale_hint', { language: name }) : t('lapis.editor.locale_status', { language: name, status: statusLabel });
+
             return h('span', {
-                class: `lp-trans-pill lp-trans-${stateKey}`,
-                title: t('lapis.editor.locale_status', { language: name, status: statusLabel }),
+                class: `lp-trans-pill lp-trans-${stateKey}${stale ? ' lp-trans-stale' : ''}`,
+                title,
+                'aria-label': title,
             }, code.toUpperCase());
         }));
     };
 
     const updateMeta = () => {
-        const visibleCount = searchResults !== null ? scopedItems(searchResults).length : scopedItems().length;
+        const base = searchResults !== null ? scopedItems(searchResults) : scopedItems();
+        const visibleCount = onlyStale ? base.filter((p) => p.stale).length : base.length;
         countMeta.textContent = activeView === 'trash'
             ? t('lapis.editor.count_trashed', { count: trashCount })
             : t('lapis.editor.count_pages', { count: visibleCount });
@@ -197,8 +203,12 @@ export function pagesPanel({ create = null } = {}) {
 
     const renderList = () => {
         const scoped = scopedItems();
+        staleChip.hidden = !multi || !items.some((p) => p.stale);
+        if (staleChip.hidden) onlyStale = false;
+        staleChip.setAttribute('aria-pressed', String(onlyStale));
         const q = activeQuery;
-        const filtered = searchResults !== null ? scopedItems(searchResults) : scoped;
+        const base = searchResults !== null ? scopedItems(searchResults) : scoped;
+        const filtered = onlyStale ? base.filter((p) => p.stale) : base;
         const matchSnippet = (p) => {
             if (!q || !p.match?.snippet) return null;
             if (p.match.block === null && (p.match.snippet === p.title || p.match.snippet === p.path)) {
@@ -214,6 +224,7 @@ export function pagesPanel({ create = null } = {}) {
             const meta = h('span', { class: 'lp-meta' },
                 transPills(p),
                 !p.endpoint && p.type && p.type !== Object.keys(state.pageTypes)[0] ? h('span', { class: 'lp-tag' }, state.pageTypes[p.type] ?? p.type) : null,
+                p.stale ? h('span', { class: 'lp-badge lp-badge-stale', title: t('lapis.editor.outdated_hint') }, t('lapis.editor.outdated')) : null,
                 p.endpoint ? null : h('span', { class: 'lp-badge ' + (p.status === 'published' ? 'lp-badge-published' : 'lp-badge-draft') }, p.status === 'published' ? t('lapis.editor.public') : t('lapis.editor.hidden')),
                 p.endpoint || p.status !== 'published' || !p.unpublishAt ? null : h('span', { class: 'lp-tag', title: t('lapis.editor.unpublish_at') }, t('lapis.editor.unpublish_scheduled_badge', { time: new Date(p.unpublishAt * 1000).toLocaleDateString(state.locale, { dateStyle: 'medium' }) })),
             );
@@ -423,7 +434,16 @@ export function pagesPanel({ create = null } = {}) {
         }, name)),
     ) : null;
 
-    const pagesContent = h('div', { class: 'lp-pages-view' }, localeTabs, search, list, menuSection);
+    const staleChip = h('button', {
+        type: 'button',
+        class: 'lp-btn lp-stale-chip',
+        hidden: true,
+        'aria-pressed': 'false',
+        title: t('lapis.editor.outdated_hint'),
+        onclick: () => { onlyStale = !onlyStale; renderList(); },
+    }, t('lapis.editor.outdated'));
+
+    const pagesContent = h('div', { class: 'lp-pages-view' }, localeTabs, search, staleChip, list, menuSection);
     const trashContent = h('div', { class: 'lp-trash-view', hidden: true }, trashHint, trashList);
 
     const switchView = (view) => {

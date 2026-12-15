@@ -1618,6 +1618,8 @@ button { cursor: pointer; }
 
 .lp-lang-dot-draft { background: var(--lp-warn); }
 
+.lp-lang-dot-stale { box-shadow: 0 0 0 2px color-mix(in srgb, var(--lp-warn) 45%, transparent); }
+
 .lp-lang-dot-missing { background: transparent; border: 1.5px dashed var(--lp-muted); }
 
 .lp-bar .lp-lang-btn {
@@ -1670,6 +1672,14 @@ button { cursor: pointer; }
 .lp-trans-published { background: color-mix(in srgb, var(--lp-ok) 15%, transparent); color: var(--lp-ok); }
 
 .lp-trans-draft { background: color-mix(in srgb, var(--lp-warn) 16%, transparent); color: var(--lp-warn); }
+
+.lp-trans-stale { box-shadow: 0 0 0 1.5px var(--lp-warn); }
+
+.lp-badge-stale::before { background: var(--lp-warn); }
+
+.lp-stale-chip { height: 24px; padding: 0 10px; margin: 0 0 8px; font-size: 11.5px; border-radius: 12px; border: 1px solid var(--lp-line); background: none; color: var(--lp-muted); cursor: pointer; }
+
+.lp-stale-chip[aria-pressed="true"] { border-color: var(--lp-warn); color: var(--lp-warn); background: color-mix(in srgb, var(--lp-warn) 14%, transparent); }
 
 .lp-trans-missing { border: 1px dashed var(--lp-line); color: var(--lp-muted); opacity: .75; }
 

@@ -153,7 +153,7 @@ final readonly class EditorInjector
     /**
      * The page in every content language: its stored translations, or the language's URL where there is none.
      *
-     * @return array<string, array{id: ?int, title: ?string, path: ?string, url: string, status: ?string, exists: bool}>
+     * @return array<string, array{id: ?int, title: ?string, path: ?string, url: string, status: ?string, exists: bool, stale?: bool}>
      */
     private function translationsFor(Page $page, ResolvedPage $resolved): array
     {
@@ -180,6 +180,7 @@ final readonly class EditorInjector
         }
 
         $stored = $page->exists() ? $this->pages->translations($page) : [];
+        $staleness = null === $page->translationGroup ? [] : $this->pages->staleness($page->translationGroup);
         $result = [];
 
         foreach (array_keys($this->config->activeLocales()) as $code) {
@@ -193,6 +194,7 @@ final readonly class EditorInjector
                     'url' => $found->url(),
                     'status' => $found->status,
                     'exists' => true,
+                    'stale' => $staleness[$found->id ?? 0]['stale'] ?? false,
                 ];
 
                 continue;
