@@ -87,18 +87,14 @@ final readonly class PagesApiController
             return $this->trashResponse($locFilter);
         }
 
-        $records = $this->pages->query(includeDrafts: true, order: 'path', locale: $locFilter);
+        $query = trim(EditorApi::string($request, 'q'));
+        $rawStatus = trim(EditorApi::string($request, 'status'));
+        $statusFilter = in_array($rawStatus, ['published', 'draft'], strict: true) ? $rawStatus : null;
         $groups = $this->config->isMultilingual() ? $this->groupStatuses() : [];
-        $byPath = [];
+        $byPath = '' === $query
+            ? $this->allPagesByPath($locFilter, $statusFilter, $groups)
+            : $this->searchPagesByPath($locFilter, $query, $statusFilter, $groups);
 
-        foreach ($records as $page) {
-            $row = $page->jsonSerialize();
-            $row['exists'] = true;
-            $row['translations'] = (object) (null === $page->translationGroup ? [] : $groups[$page->translationGroup] ?? []);
-            $byPath["{$page->locale}\0{$page->path}"] = $row;
-        }
-
-        $this->addVirtualStaticRoutes($byPath, $locFilter);
         ksort($byPath);
 
         return new Json([
@@ -111,6 +107,136 @@ final readonly class PagesApiController
             'types' => $this->router->pageTypes(),
             'trashCount' => $this->pages->trashedCount('all'),
         ]);
+    }
+
+    /**
+     * All active pages and virtual static routes keyed by locale and path.
+     *
+     * @param array<string, array<string, string>> $groups
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function allPagesByPath(string $locFilter, ?string $statusFilter, array $groups): array
+    {
+        $byPath = [];
+
+        foreach ($this->pages->query(includeDrafts: true, order: 'path', locale: $locFilter) as $page) {
+            $row = $page->jsonSerialize();
+            $row['exists'] = true;
+            $row['translations'] = (object) (null === $page->translationGroup ? [] : $groups[$page->translationGroup] ?? []);
+            $byPath["{$page->locale}\0{$page->path}"] = $row;
+        }
+
+        $this->addVirtualStaticRoutes($byPath, $locFilter);
+
+        if (null !== $statusFilter) {
+            return array_filter(
+                $byPath,
+                /** @param array<string, mixed> $row */
+                static fn (array $row): bool => ($row['status'] ?? null) === $statusFilter,
+            );
+        }
+
+        return $byPath;
+    }
+
+    /**
+     * Matching active pages and virtual static routes keyed by locale and path, each with its match snippet.
+     *
+     * @param array<string, array<string, string>> $groups
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function searchPagesByPath(string $locFilter, string $query, ?string $statusFilter, array $groups): array
+    {
+        $storedKeys = [];
+
+        foreach ($this->pages->query(includeDrafts: true, order: 'path', locale: $locFilter) as $stored) {
+            $storedKeys["{$stored->locale}\0{$stored->path}"] = true;
+        }
+
+        $byPath = [];
+
+        foreach ($this->pages->search($query, locale: $locFilter, status: $statusFilter) as $hit) {
+            $page = $hit['page'];
+            $row = $page->jsonSerialize();
+            $row['exists'] = true;
+            $row['translations'] = (object) (null === $page->translationGroup ? [] : $groups[$page->translationGroup] ?? []);
+            $row['match'] = $hit['match'];
+            $byPath["{$page->locale}\0{$page->path}"] = $row;
+        }
+
+        $this->searchVirtualStaticRoutes($byPath, $storedKeys, $locFilter, $query, $statusFilter);
+
+        return $byPath;
+    }
+
+    /**
+     * Marks matching stored static pages and adds virtual static routes that match the search query.
+     *
+     * @param array<string, array<string, mixed>> $byPath
+     * @param array<string, true> $storedKeys
+     */
+    private function searchVirtualStaticRoutes(array &$byPath, array $storedKeys, string $locFilter, string $query, ?string $statusFilter): void
+    {
+        $virtualLocales = 'all' === $locFilter ? array_keys($this->config->activeLocales()) : [$locFilter];
+        /** @var list<array{key: string, page: Page, endpoint: bool}> $candidates */
+        $candidates = [];
+
+        foreach ($this->router->routes() as $route) {
+            if (! $route->isStatic()) {
+                continue;
+            }
+
+            $path = ltrim($route->pattern(), characters: '/');
+            $routeFile = RouteFile::is($route->file);
+            $endpoint = $routeFile || 1 === preg_match('/\.[a-z0-9]+$/i', $path);
+
+            foreach ($virtualLocales as $loc) {
+                $key = "{$loc}\0{$path}";
+
+                if (array_key_exists($key, $byPath)) {
+                    $byPath[$key]['static'] = true;
+                    $byPath[$key]['endpoint'] = $endpoint;
+
+                    continue;
+                }
+
+                if (array_key_exists($key, $storedKeys) || null !== $statusFilter && 'published' !== $statusFilter) {
+                    continue;
+                }
+
+                $title = '' === $path ? translate('lapis.common.home') : ucfirst(basename($path));
+                $candidates[] = ['key' => $key, 'page' => Page::virtual($path, $title, $loc), 'endpoint' => $endpoint];
+            }
+        }
+
+        if ([] === $candidates) {
+            return;
+        }
+
+        $scopes = array_map(
+            /** @param array{key: string, page: Page, endpoint: bool} $candidate */
+            static fn (array $candidate): string => $candidate['page']->scope(),
+            $candidates,
+        );
+        $blocksByScope = $this->pages->blocksForScopes($scopes);
+
+        foreach ($candidates as $candidate) {
+            $virtual = $candidate['page'];
+            $match = PageRepository::matchPage($virtual, $blocksByScope[$virtual->scope()] ?? [], $query);
+
+            if (null === $match) {
+                continue;
+            }
+
+            $row = $virtual->jsonSerialize();
+            $row['exists'] = false;
+            $row['static'] = true;
+            $row['endpoint'] = $candidate['endpoint'];
+            $row['match'] = $match;
+            $byPath[$candidate['key']] = $row;
+        }
     }
 
     /**
