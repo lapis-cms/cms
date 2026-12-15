@@ -7,6 +7,7 @@ namespace Lapis\View;
 use Dom\HTMLDocument;
 use Lapis\Auth\Auth;
 use Lapis\Content\Page;
+use Lapis\Content\Preview;
 use Lapis\Events\PageRendered;
 use Lapis\Http\PassThroughExceptionRenderer;
 use Lapis\Routing\FileRouter;
@@ -54,6 +55,7 @@ final readonly class PageRenderer
         private PageTemplate $templates,
         private FileRouter $router,
         private Redirects $redirects,
+        private Preview $preview,
     ) {}
 
     /**
@@ -114,7 +116,7 @@ final readonly class PageRenderer
 
         $signedIn = $this->auth->check();
 
-        if ($signedIn) {
+        if ($signedIn && ! $this->preview->editorSuppressed()) {
             $html = $this->injector->inject($html, $resolved, $notFound);
         }
 

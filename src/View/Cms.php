@@ -94,7 +94,7 @@ final class Cms
     /** Signed in and edit mode switched on: blocks get editor attributes. */
     public function isEditing(): bool
     {
-        return $this->auth->editMode();
+        return $this->auth->editMode() && ! get(Preview::class)->editorSuppressed();
     }
 
     /** Signed in (drafts are visible). */

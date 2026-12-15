@@ -18,7 +18,7 @@ These keyboard shortcuts work everywhere on the page:
 | `Ctrl+S` | Save |
 | `Ctrl+Shift+S` | Publish |
 | `Ctrl+E` | Editing on or off |
-| `Esc` | Close the panel |
+| `Esc` | Close the panel or responsive preview |
 
 On a Mac, `⌘` works in place of `Ctrl`.
 
@@ -31,6 +31,15 @@ Every editable block also has a History button when focused. Expanding an older 
 ## Formatting text and links
 
 When an editor clicks into a rich-text block, a floating formatting bar appears above it for bold, italic, links, headings, lists and quotes. Clicking **Link** opens a popover where editors can type any URL or pick a site page from a searchable list, optionally open it in a new tab, or remove an existing link.
+
+## Responsive preview
+
+Click **Preview** in the toolbar (or inside **More tools** on narrow screens) to inspect how the current page looks across screen sizes before publishing.
+
+- Switch between **Mobile** (`375 × 812`), **Tablet** (`768 × 1024`), and **Desktop** (`1280 × 800`), or toggle **Rotate** between portrait and landscape.
+- Drag the handle on the right edge of the frame (or use the Left and Right arrow keys on the handle) to test any breakpoint width from `280 px` to `1920 px`.
+- Pending edits are flushed first, and the preview renders your latest drafts cleanly without the editor toolbar or editing outlines.
+- Press `Esc` or click **Back to editing** to return to the page.
 
 ## Working with images
 
