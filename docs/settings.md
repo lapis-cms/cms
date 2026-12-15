@@ -91,6 +91,7 @@ Every argument of `LapisConfig` is optional and has a default:
 | `imageMaxWidth` | `2000` | Maximum width in pixels for images without a `size` |
 | `uploadMaxDimension` | `6000` | Scales larger originals down on upload (`0` disables it) |
 | `plugins` | `[]` | Switch installed plugins off by name (`['opening-hours' => false]`, [Plugins](plugins.md)) |
+| `editorAllowedIps` | `EDITOR_ALLOWED_IPS` or all | IPv4/IPv6 addresses and CIDR ranges allowed to use `/_lapis/*` ([Security](security.md#restricting-the-editor-by-ip)) |
 | `backupKeep` | `14` | Number of automatic backups kept ([Deploying](deploy.md#backups)) |
 | `auditLogDays` | `365` | Days audit log entries are kept ([The editor and users](editor.md#the-audit-log)) |
 | `schema` | `new SchemaOrg()` | Home page JSON-LD type and property mapping ([SEO](seo.md#structured-data)) |

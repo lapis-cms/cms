@@ -8,6 +8,8 @@ use InvalidArgumentException;
 use Lapis\Database\Db;
 use Lapis\Events\SignedIn;
 use Lapis\Events\UserChanged;
+use Lapis\Http\IpAllowList;
+use Lapis\LapisConfig;
 use SensitiveParameter;
 use Tempest\Auth\Authentication\Authenticator;
 use Tempest\Container\Container;
@@ -15,6 +17,7 @@ use Tempest\Container\Singleton;
 use Tempest\Cryptography\Password\PasswordHasher;
 use Tempest\Cryptography\Timelock;
 use Tempest\DateTime\Duration;
+use Tempest\Http\Request;
 use Tempest\Http\Session\Session;
 
 use function array_filter;
@@ -115,7 +118,20 @@ final class Auth
             }
         }
 
-        return $this->user;
+        // Outside the editor's IP allow-list nobody counts as signed in (no editor chrome on public pages).
+        $blocked = null !== $this->user && ! $this->ipAllowed();
+
+        return $blocked ? null : $this->user;
+    }
+
+    /** Whether the current request's client may use the editor (always true in the console). */
+    private function ipAllowed(): bool
+    {
+        $config = $this->container->get(LapisConfig::class);
+
+        $hasRequest = $this->container->has(Request::class);
+
+        return ! $hasRequest || IpAllowList::allows($config->editorAllowedIps, $this->container->get(Request::class)->ip);
     }
 
     /** The signed-in user's id, null for a guest. */
