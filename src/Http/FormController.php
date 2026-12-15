@@ -6,6 +6,7 @@ namespace Lapis\Http;
 
 use InvalidArgumentException;
 use Lapis\Events\FormSubmitted;
+use Lapis\Events\FormSubmitting;
 use Lapis\Forms\Form;
 use Lapis\Forms\FormNotifier;
 use Lapis\Forms\FormRegistry;
@@ -94,6 +95,21 @@ final readonly class FormController
 
         if ([] !== $errors) {
             return $this->answer($request, $form, ['errors' => $errors, 'old' => $this->old($form, $input)]);
+        }
+
+        $submitting = new FormSubmitting($form->name, $values);
+        event($submitting);
+
+        if ([] !== $submitting->failures) {
+            $errors = $submitting->failures;
+            $message = $errors[''] ?? null;
+            unset($errors['']);
+
+            return $this->answer($request, $form, array_filter([
+                'errors' => $errors,
+                'old' => $this->old($form, $input),
+                'message' => $message,
+            ]));
         }
 
         $id = $this->submissions->store($form->name, $values);

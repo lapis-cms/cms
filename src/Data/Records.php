@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Lapis\Content\PageRepository;
 use Lapis\Database\Db;
 use Lapis\Events\DataChanged;
+use Lapis\Events\DataSaving;
 use Tempest\Support\Paginator\PaginatedData;
 use Tempest\Support\Paginator\Paginator;
 
@@ -282,6 +283,8 @@ final class Records
             throw new DataValidationFailed($errors);
         }
 
+        $this->saving('created', $values);
+
         $now = Db::now();
         [$scope, $scopeBindings] = $this->scope();
         $sort = $this->table->sortable
@@ -291,9 +294,10 @@ final class Records
             ? ['collection' => $this->table->name, 'data' => json_encode($values, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
             : $values;
         $id = $this->db->insert($this->table->sqlName(), [...$columns, 'sort' => $sort, 'created_at' => $now, 'updated_at' => $now]);
-        event(new DataChanged($this->table->name, $id, 'created'));
+        $stored = $this->stored($id);
+        event(new DataChanged($this->table->name, $id, 'created', after: $stored));
 
-        return $this->stored($id);
+        return $stored;
     }
 
     /**
@@ -316,13 +320,32 @@ final class Records
             throw new DataValidationFailed($errors);
         }
 
+        $this->saving('updated', $values, $existing);
+
         $columns = $this->table->documents
             ? ['data' => json_encode(self::forStorage([...array_intersect_key($existing, $this->table->columns), ...$values]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
             : $values;
         $this->db->update($this->table->sqlName(), [...$columns, 'updated_at' => Db::now()], 'id = ?', [$id]);
-        event(new DataChanged($this->table->name, $id, 'updated'));
+        $stored = $this->stored($id);
+        event(new DataChanged($this->table->name, $id, 'updated', $existing, $stored));
 
-        return $this->stored($id);
+        return $stored;
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @param array<string, mixed>|null $before
+     *
+     * @throws DataValidationFailed a listener called fail()
+     */
+    private function saving(string $action, array $values, ?array $before = null): void
+    {
+        $event = new DataSaving($this->table->name, $action, $values, $before);
+        event($event);
+
+        if ([] !== $event->failures) {
+            throw new DataValidationFailed($event->failures);
+        }
     }
 
     /**
@@ -340,9 +363,10 @@ final class Records
     /** Deletes a row (in a document collection, only one of this collection). */
     public function delete(int $id): void
     {
+        $before = $this->find($id);
         [$scope, $bindings] = $this->scope();
         $this->db->run("DELETE FROM {$this->from()} WHERE id = ?" . (null === $scope ? '' : " AND {$scope}"), [$id, ...$bindings]);
-        event(new DataChanged($this->table->name, $id, 'deleted'));
+        event(new DataChanged($this->table->name, $id, 'deleted', $before));
     }
 
     /** @param list<int> $ids */

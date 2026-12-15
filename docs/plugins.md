@@ -130,8 +130,10 @@ These events are in `Lapis\Events`:
 | `SettingsSaved` | The global settings were saved. |
 | `MediaUploaded`, `MediaReplaced`, `MediaDeleted` | A file of the media library changed. |
 | `MediaUpdated` | A file's alt text, caption or focus point changed (`changed` lists which, `movedFocus()` tells a moved focus point). |
-| `DataChanged` | A record of a data table changed. |
+| `DataChanged` | A record of a data table changed (`before` and `after` hold the old and new record, `null` where there is none). |
+| `DataSaving` | A record is about to be created or updated (`table`, `action`, `values`, `before`). `$event->fail($message, $field)` stops the save. |
 | `FormSubmitted` | A visitor sent a form. |
+| `FormSubmitting` | A validated submission is about to be stored and mailed. `$event->fail($message, $field)` rejects it. |
 | `UserChanged`, `SignedIn` | An account changed, someone signed in. |
 | `PageRendered` | A full page was rendered. `$event->addToHead($html)` adds before `</head>` (JSON-LD, a style), `$event->addToBody($html)` before `</body>` (a banner, a script), and `$html` itself can be changed. |
 | `EditorStateBuilding` | The editor's data is being built. `$event->plugin($name, $data)` hands data to the plugin's editor module, which reads it with `lapis.plugin($name)`. |
@@ -159,6 +161,28 @@ public function check(DoctorChecking $event): void       // ./lapis doctor (and 
 ```
 
 `AssetsCompiling` runs before `public/assets` is written, so the files a plugin writes into `assets/` are versioned and compiled with the rest. `DoctorChecking` takes `'ok'`, `'warn'`, `'info'` or `'fail'`, and a `'fail'` makes doctor exit with an error. `$event->production` tells whether `ENVIRONMENT` is `production`.
+
+### Rejecting a save or a submission
+
+`FormSubmitting` and `DataSaving` run before anything is stored, mailed or written. A handler that calls `fail()` stops it: the visitor sees the message at the `$field` (or above the form without one), and a data save throws `DataValidationFailed` (the Data API answers 422 with the messages).
+
+```php
+#[EventHandler]
+public function dedupe(FormSubmitting $event): void
+{
+    if ($this->crm->knows($event->values['email'])) {
+        $event->fail('We already have you in our list.', 'email');
+    }
+}
+
+#[EventHandler]
+public function guard(DataSaving $event): void       // $event->action is 'created' or 'updated'
+{
+    if ('products' === $event->table && ($event->values['price'] ?? 1) < 0) {
+        $event->fail('The price cannot be negative.', 'price');
+    }
+}
+```
 
 ## Editor modules
 
