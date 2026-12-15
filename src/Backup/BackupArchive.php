@@ -48,12 +48,12 @@ use function unlink;
 final readonly class BackupArchive
 {
     /**
-     * Packs the database snapshot and original uploads into $targetTarGz atomically,
+     * Packs the database snapshot and optional original uploads into $targetTarGz atomically,
      * skipping regenerated variants (`_variants/`) and Open Graph images (`_og/`).
      *
      * @throws RuntimeException
      */
-    public function pack(string $snapshot, string $targetTarGz, string $databaseName, string $uploadsDir): void
+    public function pack(string $snapshot, string $targetTarGz, string $databaseName, ?string $uploadsDir = null): void
     {
         $tmpBase = dirname($targetTarGz) . '/.pack-' . bin2hex(random_bytes(4));
         $tmpTar = "{$tmpBase}.tar";
@@ -64,7 +64,7 @@ final readonly class BackupArchive
             $tar = new PharData($tmpTar);
             $tar->addFile($snapshot, $databaseName);
 
-            $hasUploads = is_dir($uploadsDir);
+            $hasUploads = null !== $uploadsDir && is_dir($uploadsDir);
 
             if ($hasUploads) {
                 $skipPrefixes = [Variants::DIR . '/', OgImage::DIR . '/'];

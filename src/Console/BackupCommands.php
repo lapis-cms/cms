@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Lapis\Console;
 
 use Lapis\Backup\BackupService;
+use Lapis\Backup\PullService;
 use Lapis\LapisConfig;
 use Lapis\Paths;
 use Lapis\Support\ErrorNotifier;
 use RuntimeException;
+use SensitiveParameter;
 use Tempest\Console\Console;
 use Tempest\Console\ConsoleCommand;
 use Tempest\Console\ExitCode;
@@ -26,6 +28,8 @@ use function round;
 use function sprintf;
 use function strlen;
 use function substr;
+use function Tempest\env;
+use function trim;
 
 /**
  * Backups in storage/backups: one .tar.gz with the database (a consistent
@@ -35,14 +39,15 @@ use function substr;
  * to cron; `backup:daily` runs once a day and keeps the newest N (backupKeep).
  * With backupOffsite each backup is uploaded there too.
  */
-// @mago-expect lint:cyclomatic-complexity the backup:* commands, each short; grouped as Tempest groups commands.
+// @mago-expect lint:cyclomatic-complexity,kan-defect the backup:* and pull commands, each short; grouped as Tempest groups commands.
 final readonly class BackupCommands
 {
-    /** The console, backup service, site paths, configuration (backupOffsite), log, and error notifier. */
+    /** The console, backup service, pull service, site paths, configuration (backupOffsite), log, and error notifier. */
     // @mago-expect lint:excessive-parameter-list DI services injected by Tempest.
     public function __construct(
         private Console $console,
         private BackupService $backups,
+        private PullService $puller,
         private Paths $paths,
         private LapisConfig $config,
         private Logger $logger,
@@ -173,6 +178,75 @@ final readonly class BackupCommands
         }
 
         $this->console->success('Restored: ' . basename($file));
+
+        return ExitCode::SUCCESS;
+    }
+
+    /** Pulls the database and uploads from a remote Lapis site into this installation. */
+    #[ConsoleCommand(name: 'pull', description: 'Pulls the database and uploads from a remote Lapis site (url or LAPIS_PULL_URL, --key or LAPIS_PULL_KEY)')]
+    public function pull(
+        ?string $url = null,
+        #[SensitiveParameter]
+        ?string $key = null,
+        // @mago-expect lint:no-boolean-flag-parameter mirrors `./lapis pull --uploads=false`.
+        bool $uploads = true,
+        // @mago-expect lint:no-boolean-flag-parameter mirrors `./lapis pull --force`.
+        bool $force = false,
+        bool $backup = true,
+    ): ExitCode {
+        $rawUrl = trim((string) ($url ?? env('LAPIS_PULL_URL', default: '')));
+        $rawKey = trim((string) ($key ?? env('LAPIS_PULL_KEY', default: '')));
+
+        try {
+            $normalizedUrl = PullService::normalizeUrl($rawUrl);
+        } catch (RuntimeException $exception) {
+            $this->console->error($exception->getMessage());
+
+            return ExitCode::INVALID;
+        }
+
+        if ('' === $rawKey) {
+            $this->console->error('Missing pull API key: pass --key=... or set LAPIS_PULL_KEY in .env.');
+
+            return ExitCode::INVALID;
+        }
+
+        $production = PullService::isProduction();
+
+        if ($production && ! $force) {
+            $this->console->error('Refusing to pull in production. Pass --force to override.');
+
+            return ExitCode::INVALID;
+        }
+
+        $scope = $uploads ? 'database and uploads' : 'database';
+        $refused = ! $force && ! $this->console->confirm("This replaces the local {$scope} with content from {$normalizedUrl}. Continue?", default: false);
+
+        if ($refused) {
+            return ExitCode::CANCELLED;
+        }
+
+        try {
+            $result = $this->puller->pull($normalizedUrl, $rawKey, uploads: $uploads, backup: $backup);
+        } catch (Throwable $exception) {
+            $this->console->error("Pull failed: {$exception->getMessage()}");
+
+            return ExitCode::ERROR;
+        }
+
+        if (null !== $result['backup']) {
+            $this->console->writeln('  local safety backup: ' . substr($result['backup'], strlen($this->paths->root) + 1));
+        }
+
+        foreach ($result['skipped'] as $skipped) {
+            $this->console->writeln("  skipped (not an upload type): {$skipped}");
+        }
+
+        if ($result['uploads'] > 0) {
+            $this->console->writeln("  {$result['uploads']} uploaded files restored");
+        }
+
+        $this->console->success(sprintf('Pulled from %s (%s)', $normalizedUrl, self::size($result['bytes'])));
 
         return ExitCode::SUCCESS;
     }
