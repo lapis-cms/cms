@@ -106,7 +106,9 @@ final readonly class DataApiController
         try {
             $record = null === $id ? $records->create($values) : $records->update($id, $values);
         } catch (DataValidationFailed $failure) {
-            return EditorApi::error(translate('lapis.common.please_check_fields_marked_in'), Status::UNPROCESSABLE_CONTENT, ['errors' => $failure->errors]);
+            return EditorApi::error($failure->errors['_'] ?? translate('lapis.common.please_check_fields_marked_in'), Status::UNPROCESSABLE_CONTENT, [
+                'errors' => $failure->errors,
+            ]);
         }
 
         return new Json(['ok' => true, 'record' => $record]);
