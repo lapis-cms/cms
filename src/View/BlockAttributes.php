@@ -32,7 +32,7 @@ use const JSON_UNESCAPED_UNICODE;
 final class BlockAttributes
 {
     /** Attributes of <x-block> that are Lapis's, not the element's. */
-    private const array RESERVED = ['name', 'default', 'type', 'tag', 'global', 'src', 'alt', 'href', 'placeholder', 'multiline', 'label', 'size', 'fit'];
+    private const array RESERVED = ['name', 'default', 'type', 'tag', 'global', 'src', 'alt', 'href', 'placeholder', 'multiline', 'label', 'size', 'fit', 'help'];
 
     /**
      * The template's scalar attributes, and the editor's data-lapis-* while editing.
@@ -130,6 +130,8 @@ final class BlockAttributes
         // Sent back on save: a block someone else saved since is a conflict, not overwritten.
         $attributes['data-lapis-version'] = (string) $view->version;
         $attributes['data-lapis-placeholder'] = $view->attribute('placeholder');
+        // Field instructions for the editor: never in the public HTML.
+        $attributes['data-lapis-help'] = $view->attribute('help');
         $attributes['data-lapis-multiline'] = $view->has('multiline');
         $attributes['data-lapis-fixed-size'] = $image && ($view->has('width') || $view->has('height'));
         // The editor asks the server for this place's variant after picking an image.

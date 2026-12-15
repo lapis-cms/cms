@@ -82,6 +82,7 @@ export const icon = (name) => {
         check: 'M20 6 9 17l-5-5',
         expand: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7',
         shrink: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
+        info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01',
         external: 'M14 3h7v7M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5',
         back: 'm15 18-6-6 6-6',
         devices: 'M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8M10 15v4M7 19h5M18 12h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Z',

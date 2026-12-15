@@ -7,6 +7,7 @@
 
 import { blocks, flushAll, initBlock, initRecoveryListeners, recovery, restoreUnsaved, saving, unsaved } from './blocks.js';
 import { api, debounce, h, icon, isMultilingual, localePrefix, state, store, t } from './core.js';
+import './help.js';
 import { hidePanelFormatBar } from './format-bar.js';
 import { initPresence, presenceBadge } from './presence.js';
 import { isPreviewOpen, openResponsivePreview } from './preview.js';
@@ -318,6 +319,7 @@ function renderBar() {
         ...(state.can?.settings ? state.panels ?? [] : []).filter((p) => !pluginPanels.has(p.name)).map((p) => secondary(p.name, p.label, p.title)),
         state.dataTables?.length ? secondary('data', t('lapis.editor.data'), t('lapis.editor.sites_own_data_tables')) : null,
         state.forms?.length ? secondary('submissions', t('lapis.editor.submissions'), t('lapis.editor.messages_sent_through_forms'), unreadSubmissions()) : null,
+        secondary('help', t('lapis.editor.help'), t('lapis.editor.help_title')),
         secondary('seo', 'SEO', t('lapis.editor.search_engine_optimization_checks_redirects')),
         state.can?.settings ? secondary('settings', t('lapis.editor.settings'), t('lapis.editor.global_settings')) : null,
         state.can?.users ? secondary('users', t('lapis.editor.users'), t('lapis.editor.users_roles')) : null,
@@ -364,6 +366,7 @@ setPanelLoaders({
     users: () => import('./panels/users.js').then((m) => m.usersPanel),
     account: () => import('./panels/account.js').then((m) => m.accountPanel),
     log: () => import('./panels/log.js').then((m) => m.logPanel),
+    help: () => import('./panels/help.js').then((m) => m.helpPanel),
 });
 
 addEventListener('resize', debounce(() => { toggleLangMenu(false); toggleMoreMenu(false); fitBar(); }, 150));

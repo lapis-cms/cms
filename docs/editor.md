@@ -41,6 +41,12 @@ Click **Preview** in the toolbar (or inside **More tools** on narrow screens) to
 - Pending edits are flushed first, and the preview renders your latest drafts cleanly without the editor toolbar or editing outlines.
 - Press `Esc` or click **Back to editing** to return to the page.
 
+## Help for editors
+
+Press `?` anywhere outside a text field, or choose **Help** in the toolbar's menu, to open the Help panel: a short guide and every keyboard shortcut. The first time an editor opens a site in a browser, a one-time tip explains clicking to edit, drafts and Publish.
+
+To hand over your own instructions, put a Markdown file named `help.md` in the site's root, or name another file with `editorHelp: 'docs/editor-help.md'` in `lapis.config.php`. Its content shows at the top of the Help panel, to editors only. Raw HTML in it is dropped and the rest is sanitized like the content of a rich text block. Instructions for a single field go in the `help` attribute of the block, see [Blocks](blocks.md).
+
 ## Working with images
 
 Editors upload images by dragging them onto an image block or into the media library, and they give each one an alt text. Lapis sanitizes uploaded SVGs, so scripts, event handlers and external references are removed. See [Images and media](images.md).

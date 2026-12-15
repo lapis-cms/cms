@@ -31,6 +31,12 @@ Lapis has four block types. The `type` attribute chooses one, and plain text is 
 
 A block's content is stored per page. With the `global` attribute, one block is shared by the whole site, which suits a footer or an address. `placeholder` sets the hint shown to editors while a text block is empty, and an image block without a `src` renders nothing for visitors and a clickable placeholder for editors. Every other attribute (`class`, `id`, `style` and the rest) goes on the output element.
 
+Add `help="…"` to a block, or to an `<x-repeat>`, to leave the editor a short instruction. It shows in a small note beside the block while an editor works on it, and it is never part of the HTML that visitors get:
+
+```html
+<x-block name="lead" tag="p" help="One sentence, at most 140 characters.">…</x-block>
+```
+
 Rich text is sanitized on the server with an allow-list (Symfony's HTML sanitizer), so only safe formatting reaches the page. Images are covered in [Images and media](images.md).
 
 ### Blocks in loops

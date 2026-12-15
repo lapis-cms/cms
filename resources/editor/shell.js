@@ -113,6 +113,16 @@ export function notice(message, action = null) {
     toasts.append(noticeEl);
 }
 
+/** A dismissible hint (first-login tips): buttons run their action and close it; `onClose` runs on any close. */
+export function tip(message, actions, onClose) {
+    const close = () => { el.remove(); onClose?.(); };
+    const el = h('div', { class: 'lp-tip', role: 'region', 'aria-label': message },
+        h('span', {}, message),
+        ...actions.map((a) => h('button', { class: 'lp-notice-action', onclick: () => { close(); a.run?.(); } }, a.label)),
+    );
+    toasts.append(el);
+}
+
 export function clearNotice() {
     noticeEl?.remove();
     noticeEl = null;
@@ -142,7 +152,7 @@ export const lapis = Object.freeze({
     toast,
     t,
     registerPanel(name, def) {
-        if (!/^[a-z][a-z0-9-]*$/.test(name) || ['page', 'pages', 'settings', 'changes', 'media', 'seo', 'submissions', 'data', 'users', 'log', 'account'].includes(name)) throw new Error(`Invalid panel name: ${name}`);
+        if (!/^[a-z][a-z0-9-]*$/.test(name) || ['page', 'pages', 'settings', 'changes', 'media', 'seo', 'submissions', 'data', 'users', 'log', 'account', 'help'].includes(name)) throw new Error(`Invalid panel name: ${name}`);
         pluginPanels.set(name, def);
         if (els.bar) barRenderer();
     },
