@@ -42,6 +42,9 @@ BASE_URI=https://example.com
 # CACHE_LAPIS_PAGES_ENABLED=false
 # CACHE_LAPIS_LOADERS_ENABLED=false
 
+# optional: behind a proxy / load balancer / CDN: see "Behind a proxy" below
+# TRUSTED_PROXIES=10.0.0.0/8
+
 # optional: when set, the login page shows "Forgot your password?"
 MAIL_SMTP_HOST=smtp.example.com
 MAIL_SMTP_PORT=587
@@ -157,6 +160,18 @@ If the host runs PHP for every `.php` file (most shared hosts), also turn it off
 - Only restore backups you made: `backup:restore` refuses archives with anything besides the database and uploads, and skips uploads with other extensions, but the database itself (accounts included) is taken as it is.
 
 On shared hosting where the domain's root cannot point at `public/`, ask the provider, or put the project one level up and the contents of `public/` into the domain's root (adjust the paths in `public/index.php`).
+
+### Behind a proxy
+
+Behind Cloudflare, a load balancer or a reverse proxy, every request comes from the proxy's address, so sign-in limits, `RateLimit` and password-reset limits would share one counter for all visitors. Tell Lapis which proxies to believe, and it reads the visitor's address from their `X-Forwarded-For` header:
+
+```
+TRUSTED_PROXIES=10.0.0.5,172.16.0.0/12,2001:db8::/32   # IPs and IPv4/IPv6 ranges
+TRUSTED_PROXIES=private                                # the server's own network (Docker, Fly, Railway)
+TRUSTED_PROXIES=*                                      # any peer: only when the server accepts connections from the proxy alone (e.g. a CDN, with the firewall closed to everyone else)
+```
+
+Or in `lapis.config.php`: `new LapisConfig(trustedProxies: ['10.0.0.0/8'])`. Nothing is trusted by default: without it the header is ignored, so a visitor cannot pick their own address. The chain is read from the right, skipping trusted proxies. The first other address is the visitor, and anything that is not a valid IP is ignored. Only the address of the connecting server decides whether the header is believed, so do not trust a proxy that does not really sit in front of the site. The same list decides whether `X-Forwarded-Proto: https` is believed (for the sitemap when `BASE_URI` is not set).
 
 ## Updating
 

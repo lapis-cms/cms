@@ -8,6 +8,7 @@ use Lapis\LapisConfig;
 use Lapis\Seo\IndexNow;
 use Lapis\Seo\Seo;
 use Lapis\Seo\Sitemap;
+use Tempest\Http\Ip\TrustedProxiesConfig;
 use Tempest\Http\Request;
 use Tempest\Http\Response;
 use Tempest\Http\Responses\NotFound;
@@ -19,6 +20,7 @@ use function array_map;
 use function explode;
 use function htmlspecialchars;
 use function implode;
+use function is_string;
 use function preg_replace;
 use function Tempest\env;
 
@@ -122,7 +124,10 @@ final readonly class SeoController
         }
 
         $host = (string) preg_replace('/[^a-z0-9.:\-\[\]]/i', replacement: '', subject: (string) $request->headers->get('host'));
-        $https = ($_SERVER['HTTPS'] ?? '') === 'on' || $request->headers->get('x-forwarded-proto') === 'https';
+        $peer = $_SERVER['REMOTE_ADDR'] ?? null;
+        // X-Forwarded-Proto is believed only from a trusted proxy (anyone else could claim https).
+        $proxied = is_string($peer) && new TrustedProxiesConfig(proxies: $this->config->trustedProxies())->trusts($peer);
+        $https = ($_SERVER['HTTPS'] ?? '') === 'on' || $proxied && $request->headers->get('x-forwarded-proto') === 'https';
 
         return ($https ? 'https://' : 'http://') . ('' === $host ? 'localhost' : $host);
     }

@@ -41,3 +41,26 @@ it('scales a size for 2x screens up to 6000 px, in the same proportions', functi
         ->and(new ImageSize(null, 5000)->scaled(2))
         ->toMatchObject(['width' => null, 'height' => 6000]);
 });
+
+it('trusts no proxy by default', function () {
+    expect(new LapisConfig()->trustedProxies())->toBeEmpty();
+});
+
+it('reads the trusted proxies from TRUSTED_PROXIES, or from the config', function () {
+    putenv('TRUSTED_PROXIES= 10.0.0.1, 192.168.0.0/16 ,,2001:db8::/32,*');
+
+    try {
+        expect(new LapisConfig()->trustedProxies())
+            ->toBe(['10.0.0.1', '192.168.0.0/16', '2001:db8::/32', '*'])
+            ->and(new LapisConfig(trustedProxies: ['172.16.0.0/12'])->trustedProxies())
+            ->toBe(['172.16.0.0/12'])
+            ->and(new LapisConfig(trustedProxies: ['private'])->trustedProxies())
+            ->toContain('10.0.0.0/8');
+    } finally {
+        putenv('TRUSTED_PROXIES');
+    }
+});
+
+it('refuses a trusted proxy that is no IP or range', function (string $entry) {
+    new LapisConfig(trustedProxies: [$entry]);
+})->with(['name', '10.0.0.0/33', '10.0.0.0/x', '300.1.1.1', '::1/129'])->throws(Lapis\SiteCodeWasInvalid::class, 'TRUSTED_PROXIES');
