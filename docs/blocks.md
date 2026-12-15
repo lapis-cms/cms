@@ -83,13 +83,13 @@ With page sections, editors build a page from the section types you write: a her
 </x-layout>
 ```
 
-Every section type is a template in the site's `sections/` folder, named after the type. It is written like a page file, and its setup block may return a `Section`, which the picker shows:
+Every section type is a view component in the site's `components/sections/` folder, named `x-{type}.view.php`. It is written like a page file, and its setup block may set `$section` to a `Section`, which the picker shows:
 
 ```php
-<?php // sections/hero.php
+<?php // components/sections/x-hero.view.php
 use Lapis\Sections\Section;
 
-return new Section(
+$section = new Section(
     label: 'Hero',
     description: 'A big headline, a short text and a button.',
     category: 'Intro',
@@ -103,14 +103,16 @@ return new Section(
 </section>
 ```
 
-A file without a `Section` is a section type too, labelled after its name, so `call-to-action.php` is "Call to action". The texts of a `Section` may be translation keys, and its `icon` is an emoji or a character. A setup block that returns no `Section` works as a page file's does: its variables reach the template. A section template gets `$cms`, `$page`, `$site` and `$params`, not the page's own variables.
+Because a section type is a component, any page or layout can also show it on its own, without `<x-sections>`: `<x-hero />`. Its blocks then belong to the page, as any `<x-block>` there does. Set `$section` rather than returning it, because a `return` would end the component there. The other components in `components/` stay out of the picker.
+
+A file without `$section` is a section type too, labelled after its name, so `x-call-to-action.view.php` is "Call to action". The texts of a `Section` may be translation keys, and its `icon` is an emoji or a character. The setup block works as a page file's does: its variables reach the template. A section template gets `$cms`, `$page`, `$site` and `$params`, not the page's own variables.
 
 The `<x-block>`s in a section belong to that section, so every section has its own content, named after it, such as `body.{id}.title`. Every block type works there, and so does an `<x-repeat>`, such as the quotes of a testimonials section.
 
 | Attribute | |
 |---|---|
 | `name` | The list's name, required. With `global`, one list is shared by every page. |
-| `:allow` | The section types editors may add, in the picker's order. Without it, every type in `sections/` is allowed. |
+| `:allow` | The section types editors may add, in the picker's order. Without it, every type in `components/sections/` is allowed. |
 | `:max` | The most sections the list takes. When it is full, the picker cannot add more. |
 | `:default` | The sections of a page nobody has edited yet: `'hero'`, or `['type' => 'hero', 'title' => 'Welcome']` with the data its blocks show, as a repeat item's. |
 | `tag`, `item-tag`, `item-class` | The elements of the list and of each section (`div` by default). Other attributes, such as `class`, go on the list. |

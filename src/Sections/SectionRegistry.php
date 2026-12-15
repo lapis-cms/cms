@@ -22,11 +22,13 @@ use function is_file;
 use function is_iterable;
 use function preg_match;
 use function str_replace;
+use function substr;
 use function ucfirst;
 
 /**
- * The site's section types: sections/{name}.php files, each a template like a
- * page file, whose setup block may return its Section. Used by <x-sections>.
+ * The site's section types: components/sections/x-{name}.view.php files, each a
+ * view component (<x-{name} /> on any page) whose setup block may set $section to
+ * its Section. Used by <x-sections>.
  */
 #[Singleton]
 final class SectionRegistry
@@ -50,8 +52,8 @@ final class SectionRegistry
     {
         $names = [];
 
-        foreach (Files::glob($this->paths->root('sections', '*.php')) as $file) {
-            $name = basename($file, suffix: '.php');
+        foreach (Files::glob($this->paths->components('sections', 'x-*.view.php')) as $file) {
+            $name = substr(basename($file, suffix: '.view.php'), offset: 2);
             $matched = 1 === preg_match(Section::NAME, $name);
 
             if ($matched) {
@@ -84,7 +86,7 @@ final class SectionRegistry
         return $allowed;
     }
 
-    /** Whether there is a section type by that name (sections/{$name}.php). */
+    /** Whether there is a section type by that name (components/sections/x-{$name}.view.php). */
     public function has(string $name): bool
     {
         $matched = 1 === preg_match(Section::NAME, $name);
@@ -94,7 +96,7 @@ final class SectionRegistry
 
     /**
      * The section type (read once), or null when there is none. Its setup block
-     * returns its Section, or nothing: then it is labelled from its name.
+     * sets $section to its Section, or not: then it is labelled from its name.
      *
      * @param array<string, mixed> $data the view data the setup block runs with
      */
@@ -113,12 +115,14 @@ final class SectionRegistry
         /** @var mixed $returned */
         [, $returned] = $this->templates->run($this->file($name), $data);
 
-        // A setup block without a return gives its variables (an array).
-        if (null !== $returned && ! is_array($returned) && ! $returned instanceof Section) {
-            throw new SiteCodeWasInvalid("The setup block of sections/{$name}.php must return " . Section::class . ' or nothing');
+        // A setup block without a return gives its variables (an array); a return would cut <x-{$name} /> short.
+        if (null !== $returned && ! is_array($returned)) {
+            throw new SiteCodeWasInvalid("The setup block of components/sections/x-{$name}.view.php must not return; set \$section = new " . Section::class . '(…) instead');
         }
 
-        $section = $returned instanceof Section ? $returned : new Section(self::label($name));
+        /** @var mixed $section */
+        $section = $returned['section'] ?? null;
+        $section = $section instanceof Section ? $section : new Section(self::label($name));
         $section->name = $name;
 
         return $this->loaded[$name] = $section;
@@ -141,7 +145,7 @@ final class SectionRegistry
     /** The file of a section type. */
     private function file(string $name): string
     {
-        return $this->paths->root('sections', "{$name}.php");
+        return $this->paths->components('sections', "x-{$name}.view.php");
     }
 
     /**

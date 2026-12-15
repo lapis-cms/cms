@@ -1,7 +1,7 @@
 <?php
 use Lapis\Sections\Section;
 
-return new Section(
+$section = new Section(
     label: 'Hero',
     description: 'A big headline with a button',
     category: 'Intro',

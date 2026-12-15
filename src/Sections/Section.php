@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Lapis\Sections;
 
 /**
- * A section type for <x-sections>: sections/{name}.php is its template, and its
- * setup block may return this to describe it in the editor's section picker.
+ * A section type for <x-sections>: components/sections/x-{name}.view.php is its
+ * template, and its setup block may set $section to this to describe it in the
+ * editor's section picker. Being a view component, it also renders as <x-hero />.
  *
- *   <?php // sections/hero.php
+ *   <?php // components/sections/x-hero.view.php
  *   use Lapis\Sections\Section;
  *
- *   return new Section(
+ *   $section = new Section(
  *       label: 'Hero',
  *       description: 'A big headline, a short text and a button.',
  *       category: 'Intro',
@@ -24,14 +25,14 @@ namespace Lapis\Sections;
  *   </section>
  *
  * Without a setup block the file is a section too, labelled from its name
- * (call-to-action.php → "Call to action"). Texts may be translation keys.
+ * (x-call-to-action.view.php → "Call to action"). Texts may be translation keys.
  */
 final class Section
 {
     /** What a section type's name (its file name) may be. */
     public const string NAME = '/^[a-z0-9][a-z0-9_-]{0,63}$/';
 
-    /** Set by the registry from the file name (sections/hero.php → hero). */
+    /** Set by the registry from the file name (components/sections/x-hero.view.php → hero). */
     public string $name = '';
 
     /** The picker's texts: the label, what the section is for, the group it is listed in, and an icon (an emoji or a character). */

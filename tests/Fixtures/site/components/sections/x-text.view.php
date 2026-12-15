@@ -1,7 +1,7 @@
 <?php
 use Lapis\Sections\Section;
 
-return new Section(label: 'Text', description: 'A heading and formatted text', category: 'Content');
+$section = new Section(label: 'Text', description: 'A heading and formatted text', category: 'Content');
 ?>
 <section class="text">
     <x-block name="heading" tag="h2">A heading</x-block>

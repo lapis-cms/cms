@@ -4,7 +4,7 @@
  *
  *   <x-sections name="body" :allow="['hero', 'text', 'cta']" :max="12" :default="['hero', 'text']" />
  *
- * Each section type is a template in sections/{type}.php (see Lapis\Sections\Section);
+ * Each section type is a template in components/sections/x-{type}.view.php (see Lapis\Sections\Section);
  * its <x-block>s belong to the section ("body.{id}.title"). Without :allow every type
  * is allowed. :default lists the sections of a page nobody has edited yet: 'hero' or
  * ['type' => 'hero', 'title' => 'Welcome'] (the data its blocks show, as a repeat item's).

@@ -15,11 +15,11 @@ use function Tempest\Support\Filesystem\delete_directory;
 
 /*
  * <x-sections name="body" …> on pages/builder.php: the hero, text and quotes types of
- * the fixture's sections/ are allowed (and "gone", which has no template), notice is not;
+ * the fixture's components/sections/ are allowed (and "gone", which has no template), notice is not;
  * at most 4 sections; a hero (with its own title) and a text by default.
  */
 
-it('discovers the section types in sections/, with their definitions', function () {
+it('discovers the section types in components/sections/, with their definitions', function () {
     $registry = $this->container->get(SectionRegistry::class);
 
     expect($registry->names())
@@ -27,7 +27,7 @@ it('discovers the section types in sections/, with their definitions', function 
         ->and($registry->get('hero'))
         ->toBeInstanceOf(Section::class)
         ->toMatchObject(['name' => 'hero', 'label' => 'Hero', 'description' => 'A big headline with a button', 'category' => 'Intro', 'icon' => '★'])
-        ->and($registry->get('quotes')) // a setup block that returns no Section: labelled from its name
+        ->and($registry->get('quotes')) // a setup block without $section: labelled from its name
         ->toMatchObject(['name' => 'quotes', 'label' => 'Quotes', 'category' => ''])
         ->and($registry->get('missing'))
         ->toBeNull()
@@ -39,22 +39,27 @@ it('discovers the section types in sections/, with their definitions', function 
         ->toBe(['hero', 'notice', 'quotes', 'text']);
 });
 
-it('labels a section from its file name, skips names that are no slug, and rejects a setup block returning something else', function () {
+it('labels a section from its file name, skips other files and names that are no slug, and rejects a setup block that returns', function () {
     $root = sys_get_temp_dir() . '/lapis-sections-' . bin2hex(random_bytes(4));
-    mkdir("{$root}/sections", recursive: true);
-    file_put_contents("{$root}/sections/call-to-action.php", data: '<div>Call us</div>');
-    file_put_contents("{$root}/sections/Not a slug.php", data: '<div>No</div>');
-    file_put_contents("{$root}/sections/broken.php", data: "<?php return 'Hero'; ?>\n<div>Broken</div>");
+    $dir = "{$root}/components/sections";
+    mkdir($dir, recursive: true);
+    file_put_contents("{$dir}/x-call-to-action.view.php", data: '<div>Call us</div>');
+    file_put_contents("{$dir}/x-Not a slug.view.php", data: '<div>No</div>');
+    file_put_contents("{$dir}/hero.php", data: '<div>Not a component</div>');
+    file_put_contents("{$dir}/x-odd.view.php", data: "<?php \$section = 'Odd'; ?>\n<div>Odd</div>");
+    file_put_contents("{$dir}/x-broken.view.php", data: "<?php return new Lapis\\Sections\\Section('Broken'); ?>\n<div>Broken</div>");
     $paths = new Paths($root, "{$root}/storage");
     $registry = new SectionRegistry($paths, new PageTemplate($paths), $this->container);
 
     try {
         expect($registry->names())
-            ->toBe(['broken', 'call-to-action'])
+            ->toBe(['broken', 'call-to-action', 'odd'])
             ->and($registry->get('call-to-action')->label)
             ->toBe('Call to action')
+            ->and($registry->get('odd')->label) // $section that is no Section
+            ->toBe('Odd')
             ->and(static fn () => $registry->get('broken'))
-            ->toThrow(SiteCodeWasInvalid::class, 'sections/broken.php');
+            ->toThrow(SiteCodeWasInvalid::class, 'components/sections/x-broken.view.php');
     } finally {
         delete_directory($root);
     }
@@ -72,6 +77,15 @@ it('renders the default sections for visitors, without anything of the editor', 
         ->toContain('<p class="after">After the sections</p>') // the page goes on after the list
         ->not->toContain('data-lapis')
         ->not->toContain('<template');
+});
+
+it('renders a section type on its own as a view component, without <x-sections>', function () {
+    $html = (string) $this->visit('/hero-standalone')->assertOk()->body;
+
+    expect($html)
+        ->toMatch('#<section class="hero">\s*<h1>A headline that says it all</h1>#')
+        ->toContain('<blockquote>Lovely place!</blockquote>') // its setup block's variables
+        ->not->toContain('data-lapis');
 });
 
 it('leaves the page\'s data to the components after a list outside any layout', function () {
@@ -164,7 +178,7 @@ it('shows only the allowed types that exist, at most max sections, and editors a
         'body',
         [
             ['id' => 'a1', 'type' => 'hero'],
-            ['id' => 'a2', 'type' => 'gone'], // allowed, but there is no sections/gone.php
+            ['id' => 'a2', 'type' => 'gone'], // allowed, but there is no components/sections/x-gone.view.php
             ['id' => 'a3', 'type' => 'notice'], // a type, but not allowed here
             ['id' => 'a4', 'type' => 'text'],
             ['id' => 'a5', 'type' => 'text'], // over :max="4"

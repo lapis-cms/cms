@@ -1,5 +1,5 @@
 <?php
-// No Section returned: labelled "Quotes"; the setup block's variables reach the template, as a page file's do.
+// No $section: labelled "Quotes"; the setup block's variables reach the template, as a page file's do.
 $quotes = [['quote' => 'Lovely place!'], ['quote' => 'Would come again.']];
 ?>
 <section class="quotes">
