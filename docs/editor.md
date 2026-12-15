@@ -40,6 +40,19 @@ What an editor types is also kept by the browser until the server has it:
 - When the session has expired, the pending changes are saved after "Sign in in a new tab".
 - When the tab is closed before that, the changes come back the next time it is opened.
 
+## Two editors on one page
+
+While someone else has the same page open in the editor (same address, same language), the drawer shows an amber dot next to the page's status: "Anna is editing this page", or "Anna and 2 other editors are editing this page". Hover it for every name. Your own other tabs show as "You also have this page open in another tab". Each tab checks in every 15 seconds while it is visible and says goodbye when it is closed, and a tab not heard from for 45 seconds no longer counts.
+
+Saving never overwrites someone else's work unnoticed. Every block has a version, and the editor sends the version it loaded with each save. When someone else saved the block in between, nothing is saved and a dialog shows both versions with who saved theirs and when:
+
+- **Use their version** drops your edit of that block and shows theirs.
+- **Keep my version** saves yours over theirs.
+
+There is no third way out of the dialog, so an edit is never left half saved.
+
+For code that saves blocks through the API (`POST /_lapis/api/block`), `expected_version` is optional: without it a save works as before. With it, a stale save gets `409 Conflict` with `current_value`, `current_version`, `updated_by` and `updated_at`, and `force: true` saves anyway. A successful save answers with the block's new `version`. In tests, `$this->api()->saveBlock($scope, $name, $value, expectedVersion: 3)` and `$this->api()->presence('/about', 'en', $tabId)` call the same endpoints.
+
 ## How it looks
 
 The editor runs in a Shadow DOM, so the page's CSS does not affect it.

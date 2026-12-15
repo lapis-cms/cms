@@ -102,11 +102,28 @@ export function blockPayload(el) {
     return el._lapisValue;
 }
 
-export async function saveBlock(el) {
+/** The same block wherever the page shows it (a header and a footer may share one). */
+const sameBlock = (el) => document.querySelectorAll(`[data-lapis-scope="${CSS.escape(el.dataset.lapisScope)}"][data-lapis-block="${CSS.escape(el.dataset.lapisBlock)}"]`);
+
+/** Puts a stored value into the block's element, as the server would render it. */
+function setBlockValue(el, type, value) {
+    if (type === 'text') el.innerText = value ?? '';
+    else if (type === 'richtext') el.innerHTML = value ?? '';
+    else if (type === 'image') { el._lapisValue = value; if (value?.src) el.src = value.src; el.alt = value?.alt ?? ''; }
+    else if (pluginBlockTypes.has(type) || state.blockTypes?.[type]) el._lapisValue = value;
+    else if (type === 'link') { el._lapisValue = value; el.textContent = value?.label ?? ''; el.setAttribute('href', value?.href || '#'); }
+}
+
+/**
+ * Saves the block's draft. It sends the version the page was loaded with: a
+ * block someone else saved since comes back as 409, and the editor chooses
+ * whose version stays (force: true saves over theirs).
+ */
+export async function saveBlock(el, { force = false } = {}) {
     const value = blockPayload(el);
     const serialized = JSON.stringify(value);
 
-    if (el._lapisLast === serialized) return;
+    if (el._lapisLast === serialized || el._lapisConflict) return;
 
     const seq = (el._lapisSeq = (el._lapisSeq ?? 0) + 1);
     const key = backupKey(el);
@@ -122,6 +139,7 @@ export async function saveBlock(el) {
                 type: el.dataset.lapisType,
                 value,
                 ...(el.dataset.lapisSize ? { size: el.dataset.lapisSize } : {}),
+                ...(force ? { force: true } : el.dataset.lapisVersion !== undefined ? { expected_version: Number(el.dataset.lapisVersion) } : {}),
             });
 
             if (result.scope !== el.dataset.lapisScope) {
@@ -132,6 +150,8 @@ export async function saveBlock(el) {
                 if (result.scope.startsWith('page:')) state.page.id = Number(result.scope.slice(5));
             }
 
+            sameBlock(el).forEach((other) => { other.dataset.lapisVersion = result.version; });
+
             if (seq === el._lapisSeq) {
                 el._lapisLast = serialized;
                 unsaved.drop(key);
@@ -139,7 +159,7 @@ export async function saveBlock(el) {
                 if (result.image) applyVariant(el, result.image);
                 recovery.failed.delete(el);
 
-                document.querySelectorAll(`[data-lapis-scope="${CSS.escape(el.dataset.lapisScope)}"][data-lapis-block="${CSS.escape(el.dataset.lapisBlock)}"]`).forEach((other) => {
+                sameBlock(el).forEach((other) => {
                     other.setAttribute('data-lapis-draft', '');
                     if (other !== el && other.dataset.lapisType === el.dataset.lapisType && ['text', 'richtext'].includes(el.dataset.lapisType)) {
                         other.innerHTML = el.innerHTML;
@@ -151,7 +171,9 @@ export async function saveBlock(el) {
             setStatus(t('lapis.editor.draft_saved'));
             if (recovery.failed.size === 0) recovered();
         } catch (error) {
-            if (seq === el._lapisSeq) {
+            if (error instanceof ApiError && error.status === 409 && error.data?.conflict) {
+                await resolveConflict(el, error.data, key);
+            } else if (seq === el._lapisSeq) {
                 el._lapisDirty = true;
                 saveFailed(el, error);
             }
@@ -162,6 +184,33 @@ export async function saveBlock(el) {
     promise.finally(() => saving.delete(promise));
 
     return promise;
+}
+
+/** Someone else saved the block since this page loaded: the editor picks whose version stays. */
+async function resolveConflict(el, data, key) {
+    if (el._lapisConflict) return; // a later save of the same edit got the same answer
+    el._lapisConflict = true;
+    blocks.get(el)?.save.cancel();
+    setStatus(t('lapis.editor.not_saved'), true);
+
+    const { showConflict } = await import('./conflict.js');
+    const keepMine = await showConflict(data, blockPayload(el));
+    el._lapisConflict = false;
+
+    if (keepMine) {
+        el._lapisLast = null;
+        await saveBlock(el, { force: true });
+        return;
+    }
+
+    sameBlock(el).forEach((other) => {
+        if (other.dataset.lapisType === el.dataset.lapisType) setBlockValue(other, el.dataset.lapisType, data.current_value);
+        other.dataset.lapisVersion = data.current_version;
+    });
+    el._lapisLast = JSON.stringify(blockPayload(el));
+    el._lapisDirty = false;
+    unsaved.drop(key);
+    setStatus('');
 }
 
 function saveFailed(el, error) {
@@ -251,11 +300,7 @@ export function restoreUnsaved() {
         seen.add(key);
         if (JSON.stringify(entry.value) === JSON.stringify(blockPayload(el))) { unsaved.drop(key); continue; }
 
-        if (entry.type === 'text') el.innerText = entry.value;
-        else if (entry.type === 'richtext') el.innerHTML = entry.value;
-        else if (entry.type === 'image') { el._lapisValue = entry.value; if (entry.value.src) el.src = entry.value.src; el.alt = entry.value.alt ?? ''; }
-        else if (pluginBlockTypes.has(entry.type) || state.blockTypes?.[entry.type]) el._lapisValue = entry.value;
-        else if (entry.type === 'link') { el._lapisValue = entry.value; el.textContent = entry.value.label; el.setAttribute('href', entry.value.href || '#'); }
+        setBlockValue(el, entry.type, entry.value);
 
         restored++;
         saveBlock(el);

@@ -36,7 +36,7 @@ final readonly class BlockView
     public string $type;
 
     // @mago-expect lint:excessive-parameter-list a view of one block: every value its template tag needs, made in one place (Cms::blockView()).
-    /** The block's name, type, scope, cleaned value, whether the page is being edited and has a draft of it, the template's attributes, and an image's variant. */
+    /** The block's name, type, scope, cleaned value, whether the page is being edited and has a draft of it, the template's attributes, an image's variant, and the stored version (the editor sends it back on save). */
     public function __construct(
         public string $name,
         public BlockKind $kind,
@@ -49,6 +49,7 @@ final readonly class BlockView
         public array $attributes,
         /** @var array{src: string, srcset: ?string, width: int, height: int}|null image variant for this place */
         public ?array $sources = null,
+        public int $version = 0,
     ) {
         $this->type = $kind->name();
     }

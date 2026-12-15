@@ -132,6 +132,13 @@
                 "notnull": false,
                 "default": null,
                 "pk": 0
+            },
+            {
+                "name": "version",
+                "type": "int",
+                "notnull": true,
+                "default": "0",
+                "pk": 0
             }
         ],
         "autoincrement": false,
@@ -163,6 +170,55 @@
         ],
         "autoincrement": false,
         "indexes": []
+    },
+    "editor_presence": {
+        "columns": [
+            {
+                "name": "locale",
+                "type": "varchar(16)",
+                "notnull": true,
+                "default": "",
+                "pk": 0
+            },
+            {
+                "name": "path",
+                "type": "varchar(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "seen_at",
+                "type": "int",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "tab_id",
+                "type": "varchar(64)",
+                "notnull": true,
+                "default": null,
+                "pk": 2
+            },
+            {
+                "name": "user_id",
+                "type": "int",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            }
+        ],
+        "autoincrement": false,
+        "indexes": [
+            {
+                "columns": [
+                    "path",
+                    "locale"
+                ],
+                "unique": false
+            }
+        ]
     },
     "form_submissions": {
         "columns": [

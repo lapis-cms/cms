@@ -8,6 +8,7 @@
 import { blocks, flushAll, initBlock, initRecoveryListeners, recovery, restoreUnsaved, saving, unsaved } from './blocks.js';
 import { api, debounce, h, icon, isMultilingual, localePrefix, state, store, t } from './core.js';
 import { hidePanelFormatBar } from './format-bar.js';
+import { initPresence, presenceBadge } from './presence.js';
 import { initRepeat } from './repeat.js';
 import { initSections } from './sections.js';
 import { closePanel, els, getActivePanel, loadPluginScripts, pluginPanels, setBarRenderer, setFitBar, setOnClosePanel, setPanelLoaders, setStatus, toast, togglePanel, ui, updatePending } from './shell.js';
@@ -293,6 +294,7 @@ function renderBar() {
             h('span', {}, page.url),
         ),
         state.notFound ? null : h('span', { class: 'lp-badge ' + (page.status === 'published' ? 'lp-badge-published' : 'lp-badge-draft') }, page.status === 'published' ? t('lapis.editor.public') : t('lapis.editor.hidden')),
+        state.editMode ? presenceBadge() : null,
         els.lang,
         h('span', { class: 'lp-sep lp-hide-sm' }),
         state.notFound
@@ -389,6 +391,7 @@ if (state.editMode) {
     document.querySelectorAll('[data-lapis-block]').forEach((el) => { if (live(el) && CORE_TYPES.includes(el.dataset.lapisType)) initBlock(el); });
     document.querySelectorAll('[data-lapis-repeat]').forEach(initRepeat);
     document.querySelectorAll('[data-lapis-sections]').forEach(initSections);
+    initPresence(fitBar);
 
     document.addEventListener('click', (e) => {
         const block = e.target.closest?.('[data-lapis-block]');

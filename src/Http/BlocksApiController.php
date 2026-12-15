@@ -7,8 +7,10 @@ namespace Lapis\Http;
 use InvalidArgumentException;
 use Lapis\Auth\Auth;
 use Lapis\Content\BlockDiff;
+use Lapis\Content\BlockKind;
 use Lapis\Content\BlockRepository;
 use Lapis\Content\BlockTypes;
+use Lapis\Content\BlockWasChanged;
 use Lapis\Content\BuiltInBlock;
 use Lapis\Content\PageRepository;
 use Lapis\Content\PluginBlock;
@@ -18,6 +20,7 @@ use Lapis\View\Cms;
 use Tempest\Http\Request;
 use Tempest\Http\Response;
 use Tempest\Http\Responses\Json;
+use Tempest\Http\Status;
 use Tempest\Router\Get;
 use Tempest\Router\Post;
 
@@ -42,7 +45,7 @@ use function trim;
  * Drafts of blocks: saving, publishing, discarding, history, scheduled publishing.
  * Editor endpoints: EditorApi checks the sign-in, and the X-Lapis-Token header on writes.
  */
-// @mago-expect lint:cyclomatic-complexity,kan-defect the editor's block endpoints, one short action per route.
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods the editor's block endpoints, one short action per route.
 final readonly class BlocksApiController
 {
     /** The editor API's checks and the services the block endpoints use. */
@@ -59,7 +62,9 @@ final readonly class BlocksApiController
     ) {}
 
     /**
-     * Saves a block's draft, cleaned for its type.
+     * Saves a block's draft, cleaned for its type. With expected_version (the
+     * version the editor loaded) a block someone else saved since is not
+     * overwritten: 409 with what is stored now. force: true saves over it.
      *
      * @throws InvalidArgumentException never: validScope() checks the language of a path scope
      */
@@ -88,7 +93,12 @@ final readonly class BlocksApiController
 
         /** @var mixed $value */
         $value = $kind->clean(EditorApi::input($request, 'value'));
-        $this->blocks->saveDraft($scope, $name, $kind->name(), $value, $this->auth->id());
+
+        try {
+            $version = $this->persistDraft($request, $scope, $name, $kind->name(), $value);
+        } catch (BlockWasChanged $changed) {
+            return self::conflict($changed, $kind, $scope);
+        }
 
         // Plugin block types are rendered on the server; the editor swaps the HTML in.
         $html = $kind instanceof PluginBlock && null !== $value ? $kind->html($value, []) : null;
@@ -104,9 +114,22 @@ final readonly class BlocksApiController
         }
 
         return new Json(array_filter(
-            ['ok' => true, 'scope' => $scope, 'pending' => $this->blocks->pendingCount(), 'html' => $html, 'image' => $image],
+            ['ok' => true, 'scope' => $scope, 'version' => $version, 'pending' => $this->blocks->pendingCount(), 'html' => $html, 'image' => $image],
             static fn (mixed $v): bool => null !== $v,
         ));
+    }
+
+    /** 409: what is stored now (cleaned for the block's type), who saved it and when, for the editor's conflict dialog. */
+    private static function conflict(BlockWasChanged $changed, BlockKind $kind, string $scope): Response
+    {
+        return EditorApi::error(translate('lapis.http.block_changed_meanwhile'), Status::CONFLICT, [
+            'conflict' => true,
+            'scope' => $scope,
+            'current_value' => null === $changed->value ? null : $kind->clean($changed->value),
+            'current_version' => $changed->version,
+            'updated_by' => $changed->updatedBy,
+            'updated_at' => $changed->updatedAt,
+        ]);
     }
 
     /** Publishes the drafts of some pages (or all). */
@@ -332,5 +355,20 @@ final readonly class BlocksApiController
         $global = BlockRepository::GLOBAL === $scope || str_starts_with($scope, 'global:') && $this->config->hasLocale(substr($scope, offset: 7));
 
         return $global || 1 === preg_match('/^page:\d+$/', $scope);
+    }
+
+    /**
+     * Persists a draft, checking expected_version unless omitted or forced.
+     *
+     * @throws BlockWasChanged
+     */
+    private function persistDraft(Request $request, string $scope, string $name, string $type, mixed $value): int
+    {
+        $force = EditorApi::flag($request, 'force');
+        $sent = null !== EditorApi::input($request, 'expected_version');
+
+        return $sent && ! $force
+            ? $this->blocks->saveDraftIfVersion($scope, $name, $type, $value, EditorApi::int($request, 'expected_version'), $this->auth->id())
+            : $this->blocks->saveDraft($scope, $name, $type, $value, $this->auth->id());
     }
 }
