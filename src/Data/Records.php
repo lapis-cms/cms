@@ -9,6 +9,7 @@ use Lapis\Content\PageRepository;
 use Lapis\Database\Db;
 use Lapis\Events\DataChanged;
 use Lapis\Events\DataSaving;
+use Lapis\Validation\ValueType;
 use Tempest\Support\Paginator\PaginatedData;
 use Tempest\Support\Paginator\Paginator;
 
@@ -26,6 +27,8 @@ use function implode;
 use function in_array;
 use function is_array;
 use function is_bool;
+use function is_float;
+use function is_int;
 use function is_scalar;
 use function is_string;
 use function json_decode;
@@ -128,6 +131,39 @@ final class Records
             '(' . implode(' OR ', array_map(fn (string $c): string => $this->db->likeAnyCase($this->expression($c)), $columns)) . ')',
             array_fill(0, count($columns), $like),
         ];
+
+        return $copy;
+    }
+
+    /**
+     * Filters by declared filterable columns (select, toggle, date).
+     * Unknown, non-filterable, non-array or empty inputs are ignored, so
+     * `$cms->query('filter')` can be passed straight in.
+     */
+    public function filter(mixed $filters): self
+    {
+        if (! is_array($filters) || [] === $filters) {
+            return $this;
+        }
+
+        $copy = clone $this;
+
+        /** @var mixed $value */
+        foreach ($filters as $name => $value) {
+            if (! is_string($name)) {
+                continue;
+            }
+
+            $column = $this->table->column($name);
+
+            if (null === $column || ! $column->isFilterable()) {
+                continue;
+            }
+
+            foreach ($this->filterConditions($column, $value) as $condition) {
+                $copy->where[] = $condition;
+            }
+        }
 
         return $copy;
     }
@@ -498,6 +534,92 @@ final class Records
         }
 
         return $candidate;
+    }
+
+    /** @return list<array{0: string, 1: list<mixed>}> */
+    private function filterConditions(Column $column, mixed $value): array
+    {
+        $expr = $this->expression($column->name);
+
+        if ('select' === $column->type) {
+            $selected = self::selectFilter($value);
+
+            return null === $selected ? [] : [["{$expr} = ?", [$selected]]];
+        }
+
+        if ('toggle' === $column->type) {
+            $flag = self::toggleFilter($value);
+
+            return null === $flag ? [] : [["{$expr} = ?", [(int) $flag]]];
+        }
+
+        if ('date' === $column->type) {
+            return $this->dateFilter($expr, $value);
+        }
+
+        return [];
+    }
+
+    /** @pure */
+    private static function selectFilter(mixed $value): ?string
+    {
+        if (! is_string($value) && ! is_int($value) && ! is_float($value)) {
+            return null;
+        }
+
+        $selected = trim((string) $value);
+
+        return '' === $selected ? null : $selected;
+    }
+
+    /** @pure */
+    private static function toggleFilter(mixed $value): ?bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if (is_int($value)) {
+            return match ($value) {
+                1 => true,
+                0 => false,
+                default => null,
+            };
+        }
+
+        if (! is_string($value)) {
+            return null;
+        }
+
+        return match (strtolower(trim($value))) {
+            '1', 'true', 'yes', 'on' => true,
+            '0', 'false', 'no', 'off' => false,
+            default => null,
+        };
+    }
+
+    /** @return list<array{0: string, 1: list<mixed>}> */
+    private function dateFilter(string $expression, mixed $value): array
+    {
+        if (! is_array($value)) {
+            /** @var mixed $clean */
+            $clean = ValueType::Date->clean($value);
+
+            return is_string($clean) ? [["{$expression} = ?", [$clean]]] : [];
+        }
+
+        $conditions = [];
+
+        foreach (['from' => '>=', 'to' => '<='] as $bound => $operator) {
+            /** @var mixed $clean */
+            $clean = ValueType::Date->clean($value[$bound] ?? null);
+
+            if (is_string($clean)) {
+                $conditions[] = ["{$expression} {$operator} ?", [$clean]];
+            }
+        }
+
+        return $conditions;
     }
 
     /**
