@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Lapis\Http;
 
+use InvalidArgumentException;
 use Lapis\Forms\Form;
 use Lapis\Forms\FormField;
 use Lapis\Forms\FormRegistry;
+use Lapis\Forms\GdprService;
 use Lapis\Forms\SubmissionFiles;
 use Lapis\Forms\Submissions;
 use Tempest\Http\Request;
@@ -19,23 +21,27 @@ use Tempest\Router\Post;
 
 use function array_map;
 use function array_values;
+use function count;
 use function ctype_digit;
 use function file_get_contents;
 use function gmdate;
+use function mb_strtolower;
 use function preg_match;
 use function Tempest\Clock\now;
 use function Tempest\Intl\translate;
+use function trim;
 
-/** Editor API of the "Submissions" panel. */
-// @mago-expect lint:cyclomatic-complexity the editor's submissions panel endpoints, one short action per route.
+/** Editor API of the "Submissions" panel and admin GDPR lookup/export/erasure endpoints. */
+// @mago-expect lint:cyclomatic-complexity submissions, file downloads, and admin GDPR endpoints share the forms API controller.
 final readonly class FormsApiController
 {
-    /** The editor API's checks, the forms, their submissions and private uploaded files. */
+    /** The editor API's checks, the forms, their submissions, private uploaded files and GDPR operations. */
     public function __construct(
         private EditorApi $api,
         private FormRegistry $forms,
         private Submissions $submissions,
         private SubmissionFiles $files,
+        private GdprService $gdpr,
     ) {}
 
     /** The site's forms, with how many submissions each has (and how many unread). */
@@ -164,5 +170,84 @@ final readonly class FormsApiController
             ->addHeader('Content-Disposition', 'attachment; filename="' . SubmissionFiles::safeDownloadName($meta['original']) . '"')
             ->addHeader('X-Content-Type-Options', 'nosniff')
             ->addHeader('Cache-Control', 'private, no-store');
+    }
+
+    /** Finds all form submissions matching an e-mail address across all forms (admins only). */
+    #[Get('/_lapis/api/gdpr')]
+    public function gdprLookup(Request $request): Response
+    {
+        $denied = $this->api->deny($request, ability: 'settings');
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $email = EditorApi::string($request, 'email');
+
+        try {
+            $normalized = GdprService::normalizeEmail($email);
+            $items = $this->gdpr->findByEmail($normalized);
+        } catch (InvalidArgumentException $e) {
+            return EditorApi::error($e->getMessage(), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        return new Json([
+            'email' => $normalized,
+            'count' => count($items),
+            'items' => $items,
+        ]);
+    }
+
+    /** Downloads all matching submissions for an e-mail address as JSON or CSV (admins only). */
+    #[Get('/_lapis/api/gdpr/export')]
+    public function gdprExport(Request $request): Response
+    {
+        $denied = $this->api->deny($request, ability: 'settings');
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $email = EditorApi::string($request, 'email');
+        $format = mb_strtolower(trim(EditorApi::string($request, 'format', default: 'json')));
+
+        try {
+            $content = $this->gdpr->exportByEmail($email, $format);
+            $hash = GdprService::emailHash($email);
+        } catch (InvalidArgumentException $e) {
+            return EditorApi::error($e->getMessage(), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        $contentType = 'json' === $format ? 'application/json' : 'text/csv; charset=utf-8';
+
+        return new Ok($content)
+            ->addHeader('Content-Type', $contentType)
+            ->addHeader('Content-Disposition', "attachment; filename=\"gdpr-{$hash}.{$format}\"")
+            ->addHeader('Cache-Control', 'private, no-store');
+    }
+
+    /** Permanently erases all matching submissions for an e-mail address across all forms (admins only). */
+    #[Post('/_lapis/api/gdpr/erase')]
+    public function gdprErase(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true, ability: 'settings');
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $email = EditorApi::string($request, 'email');
+
+        try {
+            $result = $this->gdpr->eraseByEmail($email);
+        } catch (InvalidArgumentException $e) {
+            return EditorApi::error($e->getMessage(), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        return new Json([
+            'ok' => true,
+            'deleted' => $result['deleted'],
+            'forms' => $result['forms'],
+        ]);
     }
 }

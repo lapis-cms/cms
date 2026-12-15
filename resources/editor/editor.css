@@ -1442,6 +1442,14 @@ button { cursor: pointer; }
 
 .lp-submission .lp-facts { margin-bottom: 10px; }
 
+.lp-gdpr { display: grid; gap: 12px; }
+.lp-gdpr-search { display: flex; gap: 8px; align-items: center; }
+.lp-gdpr-search .lp-input { flex: 1; min-width: 0; }
+.lp-gdpr-results { display: grid; gap: 10px; }
+.lp-gdpr-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.lp-gdpr-summary { margin: 0; font-size: 13.5px; color: var(--lp-muted); }
+.lp-gdpr-item > summary { grid-template-columns: auto 1fr auto; }
+
 .lp-pre { white-space: pre-wrap; }
 
 .lp-count-inline { position: static; margin-left: 6px; }
