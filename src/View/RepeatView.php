@@ -26,6 +26,7 @@ use const ARRAY_FILTER_USE_BOTH;
  * fields are ordinary blocks named "{name}.{id}.{field}" in the same scope.
  * Default items (from :items) get the ids d0, d1, … and show their data until edited.
  */
+// @mago-expect lint:cyclomatic-complexity the view of one list, as <x-repeat> uses it.
 final readonly class RepeatView
 {
     /** The id of the hidden template item the editor copies for a new item. */
@@ -58,7 +59,7 @@ final readonly class RepeatView
         $attributes = array_filter(
             $this->attributes,
             static fn (mixed $v, string $k): bool => (
-                ! in_array($k, ['name', 'items', 'tag', 'item-tag', 'item-class', 'item-attributes', 'global'], strict: true)
+                ! in_array($k, ['name', 'items', 'tag', 'item-tag', 'item-class', 'item-attributes', 'global', 'help'], strict: true)
                 && (is_scalar($v) || null === $v)
             ),
             ARRAY_FILTER_USE_BOTH,
@@ -69,6 +70,7 @@ final readonly class RepeatView
                 'data-lapis-repeat' => $this->name,
                 'data-lapis-scope' => $this->scope,
                 'data-lapis-ids' => json_encode($this->ids),
+                'data-lapis-help' => is_scalar($this->attributes['help'] ?? null) ? (string) $this->attributes['help'] : null,
             ];
 
             $attributes['data-lapis-draft'] = $this->hasDraft;

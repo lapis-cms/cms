@@ -834,7 +834,8 @@ button { cursor: pointer; }
     pointer-events: none;
 }
 
-.lp-toast {
+.lp-toast,
+.lp-tip {
     padding: 8px 14px;
     border-radius: 99px;
     background: var(--lp-lapis-deep);
@@ -848,7 +849,8 @@ button { cursor: pointer; }
 .lp-toast.lp-error { background: var(--lp-danger-bg); color: #fff; }
 
 /* Stays until the problem is solved; the only toast you can click. */
-.lp-toast.lp-notice {
+.lp-toast.lp-notice,
+.lp-tip {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -857,6 +859,14 @@ button { cursor: pointer; }
     pointer-events: auto;
     max-width: min(560px, 92vw);
     line-height: 1.4;
+}
+
+.lp-tip {
+    position: fixed;
+    bottom: 76px;
+    left: 16px;
+    max-width: min(360px, calc(100vw - 32px));
+    z-index: 2147483002;
 }
 
 .lp-notice-action {
@@ -1826,3 +1836,41 @@ button { cursor: pointer; }
     .lp-preview-preset, .lp-preview-rotate { width: 36px; padding: 0; justify-content: center; }
     .lp-preview-stage { padding: 16px; }
 }
+
+/* ---------- Help: shortcuts, guide, block hints ---------- */
+
+.lp-help section + section { margin-top: 20px; }
+.lp-help h3 { margin: 0 0 8px; font-size: 13px; }
+.lp-help ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.lp-help-doc { line-height: 1.5; }
+.lp-help-doc img { max-width: 100%; }
+.lp-shortcuts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; align-items: center; }
+.lp-shortcuts dt, .lp-shortcuts dd { margin: 0; }
+.lp-kbd {
+    font: inherit;
+    font-size: 12px;
+    padding: 1px 6px;
+    border: 1px solid var(--lp-line, #d6d3d1);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--lp-sheet-2);
+}
+
+.lp-hint {
+    position: fixed;
+    z-index: 2147483003;
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    max-width: min(360px, 90vw);
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--lp-lapis-deep);
+    color: var(--lp-on-lapis);
+    font-size: 13px;
+    line-height: 1.4;
+    box-shadow: 0 10px 30px -12px rgb(10 16 46 / .7);
+    pointer-events: none;
+}
+
+.lp-hint svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }

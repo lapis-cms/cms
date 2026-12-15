@@ -81,6 +81,7 @@ final readonly class EditorInjector
         private LocaleContext $locales,
         private PageRepository $pages,
         private CspNonce $nonce,
+        private EditorHelp $help,
     ) {}
 
     /** Adds the editor (its state, script and style) to a page for a signed-in editor. */
@@ -124,6 +125,7 @@ final readonly class EditorInjector
             // Plugin block types edited with fields, and settings panels, both declared in PHP.
             'blockTypes' => (object) array_filter($this->plugins->blockTypes, static fn (BlockType $type): bool => null !== $type->fields),
             'panels' => array_values($this->plugins->panels),
+            'help' => $this->help->html(),
             'forms' => $this->forms(),
             'dataTables' => array_keys(get(DataRegistry::class)->all()),
         ];

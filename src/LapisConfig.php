@@ -155,6 +155,9 @@ final class LapisConfig
          * @var list<string>|null
          */
         public ?array $editorAllowedIps = null,
+
+        /** Markdown file (relative to the site root) with the agency's help for editors, shown under Help; null: help.md if it exists. */
+        public ?string $editorHelp = null,
     ) {
         $this->editorAllowedIps ??= Http\IpAllowList::fromEnv();
 
