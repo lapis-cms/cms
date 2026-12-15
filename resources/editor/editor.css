@@ -761,6 +761,42 @@ button { cursor: pointer; }
 
 .lp-popover .lp-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 
+.lp-link-popover { width: 340px; }
+
+.lp-link-pages {
+    display: grid;
+    max-height: 176px;
+    overflow-y: auto;
+    border: 1px solid var(--lp-line);
+    border-radius: 8px;
+    background: var(--lp-field);
+}
+
+.lp-link-page {
+    display: grid;
+    gap: 1px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--lp-line);
+    background: transparent;
+    text-align: left;
+    color: inherit;
+}
+
+.lp-link-page:last-child { border-bottom: 0; }
+
+.lp-link-page:hover,
+.lp-link-page[aria-selected="true"] { background: var(--lp-sheet-2); }
+
+.lp-link-page[aria-current="true"] strong { color: var(--lp-lapis-ink, var(--lp-lapis)); }
+
+.lp-link-page strong { font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.lp-link-page small { color: var(--lp-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.lp-link-pages-empty { padding: 10px 12px; text-align: center; }
+
 /* ---------- Toasts: rise out of the drawer ---------- */
 
 .lp-toasts {

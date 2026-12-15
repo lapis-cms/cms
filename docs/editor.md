@@ -28,6 +28,10 @@ Before publishing, the Drafts panel shows each modified block with an inline dif
 
 Every editable block also has a History button when focused. Expanding an older revision shows what restoring it will change compared to the currently published version right above the Restore button, and lets editors switch to the diff against the previous revision.
 
+## Formatting text and links
+
+When an editor clicks into a rich-text block, a floating formatting bar appears above it for bold, italic, links, headings, lists and quotes. Clicking **Link** opens a popover where editors can type any URL or pick a site page from a searchable list, optionally open it in a new tab, or remove an existing link.
+
 ## Working with images
 
 Editors upload images by dragging them onto an image block or into the media library, and they give each one an alt text. Lapis sanitizes uploaded SVGs, so scripts, event handlers and external references are removed. See [Images and media](images.md).
