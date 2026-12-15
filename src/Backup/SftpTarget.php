@@ -209,12 +209,13 @@ final readonly class SftpTarget implements OffsiteTarget
         $pipes = [];
         $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 
-        if (! is_resource($process)) {
+        $stdin = $pipes[0] ?? null;
+        $stdout = $pipes[1] ?? null;
+        $stderr = $pipes[2] ?? null;
+
+        if (! is_resource($process) || null === $stdin || null === $stdout || null === $stderr) {
             throw new RuntimeException('Cannot run sftp: is OpenSSH installed?');
         }
-
-        /** @var array{0: resource, 1: resource, 2: resource} $pipes */
-        [$stdin, $stdout, $stderr] = $pipes;
         fwrite($stdin, $input);
         fclose($stdin);
         // shortcut: stdout is read before stderr; fine for short batches, a pipe deadlock if sftp ever wrote >64 kB to stderr.
