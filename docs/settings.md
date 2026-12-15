@@ -84,6 +84,7 @@ Every argument of `LapisConfig` is optional and has a default:
 | `pageTypes` | `['page' => 'Page']` | Page types offered when creating a page ([Routing](routing.md#page-types)) |
 | `pageCache` | `null` | Full page cache for guests: `null` enables it in production only |
 | `sessionDays` | `14` | Session lifetime in days for signed-in editors |
+| `twoFactorIssuer` | `null` | The name authenticator apps list two-factor accounts under. `null` uses the `site_name` setting, else "Lapis" ([Security](security.md#two-factor-sign-in)) |
 | `maxUploadMb` | `16` | Maximum upload size in megabytes ([Images](images.md#named-sizes-and-limits)) |
 | `uploadExtensions` | `['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'pdf']` | Allowed file extensions for uploads |
 | `imageSizes` | `[]` | Named `ImageSize` definitions for `<x-block type="image">` ([Images](images.md#named-sizes-and-limits)) |

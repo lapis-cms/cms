@@ -5,6 +5,8 @@ All notable changes to Lapis. The project follows [semantic versioning](https://
 ## Unreleased
 
 - Page sections: `<x-sections name="body" :allow="[…]" :max="…" :default="[…]" />` lets editors build a page from the section types in `components/sections/x-{type}.view.php` (view components whose setup block may set `$section = new Lapis\Sections\Section(…)` with the picker's label, description, category and icon). Being components, they also work on their own in any page or layout, such as `<x-hero />`. They add sections from a searchable picker, move, duplicate and delete them on the page. The list is a `sections` block, so drafts, publishing, history and languages work as for any block. Sections of a type that is gone or not allowed are hidden from visitors and shown to editors as a card they can remove.
+- Two-factor sign-in (TOTP, RFC 6238) with recovery codes: set up in the editor's new Account panel (QR code made on the server, setup key, confirmation code, ten single-use recovery codes to copy or download). The password step starts a short-lived challenge instead of a session; a code works once, one step of clock drift is accepted, and wrong codes are throttled like wrong passwords. Admins see a `2FA` badge in the Users panel and can reset it; `./lapis user:reset-2fa <email>` does the same from the console. `twoFactorIssuer` in `lapis.config.php` names the account in authenticator apps. New tables `user_factors` and `user_recovery_codes` (schema step 14).
+- `Auth::attempt()` returns `false` for an account with two-factor on until the code is given (`Auth::challenge()`, `Auth::completeChallenge()`); `Auth::users()` has a `two_factor` flag.
 
 ## 1.1.0 – 2026-12-14
 

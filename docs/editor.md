@@ -67,6 +67,12 @@ Admins manage the accounts in the Users panel. A new user gets a generated passw
 
 The site always keeps at least one active admin, and nobody can demote, disable or delete their own account.
 
+A `2FA` badge marks the accounts with [two-factor sign-in](security.md#two-factor-sign-in) on. For a user who lost their phone and recovery codes, an admin presses **Reset 2FA** (after a confirmation), or runs `./lapis user:reset-2fa <email>`. Resetting your own account is refused: turn your own off in the Account panel.
+
+### The Account panel
+
+Everyone, editors too, finds **Account** in the toolbar's "more" menu (the `…` button), above Sign out. It sets up two-factor sign-in, makes new recovery codes and turns it off.
+
 ### The audit log
 
 The Log panel shows who published, discarded, created, changed, trashed, restored or deleted pages, saved the settings, changed media, data records or users, and who signed in. Admins filter it by kind and by user. Saving a block draft is not logged, publishing it is.

@@ -21,7 +21,7 @@ These are the commands Lapis ships, by topic:
 |---|---|
 | Setting up | `setup`, `routes`, `cache:clear`, `plugins` |
 | Pages | `pages:prune-trash [--days=30]` |
-| Users | `user:create [--role=editor]`, `user:password`, `user:list`, `user:role <email> <role>`, `user:disable <email>`, `user:enable <email>`, `log:prune` |
+| Users | `user:create [--role=editor]`, `user:password`, `user:list`, `user:role <email> <role>`, `user:disable <email>`, `user:enable <email>`, `user:reset-2fa <email>`, `log:prune` |
 | Assets | `importmap:require`, `importmap:remove`, `importmap:install`, `importmap:list`, `assets:compile`, `assets:clear`, `storage:link` |
 | Backups | `backup [--name=…] [--uploads=false]`, `backup:daily`, `backup:list`, `backup:restore <name> [--force]` |
 | Maintenance | `down [--message=…] [--retry=600]`, `up` |

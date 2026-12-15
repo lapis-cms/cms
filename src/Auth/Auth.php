@@ -18,8 +18,10 @@ use Tempest\DateTime\Duration;
 use Tempest\Http\Session\Session;
 
 use function array_filter;
+use function array_key_exists;
 use function bin2hex;
 use function hash_equals;
+use function is_array;
 use function is_string;
 use function mb_strtolower;
 use function random_bytes;
@@ -32,7 +34,7 @@ use function trim;
  * Session based authentication for editors.
  */
 #[Singleton]
-// @mago-expect lint:cyclomatic-complexity,too-many-methods the session's sign-in: user, role, CSRF token, edit mode, throttling and user management share the session and the timelock.
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods the session's sign-in: user, role, CSRF token, edit mode, throttling and user management share the session and the timelock.
 final class Auth
 {
     /** The session key of the CSRF token. */
@@ -41,6 +43,10 @@ final class Auth
     private const string EDIT_MODE = 'lapis.edit';
     /** The session key of when the session signed in: older than a password change, it is signed out. */
     private const string SINCE = 'lapis.since';
+    /** The session key of a sign-in waiting for its second factor: user id, redirect and the time of the password check. */
+    private const string PENDING = 'lapis.2fa';
+    /** Seconds a password-checked sign-in waits for its code. */
+    public const int CHALLENGE_SECONDS = 300;
     /** Failed logins allowed per IP + e-mail within WINDOW seconds. */
     public const int MAX_PER_ACCOUNT = 5;
     /** Failed logins allowed per IP overall, within WINDOW seconds. */
@@ -63,6 +69,11 @@ final class Auth
         private readonly PasswordHasher $passwords,
         private readonly Timelock $timelock,
     ) {}
+
+    /** Resolved lazily, like the session: it needs the encryption key, which console commands that only list users do not. */
+    private TwoFactor $twoFactor {
+        get => $this->container->get(TwoFactor::class);
+    }
 
     /** Resolved lazily: console commands use Auth without an HTTP session. */
     private Session $session {
@@ -150,9 +161,14 @@ final class Auth
         return $perAccount >= self::MAX_PER_ACCOUNT;
     }
 
-    /** Signs in with e-mail and password, throttled per IP and per account, in constant time: whether it worked. */
-    public function attempt(string $email, #[SensitiveParameter] string $password, ?string $ip = null): bool
+    /**
+     * Signs in with e-mail and password, throttled per IP and per account, in constant time: whether
+     * it signed in. An account with two-factor on is not signed in by its password alone: false, and
+     * challenge() holds the sign-in that waits for its code (completeChallenge()).
+     */
+    public function attempt(string $email, #[SensitiveParameter] string $password, ?string $ip = null, string $redirect = '/'): bool
     {
+        $this->session->remove(self::PENDING);
         $throttled = $this->throttled($ip, $email);
 
         if ($throttled) {
@@ -175,8 +191,7 @@ final class Auth
         [$row, $valid] = $check;
 
         if (null === $row || null !== $row['disabled_at'] || ! $valid) {
-            $this->db->insert('login_attempts', ['ip' => $ip ?? 'unknown', 'email' => self::normalizeEmail($email), 'at' => now()->getTimestamp()->getSeconds()]);
-            $this->db->run('DELETE FROM login_attempts WHERE at < ?', [now()->getTimestamp()->getSeconds() - 86_400]);
+            $this->fail($ip, $email);
 
             return false;
         }
@@ -188,20 +203,139 @@ final class Auth
             $this->db->update('users', ['password' => $this->passwords->hash($password)], 'id = ?', [$row['id']]);
         }
 
-        $this->db->update('users', ['last_login_at' => Db::now()], 'id = ?', [$row['id']]);
         $this->db->run('DELETE FROM login_attempts WHERE ip = ? AND email = ?', [$ip ?? 'unknown', self::normalizeEmail($email)]);
 
-        // Tempest's authenticator: a new session id with the new privilege level (no fixation).
         $user = User::get((int) $row['id']);
 
         if (null === $user) {
             return false; // deleted in the meantime
         }
 
-        $this->start($user);
-        event(new SignedIn((int) $row['id'], $row['email']));
+        $asksForCode = $this->twoFactor->enabled((int) $row['id']);
+
+        if ($asksForCode) {
+            $this->session->set(self::PENDING, ['id' => (int) $row['id'], 'at' => now()->getTimestamp()->getSeconds(), 'redirect' => $redirect]);
+
+            return false;
+        }
+
+        $this->finish($user);
 
         return true;
+    }
+
+    /**
+     * The sign-in that passed the password and waits for its second factor, null when there is none (or it is older than CHALLENGE_SECONDS).
+     *
+     * @return array{id: int, email: string, redirect: string}|null
+     */
+    public function challenge(): ?array
+    {
+        /** @var mixed $pending */
+        $pending = $this->session->get(self::PENDING);
+
+        if (! is_array($pending) || ! array_key_exists('id', $pending) || ! array_key_exists('at', $pending) || ! array_key_exists('redirect', $pending)) {
+            return null;
+        }
+
+        $id = (int) $pending['id'];
+        $fresh = (now()->getTimestamp()->getSeconds() - (int) $pending['at']) <= self::CHALLENGE_SECONDS;
+        /** @var array{email: string, disabled_at: ?string}|null $row */
+        $row = $fresh ? $this->db->first('SELECT email, disabled_at FROM users WHERE id = ?', [$id]) : null;
+
+        if (null === $row || null !== $row['disabled_at']) {
+            $this->session->remove(self::PENDING);
+
+            return null;
+        }
+
+        return ['id' => $id, 'email' => $row['email'], 'redirect' => (string) $pending['redirect']];
+    }
+
+    /** Whether the second-factor step is throttled: by IP and account like the password, and by account alone across IPs (a code has only a million values). */
+    public function twoFactorThrottled(?string $ip, string $email): bool
+    {
+        $key = self::factorKey($email);
+        $perAccount = (int) $this->db->value('SELECT COUNT(*) FROM login_attempts WHERE email = ? AND at > ?', [$key, now()->getTimestamp()->getSeconds() - self::WINDOW]);
+
+        $perIp = $this->throttled($ip, $key);
+
+        return $perIp || $perAccount >= (2 * self::MAX_PER_ACCOUNT);
+    }
+
+    /** Counts a wrong code of the signed-in user (the setup's first code) against the second-factor throttle. */
+    public function recordTwoFactorFailure(?string $ip = null): void
+    {
+        $this->fail($ip, self::factorKey($this->user()['email'] ?? ''));
+    }
+
+    /** Whether confirmIdentity() would refuse for too many wrong answers: the password's limit, or the code's when no password is given. */
+    public function identityThrottled(#[SensitiveParameter] string $password, ?string $ip = null): bool
+    {
+        $email = $this->user()['email'] ?? '';
+
+        return '' === $password ? $this->twoFactorThrottled($ip, $email) : $this->throttled($ip, $email);
+    }
+
+    /**
+     * Gives the waiting sign-in its second factor, an authenticator code or a recovery code, and signs in: whether it was right.
+     * A wrong one counts against the throttle (twoFactorThrottled() first).
+     */
+    // @mago-expect lint:no-boolean-flag-parameter which factor the code is: an authenticator's or a recovery code.
+    public function completeChallenge(#[SensitiveParameter] string $code, bool $recovery, ?string $ip = null): bool
+    {
+        $challenge = $this->challenge();
+
+        if (null === $challenge) {
+            return false;
+        }
+
+        $user = User::get($challenge['id']);
+        $right = null !== $user && ($recovery ? $this->twoFactor->useRecoveryCode($challenge['id'], $code) : $this->twoFactor->verify($challenge['id'], $code));
+
+        if (! $right) {
+            $this->fail($ip, self::factorKey($challenge['email']));
+
+            return false;
+        }
+
+        $this->db->run('DELETE FROM login_attempts WHERE ip = ? AND email = ?', [$ip ?? 'unknown', self::factorKey($challenge['email'])]);
+        $this->finish($user);
+
+        return true;
+    }
+
+    /**
+     * Whether the signed-in user knows their password, or has the current authenticator code: asked before
+     * turning two-factor off or making new recovery codes. Wrong answers are throttled like sign-in's.
+     */
+    public function confirmIdentity(#[SensitiveParameter] string $password, #[SensitiveParameter] string $code, ?string $ip = null): bool
+    {
+        $current = $this->user();
+
+        if (null === $current) {
+            return false;
+        }
+
+        $byCode = '' === $password;
+
+        $limited = $this->identityThrottled($password, $ip);
+
+        if ($limited) {
+            return false;
+        }
+
+        $key = $byCode ? self::factorKey($current['email']) : $current['email'];
+
+        /** @var string|null $hash */
+        $hash = $this->db->value('SELECT password FROM users WHERE id = ?', [$current['id']]);
+        $right = $byCode ? $this->twoFactor->verify($current['id'], $code) : null !== $hash && $this->passwords->verify($password, $hash);
+
+        if (! $right) {
+            $this->fail($ip, $key);
+        }
+
+        return $right;
     }
 
     /**
@@ -222,9 +356,31 @@ final class Auth
         $this->resolved = true;
     }
 
+    /** Counts a failed attempt (the key is an e-mail address, or a factor's: factorKey()) and forgets old ones. */
+    private function fail(?string $ip, string $key): void
+    {
+        $this->db->insert('login_attempts', ['ip' => $ip ?? 'unknown', 'email' => self::normalizeEmail($key), 'at' => now()->getTimestamp()->getSeconds()]);
+        $this->db->run('DELETE FROM login_attempts WHERE at < ?', [now()->getTimestamp()->getSeconds() - 86_400]);
+    }
+
+    /** The throttle key of an account's second factor (kept apart from its password's). */
+    private static function factorKey(string $email): string
+    {
+        return '2fa:' . self::normalizeEmail($email);
+    }
+
+    /** Every step done: the user is signed in. */
+    private function finish(User $user): void
+    {
+        $this->db->update('users', ['last_login_at' => Db::now()], 'id = ?', [$user->id->value]);
+        $this->start($user);
+        event(new SignedIn((int) $user->id->value, $user->email));
+    }
+
     /** A signed-in session: Tempest's authenticator, then what the editor needs. */
     private function start(User $user): void
     {
+        $this->session->remove(self::PENDING);
         $this->authenticator->authenticate($user);
         $this->session->set(self::SINCE, now()->getTimestamp()->getSeconds());
         $this->session->set(self::CSRF, bin2hex(random_bytes(24)));
@@ -298,11 +454,15 @@ final class Auth
         return $id;
     }
 
-    /** @return list<array{id: int, email: string, name: string, role: string, disabled: bool, last_login_at: ?string, created_at: string}> */
+    /** @return list<array{id: int, email: string, name: string, role: string, disabled: bool, two_factor: bool, last_login_at: ?string, created_at: string}> */
     public function users(): array
     {
-        /** @var list<array{id: int|string, email: string, name: string, role: string, disabled_at: ?string, last_login_at: ?string, created_at: string}> $rows */
-        $rows = $this->db->all('SELECT id, email, name, role, disabled_at, last_login_at, created_at FROM users ORDER BY LOWER(email)');
+        /** @var list<array{id: int|string, email: string, name: string, role: string, disabled_at: ?string, two_factor: int|string, last_login_at: ?string, created_at: string}> $rows */
+        $rows = $this->db->all(
+            'SELECT id, email, name, role, disabled_at, last_login_at, created_at, '
+            . '(SELECT COUNT(*) FROM user_factors WHERE user_factors.user_id = users.id AND confirmed_at IS NOT NULL) AS two_factor '
+            . 'FROM users ORDER BY LOWER(email)',
+        );
 
         $users = [];
 
@@ -313,6 +473,7 @@ final class Auth
                 'name' => $u['name'],
                 'role' => $u['role'],
                 'disabled' => null !== $u['disabled_at'],
+                'two_factor' => (int) $u['two_factor'] > 0,
                 'last_login_at' => $u['last_login_at'],
                 'created_at' => $u['created_at'],
             ];
@@ -378,6 +539,8 @@ final class Auth
 
         $this->db->run('DELETE FROM users WHERE id = ?', [$id]);
         $this->db->run('DELETE FROM password_resets WHERE user_id = ?', [$id]);
+        $this->db->run('DELETE FROM user_factors WHERE user_id = ?', [$id]);
+        $this->db->run('DELETE FROM user_recovery_codes WHERE user_id = ?', [$id]);
         $this->resolved = false;
         event(new UserChanged($id, $user['email'], 'deleted'));
     }

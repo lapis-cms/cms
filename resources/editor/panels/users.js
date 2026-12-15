@@ -29,11 +29,12 @@ export function usersPanel() {
             return h('li', { class: 'lp-user' + (user.disabled ? ' lp-user-disabled' : '') },
                 h('div', { class: 'lp-user-who' },
                     h('strong', {}, user.name || user.email),
-                    h('span', { class: 'lp-type' }, [user.name ? user.email : null, user.disabled ? t('lapis.editor.disabled') : null, me ? t('lapis.editor.you') : null].filter(Boolean).join(' · ')),
+                    h('span', { class: 'lp-type' }, [user.name ? user.email : null, user.disabled ? t('lapis.editor.disabled') : null, user.two_factor ? t('lapis.editor.two_factor_badge') : null, me ? t('lapis.editor.you') : null].filter(Boolean).join(' · ')),
                     h('small', { class: 'lp-help' }, t('lapis.editor.last_sign_in_time', { time: user.last_login_at ? new Date(user.last_login_at.replace(' ', 'T') + 'Z').toLocaleString(state.locale, { dateStyle: 'medium', timeStyle: 'short' }) : '–' })),
                 ),
                 me ? h('span', { class: 'lp-tag' }, data.roles[user.role] ?? user.role) : roleSelect(user.role, (e) => save('users/update', { id: user.id, role: e.target.value }, t('lapis.editor.role_saved'))),
                 me ? null : h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', onclick: () => save('users/update', { id: user.id, disabled: !user.disabled }, user.disabled ? t('lapis.editor.account_enabled_sentence') : t('lapis.editor.account_disabled_sentence')) }, user.disabled ? t('lapis.editor.enable') : t('lapis.editor.disable')),
+                me || !user.two_factor ? null : h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', onclick: () => { if (confirm(t('lapis.editor.two_factor_reset_confirm', { email: user.email }))) save('users/two-factor-reset', { id: user.id }, t('lapis.editor.two_factor_reset_done')); } }, t('lapis.editor.two_factor_reset')),
                 me ? null : h('button', { class: 'lp-btn lp-icon-btn', title: t('lapis.editor.delete'), onclick: () => { if (confirm(t('lapis.editor.delete_account_email_cannot_undone', { email: user.email }))) save('users/delete', { id: user.id }, t('lapis.editor.deleted')); } }, icon('trash')),
             );
         })), h('p', { class: 'lp-help lp-list-note' }, t('lapis.editor.admins_can_everything_editors_work')));

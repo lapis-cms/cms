@@ -834,6 +834,110 @@
             }
         ]
     },
+    "user_factors": {
+        "columns": [
+            {
+                "name": "confirmed_at",
+                "type": "character varying(255)",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "created_at",
+                "type": "character varying(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "last_used_step",
+                "type": "integer",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "secret",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "type",
+                "type": "character varying(32)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "user_id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "user_id",
+                    "type"
+                ],
+                "unique": false
+            }
+        ]
+    },
+    "user_recovery_codes": {
+        "columns": [
+            {
+                "name": "code_hash",
+                "type": "character varying(64)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "used_at",
+                "type": "character varying(255)",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "user_id",
+                "type": "integer",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "user_id"
+                ],
+                "unique": false
+            }
+        ]
+    },
     "users": {
         "columns": [
             {

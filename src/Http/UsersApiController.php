@@ -9,6 +9,7 @@ use Lapis\Audit\AuditLog;
 use Lapis\Auth\Auth;
 use Lapis\Auth\PasswordResetMail;
 use Lapis\Auth\Role;
+use Lapis\Auth\TwoFactor;
 use Lapis\Mail\MailStatus;
 use Tempest\Http\Request;
 use Tempest\Http\Response;
@@ -36,16 +37,17 @@ use function trim;
 use const FILTER_VALIDATE_EMAIL;
 
 /** Editor API of the "Users" and "Log" panels (admins only). */
-// @mago-expect lint:cyclomatic-complexity the editor's user endpoints with their guards (never the last admin, never oneself).
+// @mago-expect lint:cyclomatic-complexity,excessive-parameter-list the editor's user endpoints with their guards (never the last admin, never oneself).
 final readonly class UsersApiController
 {
-    /** The editor API's checks, authentication, the audit log, the mail status and invitation mail. */
+    /** The editor API's checks, authentication, the audit log, the mail status, invitation mail and two-factor. */
     public function __construct(
         private EditorApi $api,
         private Auth $auth,
         private AuditLog $log,
         private MailStatus $mail,
         private PasswordResetMail $resetMail,
+        private TwoFactor $twoFactor,
     ) {}
 
     /** The users, and who is asking. */
@@ -145,6 +147,35 @@ final readonly class UsersApiController
         } catch (InvalidArgumentException $exception) {
             return EditorApi::error($exception->getMessage());
         }
+
+        return new Json(['ok' => true, 'items' => $this->auth->users()]);
+    }
+
+    /** Turns another user's two-factor off (a lost phone and recovery codes); your own is turned off in your account, with your password. */
+    #[Post('/_lapis/api/users/two-factor-reset')]
+    public function resetTwoFactor(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true, ability: 'users');
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $id = EditorApi::int($request, 'id');
+
+        $own = $id === $this->auth->id();
+
+        if ($own) {
+            return EditorApi::error(translate('lapis.http.cannot_reset_own_two_factor'));
+        }
+
+        $known = in_array($id, array_column($this->auth->users(), 'id'), strict: true);
+
+        if (! $known) {
+            return EditorApi::error(translate('lapis.auth.no_such_user'));
+        }
+
+        $this->twoFactor->disable($id, 'two_factor_reset');
 
         return new Json(['ok' => true, 'items' => $this->auth->users()]);
     }
