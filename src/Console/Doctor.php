@@ -36,6 +36,7 @@ use function sprintf;
 use function str_starts_with;
 use function strlen;
 use function Tempest\Clock\now;
+use function Tempest\Container\get;
 use function Tempest\env;
 use function Tempest\EventBus\event;
 use function Tempest\internal_storage_path;
@@ -75,6 +76,7 @@ final readonly class Doctor
             ...$this->files($production),
             ...$this->integrity(),
             ...$this->content($production),
+            ...get(UpdateChecker::class)->checks(),
             ...$event->checks,
         ];
     }
