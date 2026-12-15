@@ -31,7 +31,7 @@ These are the commands Lapis ships, by topic:
 | Migrations | `migrate:status`, `migrate:up`, `migrate:validate`, `migrate:rehash` |
 | Coding agents | `skill:install [--force]` |
 
-Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`). See [Deploying](deploy.md).
+Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and page expiry (`publish:scheduled`) and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`). See [Deploying](deploy.md).
 
 ## Doctor and update checks
 

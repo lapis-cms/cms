@@ -36,7 +36,7 @@ use function ucfirst;
  * Read-only: a template cannot change $page for what renders after it.
  * A changed copy: $page->with(title: '…').
  *
- * @phpstan-type PageRow array{id: int|string, path: string, type: string, title: string, description: string, status: string, sort: int|string, meta: ?string, published_at: ?string, created_at: ?string, updated_at: ?string, locale?: string, translation_group?: ?string, deleted_at?: ?string, deleted_by?: int|string|null}
+ * @phpstan-type PageRow array{id: int|string, path: string, type: string, title: string, description: string, status: string, sort: int|string, meta: ?string, published_at: ?string, created_at: ?string, updated_at: ?string, locale?: string, translation_group?: ?string, deleted_at?: ?string, deleted_by?: int|string|null, unpublish_at?: int|string|null}
  */
 // @mago-expect lint:cyclomatic-complexity,too-many-methods the page record, read by templates through these small accessors.
 final readonly class Page implements JsonSerializable
@@ -59,6 +59,7 @@ final readonly class Page implements JsonSerializable
         public ?string $translationGroup = null,
         public ?string $deletedAt = null,
         public ?int $deletedBy = null,
+        public ?int $unpublishAt = null,
     ) {}
 
     /** @param PageRow $row */
@@ -86,6 +87,7 @@ final readonly class Page implements JsonSerializable
             translationGroup: $row['translation_group'] ?? null,
             deletedAt: $row['deleted_at'] ?? null,
             deletedBy: null === $deletedBy ? null : (int) $deletedBy,
+            unpublishAt: null === ($row['unpublish_at'] ?? null) ? null : (int) $row['unpublish_at'],
         );
     }
 
@@ -132,6 +134,7 @@ final readonly class Page implements JsonSerializable
             translationGroup: $translationGroup ?? $this->translationGroup,
             deletedAt: $this->deletedAt,
             deletedBy: $this->deletedBy,
+            unpublishAt: $this->unpublishAt,
         );
     }
 
@@ -276,6 +279,7 @@ final readonly class Page implements JsonSerializable
             'updatedAt' => $this->updatedAt,
             'deletedAt' => $this->deletedAt,
             'deletedBy' => $this->deletedBy,
+            'unpublishAt' => $this->unpublishAt,
         ];
     }
 }

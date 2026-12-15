@@ -17,6 +17,14 @@ export function pagePanel() {
     const image = imageInput(page.meta?.image ?? '');
     const published = h('input', { type: 'checkbox', checked: page.status === 'published' });
 
+    // Scheduled unpublish: local time in the input, unix seconds on the wire.
+    const toLocalInput = (unix) => (unix ? new Date(unix * 1000 - new Date(unix * 1000).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
+    const unpublishAt = h('input', { type: 'datetime-local', class: 'lp-input', value: toLocalInput(page.unpublishAt), 'aria-label': t('lapis.editor.unpublish_at') });
+    const unpublishClear = h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', type: 'button', onclick: () => { unpublishAt.value = ''; } }, t('lapis.editor.cancel_schedule'));
+    const unpublishField = page.id && !isStaticPage()
+        ? field(t('lapis.editor.unpublish_at'), h('div', { class: 'lp-action-row' }, unpublishAt, unpublishClear), t('lapis.editor.unpublish_at_help'))
+        : null;
+
     const meta = page.meta ?? {};
     const seoTitle = h('input', { class: 'lp-input', value: meta.seo_title ?? '', placeholder: page.title });
     const ogTitle = h('input', { class: 'lp-input', value: meta.og_title ?? '', placeholder: t('lapis.editor.if_empty_seo_title') });
@@ -56,6 +64,11 @@ export function pagePanel() {
         }
 
         try {
+            if (unpublishField && unpublishAt.value !== toLocalInput(page.unpublishAt)) {
+                const at = unpublishAt.value ? Math.floor(new Date(unpublishAt.value).getTime() / 1000) : null;
+                await api('schedule', { scope: `page:${page.id}`, at, action: 'unpublish' });
+            }
+
             const payload = { id: page.id, path: page.path, changes };
             if (isMultilingual()) payload.locale = page.locale;
             const result = await api('page', payload);
@@ -299,6 +312,7 @@ export function pagePanel() {
         field(t('lapis.editor.description'), description),
         field(t('lapis.editor.sharing_image'), image.element),
         h('label', { class: 'lp-check' }, published, t('lapis.editor.public_visible_visitors')),
+        unpublishField,
         h('label', { class: 'lp-check' }, inMenu, t('lapis.editor.show_in_menu')),
         field(t('lapis.editor.menu_label'), menuLabel, t('lapis.editor.if_empty_page_title_order')),
         translationsSection(),

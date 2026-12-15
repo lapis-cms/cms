@@ -466,6 +466,13 @@
                 "pk": 0
             },
             {
+                "name": "unpublish_at",
+                "type": "INTEGER",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
                 "name": "updated_at",
                 "type": "TEXT",
                 "notnull": true,
