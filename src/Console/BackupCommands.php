@@ -39,6 +39,7 @@ use function substr;
 final readonly class BackupCommands
 {
     /** The console, backup service, site paths, configuration (backupOffsite), log, and error notifier. */
+    // @mago-expect lint:excessive-parameter-list DI services injected by Tempest.
     public function __construct(
         private Console $console,
         private BackupService $backups,
