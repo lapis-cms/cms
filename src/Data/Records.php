@@ -13,6 +13,7 @@ use Lapis\Validation\ValueType;
 use Tempest\Support\Paginator\PaginatedData;
 use Tempest\Support\Paginator\Paginator;
 
+use function array_diff;
 use function array_fill;
 use function array_filter;
 use function array_intersect_key;
@@ -20,22 +21,36 @@ use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_push;
+use function array_reverse;
 use function array_values;
 use function count;
+use function fgetcsv;
+use function fopen;
+use function fputcsv;
 use function func_num_args;
+use function fwrite;
 use function implode;
 use function in_array;
 use function is_array;
 use function is_bool;
 use function is_float;
 use function is_int;
+use function is_numeric;
 use function is_scalar;
 use function is_string;
 use function json_decode;
 use function json_encode;
 use function max;
+use function preg_match;
+use function preg_replace;
+use function rewind;
+use function str_starts_with;
+use function stream_get_contents;
+use function strpos;
 use function strtolower;
 use function strtoupper;
+use function substr;
+use function substr_count;
 use function Tempest\EventBus\event;
 use function Tempest\Intl\translate;
 use function trim;
@@ -403,6 +418,142 @@ final class Records
         [$scope, $bindings] = $this->scope();
         $this->db->run("DELETE FROM {$this->from()} WHERE id = ?" . (null === $scope ? '' : " AND {$scope}"), [$id, ...$bindings]);
         event(new DataChanged($this->table->name, $id, 'deleted', $before));
+    }
+
+    /**
+     * The table as CSV for spreadsheets (UTF-8 with BOM, semicolons like the
+     * submissions export): one column per field, named as in the definition so
+     * the file imports again (importCsv()). Text starting like a formula is
+     * neutralized with a leading apostrophe, which importCsv() takes off.
+     */
+    public function exportCsv(): string
+    {
+        $out = fopen('php://temp', mode: 'r+');
+        fwrite($out, data: "\xEF\xBB\xBF");
+        fputcsv($out, array_keys($this->table->columns), separator: ';', enclosure: '"', escape: '');
+
+        // shortcut: all rows in memory, fine for editor-sized tables; stream in pages for huge ones.
+        foreach ($this->table->sortable ? $this->get() : array_reverse($this->get()) as $row) {
+            fputcsv(
+                $out,
+                array_map(static fn (string $name): string => self::csvCell($row[$name] ?? null), array_keys($this->table->columns)),
+                separator: ';',
+                enclosure: '"',
+                escape: '',
+            );
+        }
+
+        rewind($out);
+
+        return (string) stream_get_contents($out);
+    }
+
+    /**
+     * Adds the rows of a CSV (UTF-8, with or without BOM, `;` or `,`) whose
+     * first row names the columns; unknown columns are ignored. All or nothing:
+     * when any row is invalid (or $dryRun) nothing is stored. Row numbers are
+     * the spreadsheet's (the header is row 1).
+     *
+     * @return array{imported: int, errors: list<array{row: int, errors: array<string, string>}>, ignored: list<string>} imported: rows stored (or that would be, for $dryRun)
+     *
+     * @throws InvalidArgumentException no column of the table in the header
+     */
+    // @mago-expect lint:no-boolean-flag-parameter,halstead a dry-run flag, like the console option; one pass over the CSV: header, rows, validation and rollback.
+    public function importCsv(string $csv, bool $dryRun = false): array
+    {
+        $csv = str_starts_with($csv, "\xEF\xBB\xBF") ? substr($csv, offset: 3) : $csv;
+        $lineEnd = strpos($csv, needle: "\n");
+        $firstLine = false === $lineEnd ? $csv : substr($csv, offset: 0, length: $lineEnd);
+        $separator = substr_count($firstLine, needle: ';') > substr_count($firstLine, needle: ',') ? ';' : ',';
+
+        $in = fopen('php://temp', mode: 'r+');
+        fwrite($in, data: $csv);
+        rewind($in);
+
+        $header = array_map(static fn (?string $name): string => trim((string) $name), self::csvLine($in, $separator));
+        $known = array_filter($header, fn (string $name): bool => array_key_exists($name, $this->table->columns));
+
+        if ([] === $known) {
+            throw new InvalidArgumentException(translate('lapis.data.csv_no_known_columns'));
+        }
+
+        $ignored = array_values(array_filter(array_diff($header, $known), static fn (string $name): bool => '' !== $name));
+        $imported = 0;
+        $errors = [];
+
+        try {
+            $this->db->transaction(
+                /** @throws DataValidationFailed */ function () use ($in, $separator, $known, $dryRun, &$imported, &$errors): void {
+                    for ($row = 2;; $row++) {
+                        $cells = self::csvLine($in, $separator);
+
+                        if ([] === $cells) {
+                            break; // the end
+                        }
+
+                        if ([null] === $cells) {
+                            continue; // a blank line
+                        }
+
+                        $input = [];
+
+                        foreach ($known as $i => $name) {
+                            // Undo the formula guard of exportCsv().
+                            $input[$name] = preg_replace("/^'(?=[=+\\-@\t\r])/", replacement: '', subject: $cells[$i] ?? '');
+                        }
+
+                        try {
+                            $this->create($input);
+                            $imported++;
+                        } catch (DataValidationFailed $failure) {
+                            $errors[] = ['row' => $row, 'errors' => $failure->errors];
+                        }
+                    }
+
+                    // Rolls the rows back: nothing is stored unless every row is.
+                    if ([] !== $errors || $dryRun) {
+                        throw new DataValidationFailed([]);
+                    }
+                },
+            );
+        } catch (DataValidationFailed) {
+            $imported = [] === $errors ? $imported : 0;
+        }
+
+        return ['imported' => $imported, 'errors' => $errors, 'ignored' => $ignored];
+    }
+
+    /**
+     * A value as a spreadsheet cell: no formulas (a leading apostrophe), but
+     * numbers such as -5 stay as they are.
+     *
+     * @pure
+     */
+    private static function csvCell(mixed $value): string
+    {
+        $text = match (true) {
+            is_bool($value) => $value ? '1' : '0',
+            is_scalar($value) => (string) $value,
+            default => '',
+        };
+
+        $formula = 1 === preg_match('/^[=+\-@\t\r]/', $text);
+        $number = is_numeric($text);
+
+        return $formula && ! $number ? "'{$text}" : $text;
+    }
+
+    /**
+     * The next line of a CSV; [] at the end.
+     *
+     * @param resource $in
+     * @return list<?string>
+     */
+    private static function csvLine(mixed $in, string $separator): array
+    {
+        $line = fgetcsv($in, separator: $separator, enclosure: '"', escape: '');
+
+        return false === $line ? [] : array_values(array_map(static fn (mixed $cell): ?string => is_string($cell) ? $cell : null, $line));
     }
 
     /** @param list<int> $ids */

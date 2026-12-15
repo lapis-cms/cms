@@ -92,6 +92,7 @@ To build a page for every record, use a [loader](page-functions.md#loaders-and-d
 
 Editors find the tables in the toolbar under Data. They can list, search, filter and order the records, and edit them in a form made from the definition, with errors shown per field. Tables with `Select`, `Toggle` or `Date` columns automatically show filter controls above the list (option dropdowns, All/Yes/No toggles and date ranges), with ordering paused while search or filters are active.
 
+- **CSV**: the Data panel has Export CSV and Import CSV buttons for the open table, and the console has `./lapis data:export <table> [--output=file.csv]` and `./lapis data:import <table> <file.csv> [--dry-run]`. The file is UTF-8 (a BOM is fine) with `;` or `,` between the cells, and its first row names the columns as in the definition (unknown ones are ignored). Every row goes through the column validation, so an import is all or nothing: if a row is invalid, nothing is stored and the errors come with their row numbers (`--dry-run` only checks). An import adds rows, it never changes or deletes existing ones, and the web upload takes 5 MB at most. In an export, text that starts like a spreadsheet formula (`=`, `+`, `-`, `@`) gets a leading `'`, which the import takes off again.
 - `./lapis backup` includes the tables.
 - A change to a record empties the page cache, so pages show the new data at once.
 - In tests, `$this->table('products')->create([...])` adds records.

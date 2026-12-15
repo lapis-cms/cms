@@ -71,6 +71,7 @@ lapis:
     no_such_record: "Nincs ilyen rekord."
     too_long: "Túl hosszú."
     value_already_taken: "Már van ilyen érték."
+    csv_no_known_columns: "Az első sornak a tábla legalább egy oszlopát meg kell neveznie."
   editor:
     about_us: "rolunk"
     account: "Fiók"
@@ -542,6 +543,9 @@ lapis:
     yes: "Igen"
     you: "te"
     your_version: "A te változatod"
+    import_csv: "CSV importálása"
+    csv_imported: "{$count} sor importálva."
+    csv_row_error: "{$row}. sor: {$message} Nem történt importálás."
   forms:
     all_submissions_on_site_after: "Az összes beküldés: az oldalon, belépés után, a Beküldések panelen."
     at_most_max_characters: "Legfeljebb {$max} karakter lehet."
@@ -604,6 +608,8 @@ lapis:
     two_factor_code_wrong: "Ez a kód nem jó. Nézd meg a hitelesítő alkalmazásban: 30 másodpercenként változik."
     two_passwords_not_match: "A két jelszó nem egyezik."
     user_already_exists: "Ez a felhasználó már létezik."
+    csv_has_errors: "Nem történt importálás: néhány sor hibás."
+    csv_too_large: "A CSV túl nagy (legfeljebb 5 MB)."
   middleware:
     back_soon: "Hamarosan visszajövünk."
     maintenance: "Karbantartás"

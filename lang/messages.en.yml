@@ -71,6 +71,7 @@ lapis:
     no_such_record: "No such record."
     too_long: "Too long."
     value_already_taken: "This value is already taken."
+    csv_no_known_columns: "The first row must name at least one column of the table."
   editor:
     about_us: "about-us"
     account: "Account"
@@ -618,6 +619,13 @@ lapis:
     yes: "Yes"
     you: "you"
     your_version: "Your version"
+    import_csv: "Import CSV"
+    csv_imported: |
+      .input {$count :number}
+      .match $count
+        one {{{$count} row imported.}}
+        * {{{$count} rows imported.}}
+    csv_row_error: "Row {$row}: {$message} Nothing was imported."
   forms:
     all_submissions_on_site_after: "All submissions: on the site, after signing in, in the Submissions panel."
     at_most_max_characters: "At most {$max} characters."
@@ -680,6 +688,8 @@ lapis:
     two_factor_code_wrong: "That code is not right. Check the code in your authenticator app: it changes every 30 seconds."
     two_passwords_not_match: "The two passwords do not match."
     user_already_exists: "This user already exists."
+    csv_has_errors: "Nothing was imported: some rows are invalid."
+    csv_too_large: "The CSV is too large (5 MB at most)."
   middleware:
     back_soon: "We will be back soon."
     maintenance: "Maintenance"
