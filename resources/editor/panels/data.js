@@ -6,6 +6,8 @@ import { settingControl } from '../controls.js';
 import { api, debounce, field, h, htmlToText, icon, t } from '../core.js';
 import { autofocus, panelShell, toast } from '../shell.js';
 
+const FILTER_TYPES = new Set(['select', 'toggle', 'date']);
+
 export function dataPanel() {
     const body = h('div', { class: 'lp-data' });
     const tabs = h('div', { class: 'lp-tabs', role: 'tablist' });
@@ -14,6 +16,11 @@ export function dataPanel() {
     let tables = [];
     let table = null;
     let query = '';
+    let filters = {};
+
+    const hasActiveFilters = () => Object.values(filters).some((v) => (
+        v && typeof v === 'object' ? Boolean(v.from || v.to) : Boolean(v)
+    ));
 
     const valueText = (column, value) => {
         if (value === null || value === undefined || value === '') return '–';
@@ -26,18 +33,26 @@ export function dataPanel() {
     const list = async () => {
         tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.table === table.name)));
         const search = h('input', { class: 'lp-input', type: 'search', placeholder: t('lapis.editor.search_ellipsis'), value: query, 'aria-label': t('lapis.editor.search') });
-        const rows = h('ul', { class: 'lp-records lp-list' }, h('li', { class: 'lp-empty' }, t('lapis.editor.loading')));
-        const more = h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', hidden: true }, t('lapis.editor.earlier_entries'));
-        body.replaceChildren(search, rows, more);
-        foot.replaceChildren(h('span', { class: 'lp-spacer' }), h('button', { class: 'lp-btn lp-btn-primary', onclick: () => edit(null) }, icon('plus'), t('lapis.editor.new')));
+        const clearFilters = h('button', { class: 'lp-btn lp-btn-secondary lp-data-clear', type: 'button', hidden: !hasActiveFilters() }, icon('x'), t('lapis.editor.clear_filters'));
+        const searchRow = h('div', { class: 'lp-data-search' }, search, clearFilters);
+        const filterable = table.columns.filter((c) => FILTER_TYPES.has(c.type));
+        const resetControls = [];
+        const syncClear = () => { clearFilters.hidden = !hasActiveFilters(); };
 
         let page = 1;
         let loaded = [];
         let hasNext = false;
 
+        const rows = h('ul', { class: 'lp-records lp-list' }, h('li', { class: 'lp-empty' }, t('lapis.editor.loading')));
+        const more = h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', hidden: true }, t('lapis.editor.earlier_entries'));
+
         const renderRows = () => {
             const second = table.columns.find((c) => c.name !== table.title && ['text', 'integer', 'decimal', 'select', 'date'].includes(c.type));
-            const canReorder = table.sortable && !query && !hasNext;
+            const filtered = hasActiveFilters();
+            const canReorder = table.sortable && !query && !filtered && !hasNext;
+            const emptyText = filtered
+                ? t('lapis.editor.no_records_match_filters')
+                : (query ? t('lapis.editor.no_results') : t('lapis.editor.no_records_yet_add_one'));
             rows.replaceChildren(...(loaded.length ? loaded.map((record, i) => h('li', {},
                 h('button', { class: 'lp-record', type: 'button', onclick: () => edit(record) },
                     h('strong', {}, valueText(null, record[table.title]) || `#${record.id}`),
@@ -45,7 +60,7 @@ export function dataPanel() {
                 ),
                 canReorder ? h('button', { class: 'lp-btn lp-icon-btn', type: 'button', title: t('lapis.editor.move_up'), 'aria-label': t('lapis.editor.move_up'), disabled: i === 0, onclick: () => move(loaded, i, -1) }, h('span', { 'aria-hidden': 'true' }, '↑')) : null,
                 canReorder ? h('button', { class: 'lp-btn lp-icon-btn', type: 'button', title: t('lapis.editor.move_down'), 'aria-label': t('lapis.editor.move_down'), disabled: i === loaded.length - 1, onclick: () => move(loaded, i, 1) }, h('span', { 'aria-hidden': 'true' }, '↓')) : null,
-            )) : [h('li', { class: 'lp-empty' }, query ? t('lapis.editor.no_results') : t('lapis.editor.no_records_yet_add_one'))]));
+            )) : [h('li', { class: 'lp-empty' }, emptyText)]));
         };
 
         const load = async (append = false) => {
@@ -54,8 +69,20 @@ export function dataPanel() {
                 more.hidden = true;
                 rows.replaceChildren(h('li', { class: 'lp-empty' }, t('lapis.editor.loading')));
             }
+            const params = new URLSearchParams({ table: table.name, page: String(targetPage) });
+            if (query) params.set('q', query);
+            for (const col of filterable) {
+                const value = filters[col.name];
+                if (!value) continue;
+                if (col.type === 'date' && typeof value === 'object') {
+                    if (value.from) params.set(`filter[${col.name}][from]`, value.from);
+                    if (value.to) params.set(`filter[${col.name}][to]`, value.to);
+                } else if (typeof value === 'string') {
+                    params.set(`filter[${col.name}]`, value);
+                }
+            }
             try {
-                const data = await api(`data/records?table=${encodeURIComponent(table.name)}&q=${encodeURIComponent(query)}&page=${targetPage}`);
+                const data = await api(`data/records?${params}`);
                 page = data.pagination.current_page ?? targetPage;
                 hasNext = Boolean(data.pagination.has_next);
                 loaded = append ? [...loaded, ...data.data] : [...data.data];
@@ -72,12 +99,96 @@ export function dataPanel() {
             }
         };
 
+        const filterControls = filterable.map((col) => {
+            if (col.type === 'select') {
+                const current = typeof filters[col.name] === 'string' ? filters[col.name] : '';
+                const select = h('select', {
+                    class: 'lp-select',
+                    onchange: () => {
+                        if (select.value) filters[col.name] = select.value;
+                        else delete filters[col.name];
+                        syncClear();
+                        load(false);
+                    },
+                },
+                    h('option', { value: '' }, t('lapis.editor.all')),
+                    ...Object.entries(col.options ?? {}).map(([v, l]) => h('option', { value: v, selected: String(v) === current }, l)),
+                );
+                resetControls.push(() => { select.value = ''; });
+                return h('label', { class: 'lp-data-filter' }, h('span', { class: 'lp-label' }, col.label), select);
+            }
+
+            if (col.type === 'toggle') {
+                const current = typeof filters[col.name] === 'string' ? filters[col.name] : '';
+                const select = h('select', {
+                    class: 'lp-select',
+                    onchange: () => {
+                        if (select.value) filters[col.name] = select.value;
+                        else delete filters[col.name];
+                        syncClear();
+                        load(false);
+                    },
+                },
+                    h('option', { value: '' }, t('lapis.editor.all')),
+                    h('option', { value: '1', selected: current === '1' }, t('lapis.editor.yes')),
+                    h('option', { value: '0', selected: current === '0' }, t('lapis.editor.no')),
+                );
+                resetControls.push(() => { select.value = ''; });
+                return h('label', { class: 'lp-data-filter' }, h('span', { class: 'lp-label' }, col.label), select);
+            }
+
+            const range = filters[col.name] && typeof filters[col.name] === 'object' ? filters[col.name] : {};
+            const groupLabelId = `lp-df-${table.name}-${col.name}`;
+            const updateDate = () => {
+                const next = {};
+                if (from.value) next.from = from.value;
+                if (to.value) next.to = to.value;
+                if (next.from || next.to) filters[col.name] = next;
+                else delete filters[col.name];
+                syncClear();
+                load(false);
+            };
+            const from = h('input', {
+                class: 'lp-input',
+                type: 'date',
+                value: range.from ?? '',
+                'aria-label': `${col.label}: ${t('lapis.editor.date_from')}`,
+                onchange: updateDate,
+            });
+            const to = h('input', {
+                class: 'lp-input',
+                type: 'date',
+                value: range.to ?? '',
+                'aria-label': `${col.label}: ${t('lapis.editor.date_to')}`,
+                onchange: updateDate,
+            });
+            resetControls.push(() => { from.value = ''; to.value = ''; });
+            return h('div', { class: 'lp-data-filter lp-data-filter-date', role: 'group', 'aria-labelledby': groupLabelId },
+                h('span', { class: 'lp-label', id: groupLabelId }, col.label),
+                h('div', { class: 'lp-data-date-range' },
+                    h('div', { class: 'lp-input-prefix' }, h('span', { 'aria-hidden': 'true' }, t('lapis.editor.date_from')), from),
+                    h('div', { class: 'lp-input-prefix' }, h('span', { 'aria-hidden': 'true' }, t('lapis.editor.date_to')), to),
+                ),
+            );
+        });
+
+        const filterBar = filterControls.length ? h('div', { class: 'lp-data-filters' }, ...filterControls) : null;
+        body.replaceChildren(...[searchRow, filterBar, rows, more].filter(Boolean));
+        foot.replaceChildren(h('span', { class: 'lp-spacer' }), h('button', { class: 'lp-btn lp-btn-primary', onclick: () => edit(null) }, icon('plus'), t('lapis.editor.new')));
+
         const move = async (items, i, delta) => {
             const ids = items.map((r) => r.id);
             [ids[i], ids[i + delta]] = [ids[i + delta], ids[i]];
             try { await api('data/reorder', { table: table.name, ids }); await load(false); } catch (e) { toast(e.message, 'error'); }
         };
 
+        clearFilters.addEventListener('click', () => {
+            filters = {};
+            resetControls.forEach((reset) => reset());
+            syncClear();
+            search.focus();
+            load(false);
+        });
         more.addEventListener('click', () => load(true));
         search.addEventListener('input', debounce(() => { query = search.value.trim(); load(false); }, 250));
         load(false);
@@ -147,7 +258,7 @@ export function dataPanel() {
         body.replaceChildren(h('p', { class: 'lp-empty' }, t('lapis.editor.loading')));
         api('data').then((data) => {
             tables = data.items;
-            tabs.replaceChildren(...tables.map((item) => h('button', { type: 'button', role: 'tab', 'data-table': item.name, onclick: () => { table = item; query = ''; list(); } }, item.label)));
+            tabs.replaceChildren(...tables.map((item) => h('button', { type: 'button', role: 'tab', 'data-table': item.name, onclick: () => { table = item; query = ''; filters = {}; list(); } }, item.label)));
             tabs.hidden = tables.length < 2;
             const section = location.pathname.split('/').filter(Boolean)[0] ?? '';
             table = tables.find((item) => item.name === section) ?? tables[0];

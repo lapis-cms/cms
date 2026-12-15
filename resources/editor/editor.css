@@ -548,6 +548,7 @@ button { cursor: pointer; }
     .lp-redirect-form { grid-template-columns: 1fr; }
     .lp-redirect-form select { grid-column: auto; }
     .lp-panel-foot > .lp-help { flex: 1 1 100%; }
+    .lp-data-date-range { grid-template-columns: 1fr; }
 }
 
 /* page list */
@@ -1393,6 +1394,24 @@ button { cursor: pointer; }
 /* ---------- Data tables ---------- */
 
 .lp-data { display: grid; gap: 10px; }
+
+.lp-data-search { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.lp-data-search .lp-input { flex: 1 1 180px; min-width: 0; }
+
+.lp-data-clear { flex: none; height: 38px; }
+
+.lp-data-filters { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: end; }
+
+.lp-data-filter { display: grid; gap: 4px; flex: 1 1 150px; min-width: 0; }
+
+.lp-data-filter-date { flex: 2 1 300px; }
+
+.lp-data-date-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+
+.lp-data-date-range .lp-input-prefix span { padding-left: 10px; font-size: 12.5px; white-space: nowrap; }
+
+.lp-data-date-range .lp-input-prefix .lp-input { padding: 0 8px 0 6px; min-width: 0; }
 
 .lp-records { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 

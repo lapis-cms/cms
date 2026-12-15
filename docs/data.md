@@ -63,7 +63,7 @@ $products = $cms->data('products')
     ->get();
 ```
 
-It also has `->whereIn($column, $values)`, `->search($q)`, `->limit($n)`, `->offset($n)`, `->first()`, `->count()`, `->paginate(page: 2, perPage: 12)`, `->find($id)` and `->findBy('slug', $slug)`. `->where()` accepts `=`, `!=`, `<`, `>`, `<=`, `>=` and `like`, and `null` checks `IS NULL` or `IS NOT NULL`. To write from PHP, use `->create([...])`, `->update($id, [...])`, `->delete($id)` and `->reorder($ids)`. Only the columns of the definition are accepted, so it is safe to pass user input to it. Every call returns a new query, so one can be the base of several:
+It also has `->whereIn($column, $values)`, `->search($q)`, `->filter($filters)`, `->limit($n)`, `->offset($n)`, `->first()`, `->count()`, `->paginate(page: 2, perPage: 12)`, `->find($id)` and `->findBy('slug', $slug)`. `->where()` accepts `=`, `!=`, `<`, `>`, `<=`, `>=` and `like`, and `null` checks `IS NULL` or `IS NOT NULL`. `->filter($filters)` filters by `Select`, `Toggle` and `Date` columns (accepting values such as `['category' => 'yoga', 'available' => true]` or date ranges `['day' => ['from' => '2026-01-01', 'to' => '2026-12-31']]`) and ignores unknown or non-filterable columns, so `$cms->query('filter')` can be passed straight in. To write from PHP, use `->create([...])`, `->update($id, [...])`, `->delete($id)` and `->reorder($ids)`. Only the columns of the definition are accepted, so it is safe to pass user input to it. Every call returns a new query, so one can be the base of several:
 
 ```php
 $available = $cms->data('products')->where('available', true);
@@ -79,6 +79,7 @@ use Lapis\Routing\Get;
 
 $load = #[Get] fn ($cms) => ['products' => $cms->data('products')
     ->search($cms->query('q'))
+    ->filter($cms->query('filter'))
     ->paginate(page: (int) $cms->query('page', 1), perPage: 12)];
 ?>
 <article :foreach="$products->data as $product">{{ $product['name'] }}</article>
@@ -89,7 +90,7 @@ To build a page for every record, use a [loader](page-functions.md#loaders-and-d
 
 ## Editing and keeping the data
 
-Editors find the tables in the toolbar under Data. They can list, search and order the records, and edit them in a form made from the definition, with errors shown per field.
+Editors find the tables in the toolbar under Data. They can list, search, filter and order the records, and edit them in a form made from the definition, with errors shown per field. Tables with `Select`, `Toggle` or `Date` columns automatically show filter controls above the list (option dropdowns, All/Yes/No toggles and date ranges), with ordering paused while search or filters are active.
 
 - `./lapis backup` includes the tables.
 - A change to a record empties the page cache, so pages show the new data at once.

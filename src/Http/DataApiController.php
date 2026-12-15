@@ -61,7 +61,7 @@ final readonly class DataApiController
         ))]);
     }
 
-    /** A page of a table's rows, searched and sorted. */
+    /** A page of a table's rows, searched, filtered and sorted. */
     #[Get('/_lapis/api/data/records')]
     public function list(Request $request): Response
     {
@@ -71,7 +71,7 @@ final readonly class DataApiController
             return $denied;
         }
 
-        $records = $this->recordsOf((string) ($request->query['table'] ?? ''));
+        $records = $this->recordsOf(EditorApi::string($request, 'table'));
 
         if (null === $records) {
             return EditorApi::error(translate('lapis.http.no_such_data_table'), Status::NOT_FOUND);
@@ -79,8 +79,9 @@ final readonly class DataApiController
 
         return new Json(
             $records
-                ->search((string) ($request->query['q'] ?? ''))
-                ->paginate((int) ($request->query['page'] ?? 1), 50)
+                ->search(EditorApi::string($request, 'q'))
+                ->filter(EditorApi::array($request, 'filter'))
+                ->paginate(EditorApi::int($request, 'page', 1), 50)
                 ->toArray(),
         );
     }

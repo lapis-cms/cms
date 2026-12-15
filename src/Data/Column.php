@@ -90,6 +90,16 @@ abstract class Column
         return in_array($this->type, ['text', 'textarea', 'richtext', 'slug', 'email'], strict: true);
     }
 
+    /**
+     * @internal Whether Records::filter() and the Data panel filter by this column.
+     *
+     * @mutation-free
+     */
+    public function isFilterable(): bool
+    {
+        return in_array($this->type, ['select', 'toggle', 'date'], strict: true);
+    }
+
     /** @return array{0: mixed, 1: ?string} [clean value, error] */
     public function clean(mixed $raw): array
     {
