@@ -37,7 +37,31 @@ final class BlogTest extends LapisTestCase
 }
 ```
 
-Helpers: `page()`, `globals()`, `settings()`, `upload()`, `image()`, `variantSize()`, `useImage()`, `imageTag()`, `table()`, `actingAsEditor(role: Role::Editor)` (an admin by default), `asGuest()`, `withEditMode()`, `visit()`, `htmx()`, `attemptLogin()`, `api()`, `renderBlock()`, `editorState()`, `fakeHttp()` (import map downloads without network), `fakeMail()`, `formToken()`, `$siteRoot` (a site outside the working directory), `$copySite = true` (when the test writes the site's files). Assertions: `assertBlock()`, `assertDraft()`, `assertPublished()`, `assertVariant()`, `assertPluginLoaded()`, `assertRouteResolves()`, `assertRouteMissing()`, `assertSeeEditor()`, `assertDontSeeEditor()`, `assertCached()`, `assertNotCached()`, `assertSeeText()`, `assertDontSeeText()`, `assertHeaderContains()`.
+Helpers: `page()`, `globals()`, `settings()`, `upload()`, `image()`, `variantSize()`, `useImage()`, `imageTag()`, `table()`, `actingAsEditor(role: Role::Editor)` (an admin by default), `asGuest()`, `withEditMode()`, `visit()`, `htmx()`, `attemptLogin()`, `submitForm()`, `api()`, `renderBlock()`, `editorState()`, `fakeHttp()` (import map downloads without network), `fakeMail()`, `formToken()`, `$siteRoot` (a site outside the working directory), `$copySite = true` (when the test writes the site's files). Assertions: `assertBlock()`, `assertDraft()`, `assertPublished()`, `assertVariant()`, `assertPluginLoaded()`, `assertRouteResolves()`, `assertRouteMissing()`, `assertSeeEditor()`, `assertDontSeeEditor()`, `assertCached()`, `assertNotCached()`, `assertSeeText()`, `assertDontSeeText()`, `assertHeaderContains()`, `assertFormSubmitted()`, `assertFormNotSubmitted()`, `assertSubmissionCount()`, `assertRecordExists()`, `assertRecordMissing()`, `assertRecordCount()`.
+
+Forms and data tables have dedicated helpers so tests do not need to assemble spam tokens or query repositories by hand:
+
+```php
+public function test_contact_form_and_products(): void
+{
+    $this->submitForm('contact', [
+        'name' => 'Ada',
+        'email' => 'ada@example.com',
+        'topic' => 'question',
+        'message' => 'Hello!',
+        'privacy' => '1',
+    ], from: '/contact')->assertRedirect('/contact?form=contact#form-contact');
+
+    $this->assertFormSubmitted('contact', ['email' => 'ada@example.com'])
+        ->assertSubmissionCount('contact', 1);
+
+    $this->table('products')->create(['name' => 'Yoga Pass', 'price' => 12_000]);
+
+    $this->assertRecordExists('products', ['slug' => 'yoga-pass', 'available' => true])
+        ->assertRecordMissing('products', ['slug' => 'other'])
+        ->assertRecordCount('products', 1);
+}
+```
 
 ## Testing Lapis itself
 

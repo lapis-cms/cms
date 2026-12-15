@@ -18,6 +18,7 @@ use Lapis\Content\PageRepository;
 use Lapis\Data\Records;
 use Lapis\Database\Db;
 use Lapis\Forms\SpamGuard;
+use Lapis\Forms\Submissions;
 use Lapis\Http\PageCache;
 use Lapis\Kernel\Configuration;
 use Lapis\Kernel\DiscoveryLocations;
@@ -46,6 +47,7 @@ use Tempest\Http\Upload;
 use Tempest\Mail\Mailer;
 use Tempest\Mail\Testing\TestingMailer;
 
+use function array_any;
 use function array_filter;
 use function array_key_exists;
 use function array_map;
@@ -75,6 +77,7 @@ use function is_file;
 use function is_string;
 use function json_decode;
 use function json_encode;
+use function ltrim;
 use function md5;
 use function mkdir;
 use function ob_get_clean;
@@ -84,8 +87,10 @@ use function preg_match;
 use function preg_match_all;
 use function random_bytes;
 use function rawurldecode;
+use function rawurlencode;
 use function rtrim;
 use function str_contains;
+use function str_starts_with;
 use function strlen;
 use function substr;
 use function sys_get_temp_dir;
@@ -560,6 +565,29 @@ abstract class LapisTestCase extends IntegrationTest
         return $this->http->post(EditorInjector::PREFIX . '/login', ['email' => $email, 'password' => $password, 'redirect' => $redirect]);
     }
 
+    /**
+     * Submits a form (with a valid spam token and empty honeypot) as a visitor would.
+     *
+     * @param array<string, mixed> $fields
+     * @param array<string, string> $headers
+     */
+    protected function submitForm(string $formName, array $fields = [], string $from = '/', array $headers = []): TestResponseHelper
+    {
+        $referer = str_starts_with($from, 'http://') || str_starts_with($from, 'https://')
+            ? $from
+            : 'https://example.test/' . ltrim($from, characters: '/');
+
+        return $this->http->post(
+            '/_lapis/forms/' . rawurlencode($formName),
+            [...$this->formToken(), ...$fields],
+            headers: [
+                'Host' => 'example.test',
+                'Referer' => $referer,
+                ...$headers,
+            ],
+        );
+    }
+
     /** The editor API as the signed-in editor (token included). */
     protected function api(): ApiClient
     {
@@ -719,7 +747,132 @@ abstract class LapisTestCase extends IntegrationTest
         return $this;
     }
 
+    /**
+     * A submission for $formName was stored (and, when $matching is given, at least one matches every field => value).
+     *
+     * @param array<string, mixed>|null $matching
+     */
+    protected function assertFormSubmitted(string $formName, ?array $matching = null): self
+    {
+        $submissions = $this->container->get(Submissions::class)->list($formName, limit: 500);
+
+        $this->assertNotEmpty($submissions, "Form '{$formName}' has no submissions.");
+
+        if (null !== $matching && [] !== $matching) {
+            $matched = array_any(
+                $submissions,
+                /** @param array{id: int, form: string, data: array<array-key, mixed>, created_at: string, read: bool} $submission */
+                static fn (array $submission): bool => self::matchesArray($submission['data'], $matching),
+            );
+
+            $this->assertTrue($matched, "No submission for form '{$formName}' matched the expected fields.");
+        }
+
+        return $this;
+    }
+
+    /** No submission for $formName was stored. */
+    protected function assertFormNotSubmitted(string $formName): self
+    {
+        $actual = $this->container->get(Submissions::class)->counts()[$formName]['total'] ?? 0;
+
+        $this->assertSame(0, $actual, "Expected no submissions for form '{$formName}', found {$actual}.");
+
+        return $this;
+    }
+
+    /** Exactly $expected submissions for $formName were stored. */
+    protected function assertSubmissionCount(string $formName, int $expected): self
+    {
+        $actual = $this->container->get(Submissions::class)->counts()[$formName]['total'] ?? 0;
+
+        $this->assertSame($expected, $actual, "Expected {$expected} submission(s) for form '{$formName}', found {$actual}.");
+
+        return $this;
+    }
+
+    /**
+     * At least one record in data table $table matches all column => value conditions.
+     *
+     * @param array<string, mixed> $where
+     *
+     * @throws InvalidArgumentException no such table or column
+     */
+    protected function assertRecordExists(string $table, array $where): self
+    {
+        $this->assertGreaterThan(0, $this->queryRecords($table, $where)->count(), "No record in table '{$table}' matched the given conditions.");
+
+        return $this;
+    }
+
+    /**
+     * No record in data table $table matches all column => value conditions.
+     *
+     * @param array<string, mixed> $where
+     *
+     * @throws InvalidArgumentException no such table or column
+     */
+    protected function assertRecordMissing(string $table, array $where): self
+    {
+        $this->assertSame(0, $this->queryRecords($table, $where)->count(), "Unexpected record found in table '{$table}' matching the given conditions.");
+
+        return $this;
+    }
+
+    /**
+     * Data table $table has exactly $expected records.
+     *
+     * @throws InvalidArgumentException no such table
+     */
+    protected function assertRecordCount(string $table, int $expected): self
+    {
+        $actual = $this->table($table)->count();
+
+        $this->assertSame($expected, $actual, "Expected {$expected} record(s) in table '{$table}', found {$actual}.");
+
+        return $this;
+    }
+
     // Internals ------------------------------------------------------------
+
+    /**
+     * Builds a Records query filtered by all column => value conditions.
+     *
+     * @param array<string, mixed> $where
+     *
+     * @throws InvalidArgumentException no such table or column
+     */
+    private function queryRecords(string $table, array $where): Records
+    {
+        $query = $this->table($table);
+
+        /** @var mixed $value */
+        foreach ($where as $column => $value) {
+            $query = $query->where($column, $value);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Whether $data contains every key => value pair in $expected (strict comparison).
+     *
+     * @param array<array-key, mixed> $data
+     * @param array<string, mixed> $expected
+     *
+     * @pure
+     */
+    private static function matchesArray(array $data, array $expected): bool
+    {
+        /** @var mixed $value */
+        foreach ($expected as $key => $value) {
+            if (! array_key_exists($key, $data) || $data[$key] !== $value) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /** A fresh block repository, without the singleton's cached rows. */
     private function blocks(): BlockRepository
