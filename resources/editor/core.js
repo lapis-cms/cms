@@ -157,6 +157,30 @@ export async function api(path, body = undefined, { method = body === undefined 
     return data;
 }
 
+let pagesCache = null;
+let pagesCachedAt = 0;
+let pagesPromise = null;
+const PAGES_CACHE_TTL = 30_000;
+
+/** Cached list of site pages for link pickers (refreshes every 30 s). */
+export function fetchPages(force = false) {
+    if (!force && pagesCache && Date.now() - pagesCachedAt < PAGES_CACHE_TTL) {
+        return Promise.resolve(pagesCache);
+    }
+
+    if (!force && pagesPromise) return pagesPromise;
+
+    pagesPromise = api('pages')
+        .then((data) => {
+            pagesCache = Array.isArray(data.items) ? data.items : [];
+            pagesCachedAt = Date.now();
+            return pagesCache;
+        })
+        .finally(() => { pagesPromise = null; });
+
+    return pagesPromise;
+}
+
 export const snapshot = (value) => (value === undefined || value === null ? null : Object.freeze(structuredClone(value)));
 
 let fieldSeq = 0;
@@ -244,9 +268,13 @@ export function cleanPastedHtml(html) {
             }
 
             for (const attr of [...child.attributes]) {
-                if (!(tag === 'A' && attr.name.toLowerCase() === 'href' && isSafeHref(attr.value))) {
-                    child.removeAttribute(attr.name);
-                }
+                const name = attr.name.toLowerCase();
+                if (tag === 'A' && name === 'href' && isSafeHref(attr.value)) continue;
+                if (tag === 'A' && name === 'target' && attr.value === '_blank') continue;
+                child.removeAttribute(attr.name);
+            }
+            if (tag === 'A' && child.getAttribute('target') === '_blank') {
+                child.setAttribute('rel', 'noopener noreferrer');
             }
         }
     };

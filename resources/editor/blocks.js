@@ -3,7 +3,7 @@
  */
 
 import { fieldsPanel, pickImage } from './controls.js';
-import { ApiError, api, cleanPastedHtml, debounce, field, h, htmlToText, icon, isSafeHref, state, t } from './core.js';
+import { ApiError, api, cleanPastedHtml, debounce, fetchPages, field, h, htmlToText, icon, isSafeHref, state, t } from './core.js';
 import { diffBadge, renderDiff } from './diff.js';
 import { showFormatBar } from './format-bar.js';
 import { clearNotice, els, lapis, notice, pluginBlockTypes, setStatus, shadow, toast, trapFocus, ui, updatePending, autofocus } from './shell.js';
@@ -32,7 +32,7 @@ export function editLink(el, value) {
         const href = h('input', { class: 'lp-input', value: value.href, list: 'lp-page-urls', placeholder: t('lapis.editor.page_https') });
         const newTab = h('input', { type: 'checkbox', checked: Boolean(value.newTab) });
         const datalist = h('datalist', { id: 'lp-page-urls' });
-        api('pages').then((d) => datalist.replaceChildren(...d.items.map((p) => h('option', { value: p.url }, p.title)))).catch(() => {});
+        fetchPages().then((items) => datalist.replaceChildren(...items.filter((p) => !p.endpoint).map((p) => h('option', { value: p.url }, p.title)))).catch(() => {});
 
         let picking = false;
         const close = (result) => {

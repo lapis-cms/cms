@@ -151,3 +151,71 @@ test('the format bar fades while typing and comes back with the mouse', async ({
     await page.mouse.move(20, 20);
     await expect(bar).not.toHaveClass(/lp-typing/);
 });
+
+test('rich text links use a searchable page picker popover', async ({ page }) => {
+    await login(page);
+    const body = page.locator('[data-lapis-block="body"]');
+    await typeInto(page, '[data-lapis-block="body"]', 'Read more on the home page');
+    await waitForSaved(page);
+
+    // Select the word "home" inside the richtext block.
+    await body.evaluate((el) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const node = walker.nextNode();
+        const start = node.textContent.indexOf('home');
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, start + 4);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+    });
+
+    await editor(page).locator('.lp-format-text').getByRole('button', { name: 'Link' }).click();
+    const popover = editor(page).locator('.lp-link-popover');
+    await expect(popover).toBeVisible();
+
+    // Pick a page from the searchable page list.
+    const urlInput = popover.locator('input[type=text]');
+    await urlInput.fill('Home');
+    const option = popover.locator('.lp-link-page', { hasText: '/' }).first();
+    await expect(option).toBeVisible();
+    await option.click();
+
+    await expect(popover).toHaveCount(0);
+    const link = body.locator('a');
+    await expect(link).toHaveAttribute('href', '/');
+    await expect(link).toHaveText('home');
+    await waitForSaved(page);
+
+    // Edit the existing link: prefilled URL, enable "Open in a new tab".
+    await link.evaluate((a) => {
+        const range = document.createRange();
+        range.setStart(a.firstChild, 1);
+        range.collapse(true);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+    });
+    await editor(page).locator('.lp-format-text').getByRole('button', { name: 'Link' }).click();
+    await expect(popover).toBeVisible();
+    await expect(urlInput).toHaveValue('/');
+    await popover.locator('input[type=checkbox]').check();
+    await popover.getByRole('button', { name: 'Apply' }).click();
+
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+    // Remove the link via the popover's Remove link button.
+    await link.evaluate((a) => {
+        const range = document.createRange();
+        range.setStart(a.firstChild, 1);
+        range.collapse(true);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+    });
+    await editor(page).locator('.lp-format-text').getByRole('button', { name: 'Link' }).click();
+    await popover.getByRole('button', { name: 'Remove link' }).click();
+    await expect(body.locator('a')).toHaveCount(0);
+});
