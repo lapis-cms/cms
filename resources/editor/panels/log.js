@@ -24,7 +24,21 @@ export function logPanel() {
     const user = h('select', { class: 'lp-select', 'aria-label': t('lapis.editor.who') }, h('option', { value: '' }, t('lapis.editor.everyone')));
     const list = h('ul', { class: 'lp-log-list lp-list' });
     const more = h('button', { class: 'lp-btn lp-btn-secondary', hidden: true }, t('lapis.editor.earlier_entries'));
+    const exportCsv = h('a', { class: 'lp-btn lp-btn-secondary' }, t('lapis.editor.export_csv'));
+    const exportJson = h('a', { class: 'lp-btn lp-btn-secondary' }, t('lapis.editor.export_json'));
     let offset = 0;
+
+    const exportUrl = (format) => {
+        const params = new URLSearchParams({ format });
+        if (action.value) params.set('action', action.value);
+        if (user.value) params.set('user', user.value);
+        return `${state.prefix}/api/log/export?${params}`;
+    };
+
+    const updateExports = () => {
+        exportCsv.href = exportUrl('csv');
+        exportJson.href = exportUrl('json');
+    };
 
     const detail = (item) => {
         if (item.action === 'page.updated' && item.detail) {
@@ -56,7 +70,7 @@ export function logPanel() {
         more.hidden = offset >= data.total;
     };
 
-    const reload = () => { offset = 0; load().catch((e) => toast(e.message, 'error')); };
+    const reload = () => { offset = 0; updateExports(); load().catch((e) => toast(e.message, 'error')); };
     action.addEventListener('change', reload);
     user.addEventListener('change', reload);
     more.addEventListener('click', () => load(true).catch((e) => toast(e.message, 'error')));
@@ -65,5 +79,5 @@ export function logPanel() {
     body.append(h('div', { class: 'lp-log-filters' }, action, user), list, more);
     reload();
 
-    return panelShell(t('lapis.editor.log'), body, null, meta);
+    return panelShell(t('lapis.editor.log'), body, [exportCsv, exportJson], meta);
 }

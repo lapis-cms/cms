@@ -14,6 +14,7 @@ use Lapis\Mail\MailStatus;
 use Tempest\Http\Request;
 use Tempest\Http\Response;
 use Tempest\Http\Responses\Json;
+use Tempest\Http\Responses\Ok;
 use Tempest\Http\Status;
 use Tempest\Router\Get;
 use Tempest\Router\Post;
@@ -23,6 +24,7 @@ use function array_combine;
 use function array_map;
 use function base64_encode;
 use function filter_var;
+use function gmdate;
 use function in_array;
 use function is_scalar;
 use function is_string;
@@ -31,6 +33,7 @@ use function mb_substr;
 use function random_bytes;
 use function rtrim;
 use function strtr;
+use function Tempest\Clock\now;
 use function Tempest\Intl\translate;
 use function trim;
 
@@ -225,6 +228,42 @@ final readonly class UsersApiController
             limit: 50,
             offset: (int) ($request->query['offset'] ?? 0),
         ));
+    }
+
+    /** Exports the audit log as CSV or JSON: ?format=csv|json&user=3&action=page&from=2026-01-01&to=2026-12-31 */
+    #[Get('/_lapis/api/log/export')]
+    public function exportLog(Request $request): Response
+    {
+        $denied = $this->api->deny($request, ability: 'log');
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $format = mb_strtolower(trim((string) ($request->query['format'] ?? 'csv')));
+
+        if (! in_array($format, ['csv', 'json'], strict: true)) {
+            return EditorApi::error(translate('lapis.common.choose_one_options'), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        $user = EditorApi::string($request, 'user');
+        $userId = '' === $user ? null : (int) $user;
+        $action = (string) ($request->query['action'] ?? '');
+        $from = trim((string) ($request->query['from'] ?? ''));
+        $to = trim((string) ($request->query['to'] ?? ''));
+        $date = gmdate('Y-m-d', now()->getTimestamp()->getSeconds());
+
+        if ('json' === $format) {
+            return new Ok($this->log->json($userId, $action, '' === $from ? null : $from, '' === $to ? null : $to))
+                ->addHeader('Content-Type', 'application/json')
+                ->addHeader('Content-Disposition', "attachment; filename=\"audit-log-{$date}.json\"")
+                ->addHeader('Cache-Control', 'private, no-store');
+        }
+
+        return new Ok($this->log->csv($userId, $action, '' === $from ? null : $from, '' === $to ? null : $to))
+            ->addHeader('Content-Type', 'text/csv; charset=utf-8')
+            ->addHeader('Content-Disposition', "attachment; filename=\"audit-log-{$date}.csv\"")
+            ->addHeader('Cache-Control', 'private, no-store');
     }
 
     /** @param array<string, string> $errors */
