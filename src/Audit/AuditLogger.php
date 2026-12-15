@@ -13,6 +13,8 @@ use Lapis\Events\MediaReplaced;
 use Lapis\Events\MediaUploaded;
 use Lapis\Events\PageCreated;
 use Lapis\Events\PageDeleted;
+use Lapis\Events\PageRestored;
+use Lapis\Events\PageTrashed;
 use Lapis\Events\PageUpdated;
 use Lapis\Events\SettingsSaved;
 use Lapis\Events\SignedIn;
@@ -89,6 +91,20 @@ final readonly class AuditLogger
         if ([] !== $changes) {
             $this->log->record('page.updated', $event->page->title, $event->page->url(), $changes);
         }
+    }
+
+    /** A page moved to the trash, with its path and who deleted it. */
+    #[EventHandler]
+    public function pageTrashed(PageTrashed $event): void
+    {
+        $this->log->record('page.trashed', $event->page->title, null, ['path' => "/{$event->page->path}"], $event->page->deletedBy);
+    }
+
+    /** A trashed page restored back into active pages. */
+    #[EventHandler]
+    public function pageRestored(PageRestored $event): void
+    {
+        $this->log->record('page.restored', $event->page->title, $event->page->url(), ['path' => "/{$event->page->path}"]);
     }
 
     /** A deleted page, with the path it had. */

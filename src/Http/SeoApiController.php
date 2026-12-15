@@ -64,7 +64,7 @@ final readonly class SeoApiController
             'duplicateTitles' => $this->db->all(
                 // Only aggregates outside the GROUP BY: MySQL and PostgreSQL take nothing else.
                 "SELECT MIN(title) AS title, COUNT(*) AS count, {$this->db->groupConcat($this->db->concat("'/'", 'path'), ' ')} AS paths FROM pages
-                 WHERE status = 'published' AND title != '' GROUP BY locale, LOWER(title) HAVING COUNT(*) > 1",
+                 WHERE status = 'published' AND title != '' AND deleted_at IS NULL GROUP BY locale, LOWER(title) HAVING COUNT(*) > 1",
             ),
         ]);
     }

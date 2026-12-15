@@ -15,6 +15,7 @@ use function array_column;
 use function array_fill;
 use function array_filter;
 use function array_key_exists;
+use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
@@ -116,14 +117,18 @@ final class BlockRepository
     /** @return list<array{scope: string, name: string, type: string, updated_at: string}> */
     public function pending(): array
     {
+        [$clause, $bindings] = $this->scopeFilter(null);
+
         /** @var list<array{scope: string, name: string, type: string, updated_at: string}> */
-        return $this->db->all('SELECT scope, name, type, updated_at FROM blocks WHERE has_draft = 1 ORDER BY updated_at DESC');
+        return $this->db->all("SELECT scope, name, type, updated_at FROM blocks WHERE has_draft = 1{$clause} ORDER BY updated_at DESC", $bindings);
     }
 
     /** How many blocks have a draft. */
     public function pendingCount(): int
     {
-        return (int) $this->db->value('SELECT COUNT(*) FROM blocks WHERE has_draft = 1');
+        [$clause, $bindings] = $this->scopeFilter(null);
+
+        return (int) $this->db->value("SELECT COUNT(*) FROM blocks WHERE has_draft = 1{$clause}", $bindings);
     }
 
     /**
@@ -133,17 +138,12 @@ final class BlockRepository
      */
     public function publish(?array $scopes = null, ?int $userId = null): int
     {
-        $where = 'has_draft = 1';
-        $bindings = [];
-
-        if (null !== $scopes) {
-            if ([] === $scopes) {
-                return 0;
-            }
-
-            $where .= ' AND scope IN (' . implode(',', array_fill(0, count($scopes), value: '?')) . ')';
-            $bindings = $scopes;
+        if ([] === $scopes) {
+            return 0;
         }
+
+        [$scopeClause, $bindings] = $this->scopeFilter($scopes);
+        $where = "has_draft = 1{$scopeClause}";
 
         /** @var list<array{scope: string, name: string, draft: ?string}> $rows */
         $rows = [];
@@ -223,22 +223,16 @@ final class BlockRepository
     /** @param list<string>|null $scopes */
     public function discard(?array $scopes = null, ?int $userId = null): int
     {
-        $where = 'has_draft = 1';
-        $bindings = [];
-
-        if (null !== $scopes) {
-            if ([] === $scopes) {
-                return 0;
-            }
-
-            $where .= ' AND scope IN (' . implode(',', array_fill(0, count($scopes), value: '?')) . ')';
-            $bindings = $scopes;
+        if ([] === $scopes) {
+            return 0;
         }
+
+        [$scopeClause, $bindings] = $this->scopeFilter($scopes);
+        $where = "has_draft = 1{$scopeClause}";
 
         $count = 0;
         /** @var list<string> $discardedScopes */
         $discardedScopes = [];
-        $scopeClause = null === $scopes ? '' : ' AND scope IN (' . implode(',', array_fill(0, count($scopes), value: '?')) . ')';
 
         $this->db->transaction(function () use (&$count, &$discardedScopes, $where, $scopeClause, $bindings): void {
             $count = (int) $this->db->value("SELECT COUNT(*) FROM blocks WHERE {$where}", $bindings);
@@ -256,6 +250,30 @@ final class BlockRepository
         }
 
         return $count;
+    }
+
+    /**
+     * SQL scope filter for pending/publish/discard: explicit scopes, or all active (non-trashed) scopes when null.
+     *
+     * @param list<string>|null $scopes
+     * @return array{0: string, 1: list<string>}
+     */
+    private function scopeFilter(?array $scopes): array
+    {
+        if (null !== $scopes) {
+            return [' AND scope IN (' . implode(',', array_fill(0, count($scopes), value: '?')) . ')', $scopes];
+        }
+
+        /** @var list<int|string> $trashedIds */
+        $trashedIds = array_column($this->db->all('SELECT id FROM pages WHERE deleted_at IS NOT NULL'), 'id');
+
+        if ([] === $trashedIds) {
+            return ['', []];
+        }
+
+        $trashedScopes = array_map(static fn (int|string $id): string => 'page:' . (int) $id, $trashedIds);
+
+        return [' AND scope NOT IN (' . implode(',', array_fill(0, count($trashedScopes), value: '?')) . ')', $trashedScopes];
     }
 
     /** @return list<array{id: int, value: mixed, created_at: string, author: ?string}> */

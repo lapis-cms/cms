@@ -151,6 +151,11 @@ lapis:
       .match $count
         one {{{$count} record}}
         * {{{$count} records}}
+    count_trashed: |
+      .input {$count :number}
+      .match $count
+        one {{{$count} in trash}}
+        * {{{$count} in trash}}
     count_users: |
       .input {$count :number}
       .match $count
@@ -169,10 +174,14 @@ lapis:
     delete_file: "Delete the file?"
     delete_item: "Delete item"
     delete_item_until_publishing_discard: "Delete this item? (Until publishing, Discard brings it back.)"
+    delete_page_permanently_cannot_undone: "Permanently delete “{$title}”? Its content and history will be lost and this cannot be undone."
+    delete_permanently: "Delete permanently"
     delete_record_cannot_undone: "Delete this record? This cannot be undone."
     delete_submission_cannot_undone: "Delete this submission? This cannot be undone."
     delete_title_content_deleted_too: "Delete “{$title}”? Its content is deleted too."
     deleted: "Deleted."
+    deleted_at_time: "Deleted: {$time}"
+    deleted_by_user: "by {$user}"
     description: "Description"
     description_lower: "description"
     dimensions: "Dimensions"
@@ -285,7 +294,9 @@ lapis:
     messages_sent_through_forms: "Messages sent through forms"
     more_tools: "More tools"
     move_down: "Move down"
+    move_to_trash: "Move to trash"
     move_up: "Move up"
+    moved_to_trash: "Moved “{$title}” to the trash."
     n404s: "404s"
     name: "Name"
     new: "New"
@@ -335,13 +346,17 @@ lapis:
     page_https: "/page or https://…"
     page_not_exist: "Page does not exist"
     page_properties: "Page properties"
+    page_restored: "Page restored"
+    page_restored_sentence: "Restored “{$title}”."
     page_saved: "Page saved."
+    page_trashed: "Page moved to trash"
     pages: "Pages"
     panel_panel_failed_error: "The “{$panel}” panel failed: {$error}"
     password_changed: "Password changed"
     path: "Path"
     path_lower: "path"
     permanent_301: "Permanent (301)"
+    permanently_deleted: "Permanently deleted."
     preview_link: "Preview link"
     public: "Public"
     public_visible_visitors: "Public (visible to visitors)"
@@ -430,8 +445,12 @@ lapis:
     translation_stays_hidden_until: "The new translation stays hidden until you make it public in the “Page” panel."
     translation_unlinked: "Translation unlinked."
     translations: "Translations"
+    trash: "Trash"
+    trash_empty: "The trash is empty."
+    trash_retention_hint: "Deleted pages stay here for 30 days before they are removed permanently."
     type: "Type"
     type_lower: "type"
+    undo: "Undo"
     unlink: "Unlink"
     unpublished_changes: "Unpublished changes"
     unread: "unread"
@@ -497,6 +516,7 @@ lapis:
     no_template_path_path_create: "There is no template for this path: /{$path}. Create e.g. pages/[slug].php or pages/_types/{$type}.php."
     page_already_exists_at_path: "A page already exists at this path: /{$path}"
     page_not_found: "Page not found."
+    page_restore_conflict: "A page already exists at /{$path}. Rename or delete it before restoring."
     password_must_at_least_8: "The password must be at least 8 characters."
     password_reset_site: "Password reset – {$site}"
     path_reserved: "This path is reserved."

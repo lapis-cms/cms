@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Lapis\Http;
 
 use InvalidArgumentException;
+use Lapis\Auth\Auth;
 use Lapis\Content\Page;
+use Lapis\Content\PagePathConflict;
 use Lapis\Content\PageRepository;
 use Lapis\Content\Preview;
 use Lapis\LapisConfig;
@@ -18,6 +20,7 @@ use Tempest\Http\Request;
 use Tempest\Http\Response;
 use Tempest\Http\Responses\Json;
 use Tempest\Http\Status;
+use Tempest\Router\Delete;
 use Tempest\Router\Get;
 use Tempest\Router\Post;
 
@@ -49,10 +52,11 @@ use function ucfirst;
 // @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods the editor's page endpoints, one short action per route.
 final readonly class PagesApiController
 {
-    /** The editor API's checks, the page records, the router, preview links, SEO URLs and the languages. */
+    /** The editor API's checks, authentication, the page records, the router, preview links, SEO URLs and the languages. */
     // @mago-expect lint:excessive-parameter-list autowired services, never called by hand.
     public function __construct(
         private EditorApi $api,
+        private Auth $auth,
         private PageRepository $pages,
         private FileRouter $router,
         private Preview $preview,
@@ -61,7 +65,7 @@ final readonly class PagesApiController
         private LocaleContext $locales,
     ) {}
 
-    /** Every page: the records and the page files without one, as a tree by path. */
+    /** Every page: the records and the page files without one, as a tree by path (or trashed pages with ?trash=1). */
     #[Get('/_lapis/api/pages')]
     public function listPages(Request $request): Response
     {
@@ -77,6 +81,12 @@ final readonly class PagesApiController
             return EditorApi::error(translate('lapis.http.invalid_page'));
         }
 
+        $isTrash = EditorApi::flag($request, 'trash');
+
+        if ($isTrash) {
+            return $this->trashResponse($locFilter);
+        }
+
         $records = $this->pages->query(includeDrafts: true, order: 'path', locale: $locFilter);
         $groups = $this->config->isMultilingual() ? $this->groupStatuses() : [];
         $byPath = [];
@@ -88,9 +98,30 @@ final readonly class PagesApiController
             $byPath["{$page->locale}\0{$page->path}"] = $row;
         }
 
+        $this->addVirtualStaticRoutes($byPath, $locFilter);
+        ksort($byPath);
+
+        return new Json([
+            'items' => array_values($byPath),
+            'routes' => array_map(
+                /** @return array{pattern: string, static: bool, types: list<string>} */
+                static fn (FileRoute $r): array => ['pattern' => $r->pattern(), 'static' => $r->isStatic(), 'types' => array_keys($r->variants)],
+                $this->router->routes(),
+            ),
+            'types' => $this->router->pageTypes(),
+            'trashCount' => $this->pages->trashedCount('all'),
+        ]);
+    }
+
+    /**
+     * Adds static file routes that have no stored page record yet.
+     *
+     * @param array<string, array<string, mixed>> $byPath
+     */
+    private function addVirtualStaticRoutes(array &$byPath, string $locFilter): void
+    {
         $virtualLocales = 'all' === $locFilter ? array_keys($this->config->activeLocales()) : [$locFilter];
 
-        // Static file routes that have no record yet.
         foreach ($this->router->routes() as $route) {
             if (! $route->isStatic()) {
                 continue;
@@ -113,18 +144,25 @@ final readonly class PagesApiController
                 $byPath[$key]['endpoint'] = $routeFile || $fileName;
             }
         }
+    }
 
-        ksort($byPath);
+    /** Pages currently in the trash. */
+    #[Get('/_lapis/api/pages/trash')]
+    public function listTrash(Request $request): Response
+    {
+        $denied = $this->api->deny($request);
 
-        return new Json([
-            'items' => array_values($byPath),
-            'routes' => array_map(
-                /** @return array{pattern: string, static: bool, types: list<string>} */
-                static fn (FileRoute $r): array => ['pattern' => $r->pattern(), 'static' => $r->isStatic(), 'types' => array_keys($r->variants)],
-                $this->router->routes(),
-            ),
-            'types' => $this->router->pageTypes(),
-        ]);
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $locFilter = $this->localeFilter($request, defaultAll: true);
+
+        if (false === $locFilter) {
+            return EditorApi::error(translate('lapis.http.invalid_page'));
+        }
+
+        return $this->trashResponse($locFilter);
     }
 
     /** Creates a page record (a draft). */
@@ -359,9 +397,26 @@ final readonly class PagesApiController
         return new Json(['ok' => true]);
     }
 
-    /** Deletes a page record with its blocks. */
+    /** Moves a page to the trash (or permanently deletes it when ?permanent=1). */
     #[Post('/_lapis/api/page/delete')]
+    #[Delete('/_lapis/api/page/delete')]
+    #[Delete('/_lapis/api/pages')]
     public function deletePage(Request $request): Response
+    {
+        return $this->handleDelete($request);
+    }
+
+    /** Moves a page identified by URL parameter (id or path) to the trash (or purges with ?permanent=1). */
+    #[Delete('/_lapis/api/pages/{id:.+}')]
+    public function deletePageById(Request $request, string $id): Response
+    {
+        return $this->handleDelete($request, $id);
+    }
+
+    /** Restores a trashed page. */
+    #[Post('/_lapis/api/pages/restore')]
+    #[Post('/_lapis/api/page/restore')]
+    public function restorePage(Request $request): Response
     {
         $denied = $this->api->deny($request, write: true);
 
@@ -369,15 +424,175 @@ final readonly class PagesApiController
             return $denied;
         }
 
-        $page = $this->pages->find(EditorApi::int($request, 'id'));
+        $page = $this->resolveTrashedTarget($request);
+
+        if (false === $page) {
+            return EditorApi::error(translate('lapis.http.invalid_page'));
+        }
 
         if (null === $page) {
             return EditorApi::error(translate('lapis.http.page_not_found'), Status::NOT_FOUND);
         }
 
-        $this->pages->delete($page);
+        try {
+            $restored = $this->pages->restore($page);
+        } catch (PagePathConflict $exception) {
+            return EditorApi::error($exception->getMessage(), Status::CONFLICT);
+        } catch (InvalidArgumentException $exception) {
+            return EditorApi::error($exception->getMessage());
+        }
+
+        return new Json(['ok' => true, 'page' => $restored]);
+    }
+
+    /** Permanently deletes a trashed page and its content. */
+    #[Post('/_lapis/api/pages/purge')]
+    #[Post('/_lapis/api/page/purge')]
+    #[Delete('/_lapis/api/pages/purge')]
+    public function purgePage(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $page = $this->resolveTrashedTarget($request);
+
+        if (false === $page) {
+            return EditorApi::error(translate('lapis.http.invalid_page'));
+        }
+
+        if (null === $page) {
+            return EditorApi::error(translate('lapis.http.page_not_found'), Status::NOT_FOUND);
+        }
+
+        try {
+            $this->pages->purge($page);
+        } catch (InvalidArgumentException $exception) {
+            return EditorApi::error($exception->getMessage(), Status::NOT_FOUND);
+        }
 
         return new Json(['ok' => true]);
+    }
+
+    /** Shared soft-delete / permanent-delete handler for page delete routes. */
+    private function handleDelete(Request $request, string $routeRef = ''): Response
+    {
+        $denied = $this->api->deny($request, write: true);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $permanent = EditorApi::flag($request, 'permanent');
+
+        if ($permanent) {
+            $page = $this->resolveTrashedTarget($request, $routeRef);
+
+            if (null === $page) {
+                $page = $this->resolveActiveTarget($request, $routeRef);
+            }
+
+            if (false === $page) {
+                return EditorApi::error(translate('lapis.http.invalid_page'));
+            }
+
+            if (null === $page) {
+                return EditorApi::error(translate('lapis.http.page_not_found'), Status::NOT_FOUND);
+            }
+
+            try {
+                $page->isTrashed() ? $this->pages->purge($page) : $this->pages->delete($page);
+            } catch (InvalidArgumentException $exception) {
+                return EditorApi::error($exception->getMessage(), Status::NOT_FOUND);
+            }
+
+            return new Json(['ok' => true]);
+        }
+
+        $page = $this->resolveActiveTarget($request, $routeRef);
+
+        if (false === $page) {
+            return EditorApi::error(translate('lapis.http.invalid_page'));
+        }
+
+        if (null === $page) {
+            return EditorApi::error(translate('lapis.http.page_not_found'), Status::NOT_FOUND);
+        }
+
+        try {
+            $trashed = $this->pages->trash($page, deletedBy: $this->auth->id());
+        } catch (InvalidArgumentException $exception) {
+            return EditorApi::error($exception->getMessage(), Status::NOT_FOUND);
+        }
+
+        return new Json(['ok' => true, 'page' => $trashed]);
+    }
+
+    /** Trashed pages response payload with deletion timestamp and actor name. */
+    private function trashResponse(string $locFilter): Response
+    {
+        $names = [];
+
+        foreach ($this->auth->users() as $user) {
+            $names[$user['id']] = '' === $user['name'] ? $user['email'] : $user['name'];
+        }
+
+        $items = [];
+
+        foreach ($this->pages->trashed($locFilter) as $page) {
+            $row = $page->jsonSerialize();
+            $row['deleted_at'] = $page->deletedAt;
+            $row['deleted_by'] = $page->deletedBy;
+            $row['deletedByName'] = null === $page->deletedBy ? null : $names[$page->deletedBy] ?? null;
+            $items[] = $row;
+        }
+
+        return new Json(['items' => $items]);
+    }
+
+    /** Resolves an active page by id or path+locale from the request/route; false for an invalid locale. */
+    private function resolveActiveTarget(Request $request, string $routeRef = ''): Page|false|null
+    {
+        return $this->resolveTarget($request, $routeRef, trashed: false);
+    }
+
+    /** Resolves a trashed page by id or path+locale from the request/route; false for an invalid locale. */
+    private function resolveTrashedTarget(Request $request, string $routeRef = ''): Page|false|null
+    {
+        return $this->resolveTarget($request, $routeRef, trashed: true);
+    }
+
+    /**
+     * Resolves an active or trashed page by id (route or body/query) or by path+locale.
+     */
+    // @mago-expect lint:no-boolean-flag-parameter shared lookup for active vs trashed pages.
+    private function resolveTarget(Request $request, string $routeRef, bool $trashed): Page|false|null
+    {
+        $numericRoute = '' !== $routeRef && 1 === preg_match('/^\d+$/', $routeRef);
+        $id = $numericRoute ? (int) $routeRef : EditorApi::int($request, 'id');
+
+        if ($id > 0) {
+            return $trashed ? $this->pages->findTrashed($id) : $this->pages->find($id);
+        }
+
+        /** @var mixed $rawPath */
+        $rawPath = '' === $routeRef ? EditorApi::input($request, 'path') : $routeRef;
+
+        if (! is_string($rawPath)) {
+            return null;
+        }
+
+        $locale = EditorApi::string($request, 'locale', $this->locales->current());
+
+        if (! $this->config->hasLocale($locale)) {
+            return false;
+        }
+
+        $normalized = PageRepository::normalizePath($rawPath);
+
+        return $trashed ? $this->pages->findTrashedByPath($normalized, $locale) : $this->pages->findByPath($normalized, $locale);
     }
 
     /** Makes two pages translations of each other. */
@@ -450,14 +665,15 @@ final readonly class PagesApiController
         return $map;
     }
 
-    /** The `locale` query: the current language, 'all', or a configured one; false for an unknown one. */
-    private function localeFilter(Request $request): string|false
+    /** The `locale` query: the current language (or 'all' when $defaultAll), 'all', or a configured one; false for an unknown one. */
+    // @mago-expect lint:no-boolean-flag-parameter trash listing defaults to 'all' locales when none is queried.
+    private function localeFilter(Request $request, bool $defaultAll = false): string|false
     {
         /** @var mixed $loc */
         $loc = $request->query['locale'] ?? null;
 
         if (! is_string($loc) || '' === $loc) {
-            return $this->locales->current();
+            return $defaultAll ? 'all' : $this->locales->current();
         }
 
         return 'all' === $loc || $this->config->hasLocale($loc) ? $loc : false;

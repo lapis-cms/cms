@@ -6,7 +6,7 @@ import { api, CHANGE_LABELS, h, state, t } from '../core.js';
 import { panelShell, toast } from '../shell.js';
 
 const LOG_ACTIONS = () => ({
-    published: t('lapis.editor.published'), discarded: t('lapis.editor.discarded'), 'page.created': t('lapis.editor.page_created'), 'page.updated': t('lapis.editor.page_changed'), 'page.deleted': t('lapis.editor.page_deleted'),
+    published: t('lapis.editor.published'), discarded: t('lapis.editor.discarded'), 'page.created': t('lapis.editor.page_created'), 'page.updated': t('lapis.editor.page_changed'), 'page.trashed': t('lapis.editor.page_trashed'), 'page.restored': t('lapis.editor.page_restored'), 'page.deleted': t('lapis.editor.page_deleted'),
     'settings.saved': t('lapis.editor.settings_saved'), 'media.uploaded': t('lapis.editor.file_uploaded'), 'media.replaced': t('lapis.editor.file_replaced'), 'media.deleted': t('lapis.editor.file_deleted'),
     'data.created': t('lapis.editor.record_created'), 'data.updated': t('lapis.editor.record_changed'), 'data.deleted': t('lapis.editor.record_deleted'), 'data.reordered': t('lapis.editor.records_reordered'),
     'user.created': t('lapis.editor.user_created'), 'user.role': t('lapis.editor.role_changed'), 'user.disabled': t('lapis.editor.account_disabled'), 'user.enabled': t('lapis.editor.account_enabled'), 'user.deleted': t('lapis.editor.user_deleted'), 'user.password': t('lapis.editor.password_changed'),
@@ -30,6 +30,7 @@ export function logPanel() {
         if (item.action === 'page.updated' && item.detail) {
             return Object.entries(item.detail).map(([key, change]) => (key === 'meta' ? t('lapis.editor.search_sharing') : key === 'title' ? `${t('lapis.editor.title')}: ${change.from} → ${change.to}` : key === 'path' ? `${t('lapis.editor.path')}: /${change.from} → /${change.to}` : key === 'status' ? (change.to === 'published' ? t('lapis.editor.made_public') : t('lapis.editor.hidden_lower')) : t(CHANGE_LABELS[key] ?? key))).join(', ');
         }
+        if ((item.action === 'page.deleted' || item.action === 'page.trashed' || item.action === 'page.restored') && item.detail?.path) return item.detail.path;
         if (item.action === 'user.role' && item.detail?.detail) return ({ admin: t('lapis.common.admin'), editor: t('lapis.common.editor') })[item.detail.detail] ?? item.detail.detail;
         if (item.detail?.blocks) return t('lapis.editor.count_changes', { count: item.detail.blocks });
         return '';

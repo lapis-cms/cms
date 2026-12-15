@@ -1,5 +1,5 @@
 /**
- * Pages list, menu ordering, and new page creation panel.
+ * Pages list, trash & restore, menu ordering, and new page creation panel.
  */
 
 import { api, field, h, icon, isMultilingual, localePrefix, slugify, state, t, typeOptions } from '../core.js';
@@ -9,11 +9,22 @@ export function pagesPanel({ create = null } = {}) {
     const multi = isMultilingual();
     const locales = Object.entries(state.locales ?? {});
     let activeLocale = state.locale;
+    let activeView = 'pages';
 
     const list = h('div', { class: 'lp-pages lp-list' }, h('p', { class: 'lp-empty' }, t('lapis.editor.loading')));
+    const trashList = h('ul', { class: 'lp-list lp-trash-list' });
+    const trashHint = h('p', { class: 'lp-help', hidden: true }, t('lapis.editor.trash_retention_hint'));
     const countMeta = h('span', {}, '');
     const search = h('input', { class: 'lp-input', type: 'search', placeholder: t('lapis.editor.search_ellipsis'), 'aria-label': t('lapis.editor.search') });
     let items = [];
+    let trashed = [];
+    let trashCount = 0;
+
+    const trashBadge = h('span', { class: 'lp-count lp-count-inline', hidden: true }, '0');
+    const updateTrashBadge = () => {
+        trashBadge.textContent = String(trashCount);
+        trashBadge.hidden = trashCount === 0;
+    };
 
     const scopedItems = () => (multi ? items.filter((p) => (p.locale || state.defaultLocale) === activeLocale) : items);
 
@@ -48,23 +59,129 @@ export function pagesPanel({ create = null } = {}) {
         }));
     };
 
+    const updateMeta = () => {
+        countMeta.textContent = activeView === 'trash'
+            ? t('lapis.editor.count_trashed', { count: trashCount })
+            : t('lapis.editor.count_pages', { count: scopedItems().length });
+    };
+
+    const loadPages = async () => {
+        const data = await api(multi ? 'pages?locale=all' : 'pages');
+        items = data.items;
+        if (typeof data.trashCount === 'number') {
+            trashCount = data.trashCount;
+            updateTrashBadge();
+        }
+        renderList();
+        renderMenu();
+    };
+
+    const loadTrash = async () => {
+        trashList.replaceChildren(h('li', { class: 'lp-empty' }, t('lapis.editor.loading')));
+        trashHint.hidden = true;
+        const data = await api(multi ? 'pages?trash=1&locale=all' : 'pages?trash=1');
+        trashed = data.items ?? [];
+        trashCount = trashed.length;
+        updateTrashBadge();
+        renderTrash();
+    };
+
+    const restorePage = async (p, buttons = []) => {
+        buttons.forEach((b) => { b.disabled = true; });
+        try {
+            await api('pages/restore', { id: p.id });
+            trashed = trashed.filter((item) => item.id !== p.id);
+            trashCount = Math.max(0, trashCount - 1);
+            updateTrashBadge();
+            await loadPages();
+            if (activeView === 'trash') renderTrash();
+            toast(t('lapis.editor.page_restored_sentence', { title: p.title || t('lapis.editor.untitled') }));
+        } catch (error) {
+            buttons.forEach((b) => { b.disabled = false; });
+            toast(error.message, 'error');
+        }
+    };
+
+    const purgePage = async (p, buttons = []) => {
+        if (!confirm(t('lapis.editor.delete_page_permanently_cannot_undone', { title: p.title || t('lapis.editor.untitled') }))) return;
+        buttons.forEach((b) => { b.disabled = true; });
+        try {
+            await api('pages/purge', { id: p.id });
+            trashed = trashed.filter((item) => item.id !== p.id);
+            trashCount = trashed.length;
+            updateTrashBadge();
+            renderTrash();
+            toast(t('lapis.editor.permanently_deleted'));
+        } catch (error) {
+            buttons.forEach((b) => { b.disabled = false; });
+            toast(error.message, 'error');
+        }
+    };
+
+    const moveToTrash = async (p, btn) => {
+        btn.disabled = true;
+        try {
+            const result = await api('page/delete', { id: p.id });
+            const trashedPage = result.page ?? p;
+            items = items.filter((item) => item.id !== p.id);
+            trashCount++;
+            updateTrashBadge();
+            renderList();
+            renderMenu();
+            if (activeView === 'trash') await loadTrash();
+            toast(t('lapis.editor.moved_to_trash', { title: p.title || t('lapis.editor.untitled') }), 'info', {
+                label: t('lapis.editor.undo'),
+                run: () => restorePage(trashedPage),
+            });
+        } catch (error) {
+            btn.disabled = false;
+            toast(error.message, 'error');
+        }
+    };
+
     const renderList = () => {
         const scoped = scopedItems();
         const q = search.value.trim().toLowerCase();
         const filtered = scoped.filter((p) => !q || p.title.toLowerCase().includes(q) || p.path.includes(q));
-        const row = (p) => h('a', {
-            class: 'lp-page-item',
-            href: p.url,
-            'aria-current': p.url === location.pathname ? 'page' : null,
-        },
-            h('strong', {}, p.title || t('lapis.editor.untitled')),
-            h('span', { class: 'lp-meta' },
+        const row = (p) => {
+            const meta = h('span', { class: 'lp-meta' },
                 transPills(p),
                 !p.endpoint && p.type && p.type !== Object.keys(state.pageTypes)[0] ? h('span', { class: 'lp-tag' }, state.pageTypes[p.type] ?? p.type) : null,
                 p.endpoint ? null : h('span', { class: 'lp-badge ' + (p.status === 'published' ? 'lp-badge-published' : 'lp-badge-draft') }, p.status === 'published' ? t('lapis.editor.public') : t('lapis.editor.hidden')),
-            ),
-            h('small', {}, p.url),
-        );
+            );
+
+            if (p.exists && !p.static && !p.endpoint) {
+                const delBtn = h('button', {
+                    class: 'lp-btn lp-icon-btn lp-page-delete',
+                    type: 'button',
+                    title: t('lapis.editor.move_to_trash'),
+                    'aria-label': t('lapis.editor.delete'),
+                    onclick: () => moveToTrash(p, delBtn),
+                }, icon('trash'));
+
+                return h('div', {
+                    class: 'lp-page-item lp-page-row',
+                    'aria-current': p.url === location.pathname ? 'page' : null,
+                },
+                    h('a', { class: 'lp-page-link', href: p.url },
+                        h('strong', {}, p.title || t('lapis.editor.untitled')),
+                        meta,
+                        h('small', {}, p.url),
+                    ),
+                    delBtn,
+                );
+            }
+
+            return h('a', {
+                class: 'lp-page-item',
+                href: p.url,
+                'aria-current': p.url === location.pathname ? 'page' : null,
+            },
+                h('strong', {}, p.title || t('lapis.editor.untitled')),
+                meta,
+                h('small', {}, p.url),
+            );
+        };
         const pages = filtered.filter((p) => !p.endpoint);
         const endpoints = filtered.filter((p) => p.endpoint);
         const emptyText = multi && !scoped.length && !q
@@ -78,7 +195,55 @@ export function pagesPanel({ create = null } = {}) {
             ) : null,
             filtered.length ? null : h('p', { class: 'lp-empty' }, emptyText),
         ].filter(Boolean));
-        countMeta.textContent = t('lapis.editor.count_pages', { count: scoped.length });
+        updateMeta();
+    };
+
+    const renderTrash = () => {
+        trashHint.hidden = trashed.length === 0;
+        if (!trashed.length) {
+            trashList.replaceChildren(h('li', { class: 'lp-empty' }, t('lapis.editor.trash_empty')));
+            updateMeta();
+            return;
+        }
+
+        const formatDate = (raw) => {
+            if (!raw) return '';
+            const date = new Date(raw.replace(' ', 'T') + 'Z');
+            return Number.isNaN(date.getTime()) ? raw : date.toLocaleString(state.locale, { dateStyle: 'medium', timeStyle: 'short' });
+        };
+
+        trashList.replaceChildren(...trashed.map((p) => {
+            const when = formatDate(p.deleted_at ?? p.deletedAt);
+            const metaLine = [
+                when ? t('lapis.editor.deleted_at_time', { time: when }) : '',
+                p.deletedByName ? t('lapis.editor.deleted_by_user', { user: p.deletedByName }) : '',
+            ].filter(Boolean).join(' · ');
+
+            const restoreBtn = h('button', {
+                class: 'lp-btn lp-btn-secondary lp-btn-sm',
+                type: 'button',
+                onclick: () => restorePage(p, [restoreBtn, purgeBtn]),
+            }, icon('undo'), t('lapis.editor.restore'));
+
+            const purgeBtn = h('button', {
+                class: 'lp-btn lp-btn-danger lp-btn-sm',
+                type: 'button',
+                onclick: () => purgePage(p, [restoreBtn, purgeBtn]),
+            }, icon('trash'), t('lapis.editor.delete_permanently'));
+
+            return h('li', {},
+                h('div', { class: 'lp-trash-info' },
+                    h('span', { class: 'lp-trash-title' },
+                        h('strong', {}, p.title || t('lapis.editor.untitled')),
+                        multi && p.locale ? h('span', { class: 'lp-locale-tag' }, p.locale.toUpperCase()) : null,
+                    ),
+                    h('small', {}, p.url),
+                    metaLine ? h('small', {}, metaLine) : null,
+                ),
+                h('div', { class: 'lp-trash-actions' }, restoreBtn, purgeBtn),
+            );
+        }));
+        updateMeta();
     };
 
     search.addEventListener('input', renderList);
@@ -109,7 +274,7 @@ export function pagesPanel({ create = null } = {}) {
     };
     const menuSection = h('details', { class: 'lp-details', hidden: true }, h('summary', {}, t('lapis.editor.menu_order')), menuList);
 
-    api(multi ? 'pages?locale=all' : 'pages').then((data) => { items = data.items; renderList(); renderMenu(); }).catch((e) => toast(e.message, 'error'));
+    loadPages().catch((e) => toast(e.message, 'error'));
 
     const title = h('input', { class: 'lp-input', placeholder: t('lapis.editor.e_g_about_us') });
     const path = h('input', { class: 'lp-input', placeholder: t('lapis.editor.about_us'), value: create ?? '' });
@@ -152,7 +317,7 @@ export function pagesPanel({ create = null } = {}) {
         ),
     );
 
-    const tabs = multi ? h('div', { class: 'lp-tabs', role: 'tablist', 'aria-label': t('lapis.editor.filter_by_language') },
+    const localeTabs = multi ? h('div', { class: 'lp-tabs', role: 'tablist', 'aria-label': t('lapis.editor.filter_by_language') },
         ...locales.map(([code, name]) => h('button', {
             type: 'button',
             role: 'tab',
@@ -160,7 +325,7 @@ export function pagesPanel({ create = null } = {}) {
             'aria-selected': String(code === activeLocale),
             onclick: () => {
                 activeLocale = code;
-                tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.locale === code)));
+                localeTabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.locale === code)));
                 if (langSelect && form.hidden) {
                     langSelect.value = activeLocale;
                     updatePathPrefix();
@@ -171,11 +336,44 @@ export function pagesPanel({ create = null } = {}) {
         }, name)),
     ) : null;
 
-    const panel = panelShell(t('lapis.editor.pages'), [form, tabs, search, list, menuSection], [
+    const pagesContent = h('div', { class: 'lp-pages-view' }, localeTabs, search, list, menuSection);
+    const trashContent = h('div', { class: 'lp-trash-view', hidden: true }, trashHint, trashList);
+
+    const switchView = (view) => {
+        activeView = view;
+        viewTabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
+        pagesContent.hidden = view !== 'pages';
+        trashContent.hidden = view !== 'trash';
+        if (view === 'trash') {
+            loadTrash().catch((e) => toast(e.message, 'error'));
+        } else {
+            updateMeta();
+        }
+    };
+
+    const viewTabs = h('div', { class: 'lp-tabs', role: 'tablist', 'aria-label': t('lapis.editor.pages') },
+        h('button', {
+            type: 'button',
+            role: 'tab',
+            'data-view': 'pages',
+            'aria-selected': 'true',
+            onclick: () => switchView('pages'),
+        }, t('lapis.editor.pages')),
+        h('button', {
+            type: 'button',
+            role: 'tab',
+            'data-view': 'trash',
+            'aria-selected': 'false',
+            onclick: () => switchView('trash'),
+        }, t('lapis.editor.trash'), trashBadge),
+    );
+
+    const panel = panelShell(t('lapis.editor.pages'), [form, viewTabs, pagesContent, trashContent], [
         h('span', { class: 'lp-spacer' }),
         h('button', {
             class: 'lp-btn lp-btn-primary',
             onclick: () => {
+                if (activeView !== 'pages') switchView('pages');
                 if (langSelect) {
                     langSelect.value = activeLocale;
                     updatePathPrefix();

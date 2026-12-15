@@ -20,6 +20,7 @@ These are the commands Lapis ships, by topic:
 | Topic | Commands |
 |---|---|
 | Setting up | `setup`, `routes`, `cache:clear`, `plugins` |
+| Pages | `pages:prune-trash [--days=30]` |
 | Users | `user:create [--role=editor]`, `user:password`, `user:list`, `user:role <email> <role>`, `user:disable <email>`, `user:enable <email>`, `log:prune` |
 | Assets | `importmap:require`, `importmap:remove`, `importmap:install`, `importmap:list`, `assets:compile`, `assets:clear`, `storage:link` |
 | Backups | `backup [--name=…] [--uploads=false]`, `backup:daily`, `backup:list`, `backup:restore <name> [--force]` |
@@ -30,7 +31,7 @@ These are the commands Lapis ships, by topic:
 | Migrations | `migrate:status`, `migrate:up`, `migrate:validate`, `migrate:rehash` |
 | Coding agents | `skill:install [--force]` |
 
-Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and the cleanups. See [Deploying](deploy.md).
+Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`). See [Deploying](deploy.md).
 
 ## Migrations
 

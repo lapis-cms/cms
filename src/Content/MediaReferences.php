@@ -67,7 +67,11 @@ final readonly class MediaReferences
         ]) as $block) {
             $scope = (string) ($block['scope'] ?? '');
             $global = 'global' === $scope;
-            $page = str_starts_with($scope, 'page:') ? $this->db->first('SELECT title, path FROM pages WHERE id = ?', [(int) substr($scope, offset: 5)]) : null;
+            $page = str_starts_with($scope, 'page:') ? $this->db->first('SELECT title, path, deleted_at FROM pages WHERE id = ?', [(int) substr($scope, offset: 5)]) : null;
+
+            if (null !== $page && null !== ($page['deleted_at'] ?? null)) {
+                continue;
+            }
 
             $usages[] = [
                 'kind' => 'block',
@@ -106,7 +110,7 @@ final readonly class MediaReferences
                 'label' => translate('lapis.content.title_sharing_image', title: (string) ($page['title'] ?? '')),
                 'url' => '/' . (string) ($page['path'] ?? ''),
             ],
-            $this->db->all("SELECT title, path FROM pages WHERE meta LIKE ? ESCAPE '!' OR meta LIKE ? ESCAPE '!'", [$like, $likeEscaped]),
+            $this->db->all("SELECT title, path FROM pages WHERE deleted_at IS NULL AND (meta LIKE ? ESCAPE '!' OR meta LIKE ? ESCAPE '!')", [$like, $likeEscaped]),
         );
     }
 

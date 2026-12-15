@@ -8,7 +8,9 @@ use InvalidArgumentException;
 use Lapis\Database\Db;
 use Lapis\Events\PageCreated;
 use Lapis\Events\PageDeleted;
+use Lapis\Events\PageRestored;
 use Lapis\Events\PagesReordered;
+use Lapis\Events\PageTrashed;
 use Lapis\Events\PageUpdated;
 use Lapis\LapisConfig;
 use Lapis\Locale\LocaleContext;
@@ -24,12 +26,15 @@ use function array_map;
 use function array_values;
 use function basename;
 use function bin2hex;
+use function count;
 use function explode;
+use function gmdate;
 use function implode;
 use function json_encode;
 use function preg_replace;
 use function random_bytes;
 use function strtolower;
+use function Tempest\Clock\now;
 use function Tempest\EventBus\event;
 use function Tempest\Intl\translate;
 use function transliterator_transliterate;
@@ -75,16 +80,25 @@ final class PageRepository
         return trim($text, characters: '-');
     }
 
-    /** The page with this id, null for none. */
+    /** The active page with this id, null for none. */
     public function find(int $id): ?Page
     {
         /** @var PageRow|null $row */
-        $row = $this->db->first('SELECT * FROM pages WHERE id = ?', [$id]);
+        $row = $this->db->first('SELECT * FROM pages WHERE id = ? AND deleted_at IS NULL', [$id]);
 
         return null === $row ? null : Page::fromRow($row);
     }
 
-    /** The page at a path in a language (default: the current one), null for none (cached per request). */
+    /** The trashed page with this id, null for none. */
+    public function findTrashed(int $id): ?Page
+    {
+        /** @var PageRow|null $row */
+        $row = $this->db->first('SELECT * FROM pages WHERE id = ? AND deleted_at IS NOT NULL', [$id]);
+
+        return null === $row ? null : Page::fromRow($row);
+    }
+
+    /** The active page at a path in a language (default: the current one), null for none (cached per request). */
     public function findByPath(string $path, ?string $locale = null): ?Page
     {
         $path = trim($path, characters: '/');
@@ -97,9 +111,24 @@ final class PageRepository
 
         // Pages stored before the site was multilingual have no language: they are the default language's.
         /** @var PageRow|null $row */
-        $row = $this->db->first("SELECT * FROM pages WHERE path = ? AND {$this->localeFilter($loc)}", [$path, $loc]);
+        $row = $this->db->first("SELECT * FROM pages WHERE path = ? AND deleted_at IS NULL AND {$this->localeFilter($loc)}", [$path, $loc]);
 
         return $this->byPath[$key] = null === $row ? null : Page::fromRow($row);
+    }
+
+    /** The most recently trashed page at a path in a language (default: the current one), null for none. */
+    public function findTrashedByPath(string $path, ?string $locale = null): ?Page
+    {
+        $path = trim($path, characters: '/');
+        $loc = $locale ?? $this->locales->current();
+
+        /** @var PageRow|null $row */
+        $row = $this->db->first(
+            "SELECT * FROM pages WHERE path = ? AND deleted_at IS NOT NULL AND {$this->localeFilter($loc)} ORDER BY deleted_at DESC, id DESC",
+            [$path, $loc],
+        );
+
+        return null === $row ? null : Page::fromRow($row);
     }
 
     /**
@@ -159,6 +188,53 @@ final class PageRepository
     }
 
     /**
+     * Pages currently in the trash, newest deletion first.
+     *
+     * @param ?string $locale a language; null: the current one; 'all': every language
+     *
+     * @return list<Page>
+     */
+    public function trashed(?string $locale = null): array
+    {
+        [$where, $bindings] = $this->trashedWhere($locale);
+        /** @var list<PageRow> $rows */
+        $rows = $this->db->all("SELECT * FROM pages{$where} ORDER BY deleted_at DESC, id DESC", $bindings);
+
+        return array_map(Page::fromRow(...), $rows);
+    }
+
+    /**
+     * How many pages are currently in the trash.
+     *
+     * @param ?string $locale a language; null: the current one; 'all': every language
+     */
+    public function trashedCount(?string $locale = null): int
+    {
+        [$where, $bindings] = $this->trashedWhere($locale);
+
+        return (int) $this->db->value("SELECT COUNT(*) FROM pages{$where}", $bindings);
+    }
+
+    /**
+     * SQL WHERE clause and bindings for trashed page queries.
+     *
+     * @return array{0: string, 1: list<string>}
+     */
+    private function trashedWhere(?string $locale): array
+    {
+        $where = ['deleted_at IS NOT NULL'];
+        $bindings = [];
+
+        if ('all' !== $locale) {
+            $loc = $locale ?? $this->locales->current();
+            $where[] = $this->localeFilter($loc);
+            $bindings[] = $loc;
+        }
+
+        return [' WHERE ' . implode(' AND ', $where), $bindings];
+    }
+
+    /**
      * SQL WHERE clause and bindings for page queries.
      *
      * @return array{0: string, 1: list<string>}
@@ -166,7 +242,7 @@ final class PageRepository
     // @mago-expect lint:no-boolean-flag-parameter a filter of the query, matching query().
     private function where(?string $under, ?string $type, bool $includeDrafts, ?string $locale): array
     {
-        $where = [];
+        $where = ['deleted_at IS NULL'];
         $bindings = [];
 
         if ('all' !== $locale) {
@@ -193,7 +269,7 @@ final class PageRepository
             $where[] = "status = 'published'";
         }
 
-        return [[] === $where ? '' : ' WHERE ' . implode(' AND ', $where), $bindings];
+        return [' WHERE ' . implode(' AND ', $where), $bindings];
     }
 
     /**
@@ -219,6 +295,11 @@ final class PageRepository
 
         $now = Db::now();
         $path = self::normalizePath($path);
+        $existing = $this->findByPath($path, $loc);
+
+        if (null !== $existing) {
+            throw new PagePathConflict(translate('lapis.http.page_already_exists_at_path', path: $path));
+        }
 
         $id = $this->db->insert('pages', [
             'path' => $path,
@@ -284,6 +365,14 @@ final class PageRepository
             locale: $changes['locale'] ?? $page->locale,
             translationGroup: array_key_exists('translation_group', $changes) ? $changes['translation_group'] : $page->translationGroup,
         );
+
+        if ($updated->path !== $page->path || $updated->locale !== $page->locale) {
+            $occupant = $this->findByPath($updated->path, $updated->locale);
+
+            if (null !== $occupant && $occupant->id !== $id) {
+                throw new PagePathConflict(translate('lapis.http.page_already_exists_at_path', path: $updated->path));
+            }
+        }
 
         $values = ['updated_at' => $now];
 
@@ -378,16 +467,177 @@ final class PageRepository
         event(new PagesReordered(array_map('intval', array_values($ids))));
     }
 
-    /** Deletes a page with its blocks. */
+    /**
+     * Soft-deletes a page (moves it to the trash), keeping its blocks and revisions intact.
+     *
+     * @throws InvalidArgumentException no active page matches
+     */
+    public function trash(Page|string $page, ?int $deletedBy = null, ?string $locale = null): Page
+    {
+        $target = $this->resolveActive($page, $locale);
+        $now = Db::now();
+        $id = (int) $target->id;
+
+        $this->db->update('pages', ['deleted_at' => $now, 'deleted_by' => $deletedBy], 'id = ?', [$id]);
+        $this->byPath = [];
+
+        $trashed = $this->findTrashed($id) ?? new Page(
+            id: $id,
+            path: $target->path,
+            type: $target->type,
+            title: $target->title,
+            description: $target->description,
+            status: $target->status,
+            sort: $target->sort,
+            meta: $target->meta,
+            publishedAt: $target->publishedAt,
+            createdAt: $target->createdAt,
+            updatedAt: $target->updatedAt,
+            locale: $target->locale,
+            translationGroup: $target->translationGroup,
+            deletedAt: $now,
+            deletedBy: $deletedBy,
+        );
+        event(new PageTrashed($trashed));
+
+        return $trashed;
+    }
+
+    /**
+     * Restores a trashed page with its blocks and revisions intact.
+     *
+     * @throws PagePathConflict another active page already occupies the path in this language
+     * @throws InvalidArgumentException no trashed page matches
+     */
+    public function restore(Page|string $page, ?string $locale = null): Page
+    {
+        $target = $this->resolveTrashed($page, $locale);
+        $id = (int) $target->id;
+        $restored = null;
+
+        $this->db->transaction(
+            /** @throws PagePathConflict */
+            function () use ($target, $id, &$restored): void {
+                $this->byPath = [];
+                $occupant = $this->findByPath($target->path, $target->locale);
+
+                if (null !== $occupant) {
+                    throw new PagePathConflict(translate('lapis.http.page_restore_conflict', path: $target->path));
+                }
+
+                $values = ['deleted_at' => null, 'deleted_by' => null];
+                $slotTaken = null !== $target->translationGroup && $this->translationSlotTaken($target->translationGroup, $target->locale, $id);
+
+                // If another active page took this translation slot while the page was trashed, unlink on restore.
+                if ($slotTaken) {
+                    $values['translation_group'] = null;
+                }
+
+                $this->db->update('pages', $values, 'id = ?', [$id]);
+                $this->byPath = [];
+                $restored = $this->find($id);
+            },
+        );
+
+        $restored ??= $this->find($id) ?? throw new InvalidArgumentException(translate('lapis.http.page_not_found'));
+        event(new PageRestored($restored));
+
+        return $restored;
+    }
+
+    /**
+     * Permanently deletes a trashed page with its blocks, revisions and schedules.
+     *
+     * @throws InvalidArgumentException no trashed page matches
+     */
+    public function purge(Page|string $page, ?string $locale = null): void
+    {
+        $this->hardDelete($this->resolveTrashed($page, $locale));
+    }
+
+    /**
+     * Permanently deletes trashed pages older than $days; returns how many were purged.
+     *
+     * @throws InvalidArgumentException negative retention period
+     */
+    public function pruneTrash(int $days = 30): int
+    {
+        if ($days < 0) {
+            throw new InvalidArgumentException('Retention days must be 0 or greater.');
+        }
+
+        $cutoff = gmdate('Y-m-d H:i:s', now()->getTimestamp()->getSeconds() - ($days * 86_400));
+        /** @var list<PageRow> $rows */
+        $rows = $this->db->all('SELECT * FROM pages WHERE deleted_at IS NOT NULL AND deleted_at < ? ORDER BY deleted_at ASC, id ASC', [$cutoff]);
+
+        foreach ($rows as $row) {
+            $this->hardDelete(Page::fromRow($row));
+        }
+
+        return count($rows);
+    }
+
+    /** Permanently deletes a page with its blocks, revisions and schedules. */
     public function delete(Page $page): void
     {
+        $this->hardDelete($page);
+    }
+
+    /** Hard-deletes a page record along with its blocks, revisions and schedules. */
+    private function hardDelete(Page $page): void
+    {
         $this->db->transaction(function () use ($page): void {
-            $this->db->run('DELETE FROM blocks WHERE scope = ?', [$page->scope()]);
+            $scope = $page->scope();
+            $this->db->run('DELETE FROM blocks WHERE scope = ?', [$scope]);
+            $this->db->run('DELETE FROM revisions WHERE scope = ?', [$scope]);
+            $this->db->run('DELETE FROM schedules WHERE scope = ?', [$scope]);
             $this->db->run('DELETE FROM pages WHERE id = ?', [$page->id]);
         });
 
         $this->byPath = [];
         event(new PageDeleted($page));
+    }
+
+    /**
+     * Resolves an active (non-trashed) page by instance or path.
+     *
+     * @throws InvalidArgumentException no active page matches
+     */
+    private function resolveActive(Page|string $page, ?string $locale = null): Page
+    {
+        if ($page instanceof Page) {
+            if (! $page->exists() || $page->isTrashed()) {
+                throw new InvalidArgumentException(translate('lapis.http.page_not_found'));
+            }
+
+            return $this->find((int) $page->id) ?? throw new InvalidArgumentException(translate('lapis.http.page_not_found'));
+        }
+
+        return $this->findByPath(trim($page, characters: '/'), $locale) ?? throw new InvalidArgumentException(translate('lapis.http.page_not_found'));
+    }
+
+    /**
+     * Resolves a trashed page by instance or path.
+     *
+     * @throws InvalidArgumentException no trashed page matches
+     */
+    private function resolveTrashed(Page|string $page, ?string $locale = null): Page
+    {
+        if ($page instanceof Page) {
+            if (! $page->exists()) {
+                throw new InvalidArgumentException(translate('lapis.http.page_not_found'));
+            }
+
+            return $this->findTrashed((int) $page->id) ?? throw new InvalidArgumentException(translate('lapis.http.page_not_found'));
+        }
+
+        return $this->findTrashedByPath(trim($page, characters: '/'), $locale) ?? throw new InvalidArgumentException(translate('lapis.http.page_not_found'));
+    }
+
+    /** Whether an active page already occupies this language slot in the translation group. */
+    private function translationSlotTaken(string $group, string $locale, int $excludeId): bool
+    {
+        return null !== $this->db->value('SELECT id FROM pages WHERE translation_group = ? AND locale = ? AND deleted_at IS NULL AND id <> ?', [$group, $locale, $excludeId]);
     }
 
     /**
@@ -425,7 +675,7 @@ final class PageRepository
      */
     public function translations(Page $page): array
     {
-        if (! $page->exists()) {
+        if (! $page->exists() || $page->isTrashed()) {
             return [];
         }
 
@@ -434,7 +684,7 @@ final class PageRepository
         }
 
         /** @var list<PageRow> $rows */
-        $rows = $this->db->all('SELECT * FROM pages WHERE translation_group = ?', [$page->translationGroup]);
+        $rows = $this->db->all('SELECT * FROM pages WHERE translation_group = ? AND deleted_at IS NULL', [$page->translationGroup]);
         $found = [];
 
         foreach ($rows as $row) {
