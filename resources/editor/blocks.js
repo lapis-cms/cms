@@ -4,6 +4,7 @@
 
 import { fieldsPanel, pickImage } from './controls.js';
 import { ApiError, api, cleanPastedHtml, debounce, field, h, htmlToText, icon, isSafeHref, state, t } from './core.js';
+import { diffBadge, renderDiff } from './diff.js';
 import { showFormatBar } from './format-bar.js';
 import { clearNotice, els, lapis, notice, pluginBlockTypes, setStatus, shadow, toast, trapFocus, ui, updatePending, autofocus } from './shell.js';
 
@@ -441,15 +442,74 @@ export async function showHistory(el) {
         toast(t('lapis.editor.restored_as_draft_goes_live'));
     };
 
-    const list = items.length
-        ? h('ol', { class: 'lp-revisions lp-list' }, ...items.map((item, i) => h('li', {},
-            h('div', { class: 'lp-rev-meta' },
-                h('strong', {}, new Date(item.created_at.replace(' ', 'T') + 'Z').toLocaleString(state.locale)),
-                h('span', { class: 'lp-type' }, [item.author, i === 0 ? t('lapis.editor.currently_published') : null].filter(Boolean).join(' · ')),
+    const renderRevision = (item, i) => {
+        const isCurrent = i === 0;
+        const hasPrev = i < items.length - 1;
+        const diffBox = h('div', { class: 'lp-rev-diff' });
+        let mode = isCurrent ? 'previous' : 'restore';
+
+        const paintDiff = () => {
+            const activeDiff = mode === 'restore' ? item.restore_diff : item.diff;
+            const note = isCurrent && !hasPrev
+                ? h('p', { class: 'lp-diff-note' }, t('lapis.editor.diff_initial_version'))
+                : null;
+            diffBox.replaceChildren(...[note, renderDiff(activeDiff)].filter(Boolean));
+        };
+
+        let modeToggle = null;
+        if (!isCurrent && item.restore_diff && hasPrev && item.diff) {
+            const restoreBtn = h('button', {
+                type: 'button',
+                class: 'lp-diff-tab',
+                'aria-pressed': 'true',
+                onclick: () => {
+                    mode = 'restore';
+                    restoreBtn.setAttribute('aria-pressed', 'true');
+                    prevBtn.setAttribute('aria-pressed', 'false');
+                    paintDiff();
+                },
+            }, t('lapis.editor.diff_if_restored'));
+            const prevBtn = h('button', {
+                type: 'button',
+                class: 'lp-diff-tab',
+                'aria-pressed': 'false',
+                onclick: () => {
+                    mode = 'previous';
+                    restoreBtn.setAttribute('aria-pressed', 'false');
+                    prevBtn.setAttribute('aria-pressed', 'true');
+                    paintDiff();
+                },
+            }, t('lapis.editor.diff_vs_previous'));
+            modeToggle = h('div', { class: 'lp-diff-tabs', role: 'group' }, restoreBtn, prevBtn);
+        }
+
+        paintDiff();
+
+        const summaryBadge = isCurrent ? (hasPrev ? diffBadge(item.diff) : null) : diffBadge(item.restore_diff ?? item.diff);
+
+        return h('li', { class: 'lp-rev-row' },
+            h('details', { class: 'lp-rev-details' },
+                h('summary', { class: 'lp-rev-summary' },
+                    h('div', { class: 'lp-rev-meta' },
+                        h('strong', {}, new Date(item.created_at.replace(' ', 'T') + 'Z').toLocaleString(state.locale)),
+                        h('span', { class: 'lp-type' }, [item.author, isCurrent ? t('lapis.editor.currently_published') : null].filter(Boolean).join(' · ')),
+                        summaryBadge,
+                    ),
+                    h('div', { class: 'lp-rev-value' }, revisionPreview(el.dataset.lapisType, item.value)),
+                ),
+                h('div', { class: 'lp-rev-body' },
+                    modeToggle,
+                    diffBox,
+                    isCurrent ? null : h('div', { class: 'lp-rev-actions' },
+                        h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', type: 'button', onclick: () => restore(item) }, icon('undo'), t('lapis.editor.restore')),
+                    ),
+                ),
             ),
-            h('div', { class: 'lp-rev-value' }, revisionPreview(el.dataset.lapisType, item.value)),
-            i === 0 ? null : h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', onclick: () => restore(item) }, t('lapis.editor.restore')),
-        )))
+        );
+    };
+
+    const list = items.length
+        ? h('ol', { class: 'lp-revisions lp-list' }, ...items.map(renderRevision))
         : h('p', { class: 'lp-empty' }, t('lapis.editor.block_has_no_published_version'));
 
     const modal = h('div', { class: 'lp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('lapis.editor.history') },

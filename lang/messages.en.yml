@@ -175,6 +175,42 @@ lapis:
     deleted: "Deleted."
     description: "Description"
     description_lower: "description"
+    diff_added: "Added"
+    diff_field_alt: "Alt text"
+    diff_field_focus: "Focal point"
+    diff_field_href: "URL"
+    diff_field_label: "Label"
+    diff_field_new_tab: "Open in new tab"
+    diff_field_src: "Image"
+    diff_formatting_changed: "Formatting changed"
+    diff_if_restored: "If restored"
+    diff_initial_version: "Initial published version"
+    diff_items_added: |
+        .input {$count :number}
+        .match $count
+        one {{+{$count} item added}}
+        * {{+{$count} items added}}
+    diff_items_changed: |
+        .input {$count :number}
+        .match $count
+        one {{{$count} item modified}}
+        * {{{$count} items modified}}
+    diff_items_removed: |
+        .input {$count :number}
+        .match $count
+        one {{−{$count} item removed}}
+        * {{−{$count} items removed}}
+    diff_items_reordered: "Order changed"
+    diff_modified: "Modified"
+    diff_more_fields: |
+        .input {$count :number}
+        .match $count
+        one {{+{$count} more field changed}}
+        * {{+{$count} more fields changed}}
+    diff_removed: "Removed"
+    diff_show: "Show changes"
+    diff_unchanged: "No changes"
+    diff_vs_previous: "Vs previous"
     dimensions: "Dimensions"
     disable: "Disable"
     disabled: "disabled"

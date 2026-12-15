@@ -120,6 +120,31 @@ final class BlockRepository
         return $this->db->all('SELECT scope, name, type, updated_at FROM blocks WHERE has_draft = 1 ORDER BY updated_at DESC');
     }
 
+    /**
+     * Unpublished drafts with both their published and draft values decoded.
+     *
+     * @return list<array{scope: string, name: string, type: string, value: mixed, draft: mixed, updated_at: string}>
+     */
+    public function pendingWithValues(): array
+    {
+        /** @var list<array{scope: string, name: string, type: string, value: ?string, draft: ?string, updated_at: string}> $rows */
+        $rows = $this->db->all('SELECT scope, name, type, value, draft, updated_at FROM blocks WHERE has_draft = 1 ORDER BY updated_at DESC');
+        $items = [];
+
+        foreach ($rows as $row) {
+            $items[] = [
+                'scope' => $row['scope'],
+                'name' => $row['name'],
+                'type' => $row['type'],
+                'value' => null === $row['value'] ? null : json_decode($row['value'], associative: true),
+                'draft' => null === $row['draft'] ? null : json_decode($row['draft'], associative: true),
+                'updated_at' => $row['updated_at'],
+            ];
+        }
+
+        return $items;
+    }
+
     /** How many blocks have a draft. */
     public function pendingCount(): int
     {
