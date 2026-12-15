@@ -74,7 +74,28 @@ export function setActivePanelState(name, onClose = null) {
     onPanelClose = onClose;
 }
 
-export function toast(message, type = 'info') {
+export function toast(message, type = 'info', action = null) {
+    if (action) {
+        let timer;
+        const btn = h('button', {
+            class: 'lp-notice-action',
+            type: 'button',
+            onclick: async () => {
+                btn.disabled = true;
+                clearTimeout(timer);
+                try {
+                    await action.run();
+                } finally {
+                    el.remove();
+                }
+            },
+        }, action.label);
+        const el = h('div', { class: 'lp-toast lp-notice', role: 'status' }, h('span', {}, message), btn);
+        toasts.append(el);
+        timer = setTimeout(() => el.remove(), 8000);
+        return;
+    }
+
     const el = h('div', { class: 'lp-toast' + (type === 'error' ? ' lp-error' : '') }, message);
     toasts.append(el);
     setTimeout(() => el.remove(), type === 'error' ? 6000 : 3000);

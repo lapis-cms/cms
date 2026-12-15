@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Lapis\Content;
 
 use Lapis\Database\Db;
+use Lapis\Events\PageTrashed;
 use Lapis\Paths;
 use Tempest\Container\Singleton;
+use Tempest\EventBus\EventHandler;
 
 use function file_get_contents;
 use function file_put_contents;
@@ -44,6 +46,13 @@ final readonly class ScheduledPublishing
     {
         $this->db->run('DELETE FROM schedules WHERE scope = ?', [$scope]);
         $this->rememberNext();
+    }
+
+    /** Cancels any scheduled publish when its page moves to the trash. */
+    #[EventHandler]
+    public function onPageTrashed(PageTrashed $event): void
+    {
+        $this->cancel($event->page->scope());
     }
 
     /** Rebuilds the cached timestamp of the next scheduled publish. */

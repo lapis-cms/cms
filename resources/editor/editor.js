@@ -358,6 +358,27 @@ document.addEventListener('pointerdown', (e) => {
 
 renderBar();
 
+try {
+    const pendingUndo = sessionStorage.getItem('lapis.undoTrash');
+    if (pendingUndo) {
+        sessionStorage.removeItem('lapis.undoTrash');
+        const trashed = JSON.parse(pendingUndo);
+        if (trashed?.id) {
+            toast(t('lapis.editor.moved_to_trash', { title: trashed.title || t('lapis.editor.untitled') }), 'info', {
+                label: t('lapis.editor.undo'),
+                run: async () => {
+                    try {
+                        const restored = await api('pages/restore', { id: trashed.id });
+                        location.href = restored.page?.url ?? trashed.url ?? location.href;
+                    } catch (error) {
+                        toast(error.message, 'error');
+                    }
+                },
+            });
+        }
+    }
+} catch { /* private mode */ }
+
 const CORE_TYPES = ['text', 'richtext', 'image', 'link'];
 
 if (state.editMode) {

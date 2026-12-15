@@ -58,6 +58,19 @@ it('empties the page cache when visitors would see a change', function (Closure 
         $pages = get(PageRepository::class);
         $pages->reorder([$pages->ensure('contact')->id, $pages->ensure('images')->id]);
     }],
+    'a page trashed' => [function () {
+        $pages = get(PageRepository::class);
+        $pages->trash($pages->ensure('contact'));
+    }],
+    'a page restored' => [function () {
+        $pages = get(PageRepository::class);
+        $page = $pages->ensure('contact');
+        $pages->trash($page);
+        $this->asGuest();
+        $this->visit('/contact')->assertOk();
+        $this->assertCached('contact');
+        $pages->restore($page);
+    }],
 ]);
 
 it('keeps the page cache when only a file\'s alt text changes', function () {

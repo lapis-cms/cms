@@ -139,10 +139,15 @@ export function pagePanel() {
     };
 
     const remove = async () => {
-        if (!confirm(t('lapis.editor.delete_title_content_deleted_too', { title: page.title }))) return;
-
         try {
-            await api('page/delete', { id: page.id });
+            const result = await api('page/delete', { id: page.id });
+            try {
+                sessionStorage.setItem('lapis.undoTrash', JSON.stringify({
+                    id: result.page?.id ?? page.id,
+                    title: page.title || t('lapis.editor.untitled'),
+                    url: page.url,
+                }));
+            } catch { /* private mode */ }
             location.href = localePrefix(page.locale);
         } catch (error) {
             toast(error.message, 'error');

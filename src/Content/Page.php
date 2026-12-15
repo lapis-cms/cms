@@ -36,7 +36,7 @@ use function ucfirst;
  * Read-only: a template cannot change $page for what renders after it.
  * A changed copy: $page->with(title: '…').
  *
- * @phpstan-type PageRow array{id: int|string, path: string, type: string, title: string, description: string, status: string, sort: int|string, meta: ?string, published_at: ?string, created_at: ?string, updated_at: ?string, locale?: string, translation_group?: ?string}
+ * @phpstan-type PageRow array{id: int|string, path: string, type: string, title: string, description: string, status: string, sort: int|string, meta: ?string, published_at: ?string, created_at: ?string, updated_at: ?string, locale?: string, translation_group?: ?string, deleted_at?: ?string, deleted_by?: int|string|null}
  */
 // @mago-expect lint:cyclomatic-complexity,too-many-methods the page record, read by templates through these small accessors.
 final readonly class Page implements JsonSerializable
@@ -57,6 +57,8 @@ final readonly class Page implements JsonSerializable
         public ?string $updatedAt = null,
         public string $locale = '',
         public ?string $translationGroup = null,
+        public ?string $deletedAt = null,
+        public ?int $deletedBy = null,
     ) {}
 
     /** @param PageRow $row */
@@ -66,6 +68,7 @@ final readonly class Page implements JsonSerializable
         $meta = json_decode('' === (string) $row['meta'] ? '{}' : (string) $row['meta'], associative: true);
 
         $rawLocale = $row['locale'] ?? '';
+        $deletedBy = $row['deleted_by'] ?? null;
 
         return new self(
             id: (int) $row['id'],
@@ -81,6 +84,8 @@ final readonly class Page implements JsonSerializable
             updatedAt: $row['updated_at'],
             locale: '' === $rawLocale ? get(LapisConfig::class)->locale : $rawLocale,
             translationGroup: $row['translation_group'] ?? null,
+            deletedAt: $row['deleted_at'] ?? null,
+            deletedBy: null === $deletedBy ? null : (int) $deletedBy,
         );
     }
 
@@ -125,6 +130,8 @@ final readonly class Page implements JsonSerializable
             updatedAt: $this->updatedAt,
             locale: $locale ?? $this->locale,
             translationGroup: $translationGroup ?? $this->translationGroup,
+            deletedAt: $this->deletedAt,
+            deletedBy: $this->deletedBy,
         );
     }
 
@@ -145,7 +152,17 @@ final readonly class Page implements JsonSerializable
      */
     public function isPublished(): bool
     {
-        return 'published' === $this->status;
+        return 'published' === $this->status && null === $this->deletedAt;
+    }
+
+    /**
+     * Whether the page is in the trash.
+     *
+     * @mutation-free
+     */
+    public function isTrashed(): bool
+    {
+        return null !== $this->deletedAt;
     }
 
     /** The page's URL path, with the language's prefix on a multilingual site (/en/about). */
@@ -257,6 +274,8 @@ final readonly class Page implements JsonSerializable
             'meta' => (object) $this->meta,
             'publishedAt' => $this->publishedAt,
             'updatedAt' => $this->updatedAt,
+            'deletedAt' => $this->deletedAt,
+            'deletedBy' => $this->deletedBy,
         ];
     }
 }

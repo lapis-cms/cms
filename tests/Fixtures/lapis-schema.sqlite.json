@@ -319,6 +319,20 @@
                 "pk": 0
             },
             {
+                "name": "deleted_at",
+                "type": "TEXT",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "deleted_by",
+                "type": "INTEGER",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
                 "name": "description",
                 "type": "TEXT",
                 "notnull": true,
@@ -407,10 +421,16 @@
         "indexes": [
             {
                 "columns": [
+                    "deleted_at"
+                ],
+                "unique": false
+            },
+            {
+                "columns": [
                     "locale",
                     "path"
                 ],
-                "unique": true
+                "unique": false
             },
             {
                 "columns": [

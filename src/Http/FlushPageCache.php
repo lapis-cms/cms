@@ -10,7 +10,9 @@ use Lapis\Events\MediaDeleted;
 use Lapis\Events\MediaReplaced;
 use Lapis\Events\MediaUpdated;
 use Lapis\Events\PageDeleted;
+use Lapis\Events\PageRestored;
 use Lapis\Events\PagesReordered;
+use Lapis\Events\PageTrashed;
 use Lapis\Events\PageUpdated;
 use Lapis\Events\SettingsSaved;
 use Tempest\EventBus\EventHandler;
@@ -22,6 +24,7 @@ use Tempest\EventBus\EventHandler;
  * table's records. Whoever makes the change (the
  * editor API, scheduled publishing, a console command, a plugin) need not.
  */
+// @mago-expect lint:too-many-methods one small handler per Lapis event that changes public output.
 final readonly class FlushPageCache
 {
     /** The page cache. */
@@ -39,6 +42,20 @@ final readonly class FlushPageCache
     /** A page's title, path or meta changed. */
     #[EventHandler]
     public function onPageUpdated(PageUpdated $_event): void
+    {
+        $this->cache->flush();
+    }
+
+    /** A page moved to the trash. */
+    #[EventHandler]
+    public function onPageTrashed(PageTrashed $_event): void
+    {
+        $this->cache->flush();
+    }
+
+    /** A trashed page was restored. */
+    #[EventHandler]
+    public function onPageRestored(PageRestored $_event): void
     {
         $this->cache->flush();
     }
