@@ -6,6 +6,7 @@ namespace Lapis\Http;
 
 use InvalidArgumentException;
 use Lapis\Auth\Auth;
+use Lapis\Content\BlockDiff;
 use Lapis\Content\BlockRepository;
 use Lapis\Content\BlockTypes;
 use Lapis\Content\BuiltInBlock;
@@ -160,7 +161,7 @@ final readonly class BlocksApiController
             return $denied;
         }
 
-        $pending = $this->blocks->pending();
+        $pending = $this->blocks->pendingWithValues();
         $pageIds = array_unique(array_filter(array_map(
             /** @param array{scope: string, ...} $b */
             static fn (array $b): ?int => str_starts_with($b['scope'], 'page:') ? (int) substr($b['scope'], offset: 5) : null,
@@ -178,8 +179,14 @@ final readonly class BlocksApiController
         foreach ($pending as $item) {
             $isGlobal = BlockRepository::GLOBAL === $item['scope'] || str_starts_with($item['scope'], 'global:');
             $locale = BlockRepository::GLOBAL === $item['scope'] ? $this->config->locale : substr($item['scope'], offset: 7);
-            $item['page'] = $isGlobal ? ['title' => translate('lapis.http.global'), 'url' => null, 'locale' => $locale] : $titles[$item['scope']] ?? null;
-            $items[] = $item;
+            $items[] = [
+                'scope' => $item['scope'],
+                'name' => $item['name'],
+                'type' => $item['type'],
+                'updated_at' => $item['updated_at'],
+                'page' => $isGlobal ? ['title' => translate('lapis.http.global'), 'url' => null, 'locale' => $locale] : $titles[$item['scope']] ?? null,
+                'diff' => BlockDiff::compare($item['type'], $item['value'], $item['draft']),
+            ];
         }
 
         return new Json(['schedules' => (object) $this->schedules->all(), 'items' => $items]);
@@ -202,10 +209,22 @@ final readonly class BlocksApiController
         }
 
         // Cleaned for the block's type: the editor puts the value into the page.
-        $items = [];
+        $cleaned = [];
 
         foreach ($this->blocks->revisions(EditorApi::string($request, 'scope'), EditorApi::string($request, 'name')) as $revision) {
             $revision['value'] = $kind->clean($revision['value']);
+            $cleaned[] = $revision;
+        }
+
+        /** @var mixed $currentValue */
+        $currentValue = $cleaned[0]['value'] ?? null;
+        $items = [];
+
+        foreach ($cleaned as $i => $revision) {
+            /** @var mixed $previousValue */
+            $previousValue = $cleaned[$i + 1]['value'] ?? null;
+            $revision['diff'] = BlockDiff::compare($kind->name(), $previousValue, $revision['value']);
+            $revision['restore_diff'] = 0 === $i ? null : BlockDiff::compare($kind->name(), $currentValue, $revision['value']);
             $items[] = $revision;
         }
 

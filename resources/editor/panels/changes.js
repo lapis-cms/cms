@@ -3,6 +3,7 @@
  */
 
 import { api, h, icon, isMultilingual, state, t } from '../core.js';
+import { diffBadge, renderDiff } from '../diff.js';
 import { panelShell, toast } from '../shell.js';
 
 export function changesPanel({ onDiscard, onPublish } = {}) {
@@ -84,6 +85,8 @@ export function changesPanel({ onDiscard, onPublish } = {}) {
                 });
             }
 
+            const expandByDefault = data.items.length <= 6;
+
             list.replaceChildren(...(entries.length ? entries.map(([scope, group]) => {
                 const loc = multi ? groupLocale(scope, group) : null;
                 const heading = group.page?.url
@@ -101,10 +104,29 @@ export function changesPanel({ onDiscard, onPublish } = {}) {
                         h('button', { class: 'lp-btn lp-btn-primary lp-btn-sm', onclick: () => onPublish?.([scope]) }, t('lapis.editor.publish')),
                     ),
                     scope.startsWith('page:') || scope === 'global' || scope.startsWith('global:') ? scheduler(scope) : null,
-                    h('ul', {}, ...group.items.map((item) => h('li', {},
-                        h('span', {}, item.name.replace(/\.[a-z0-9_]+\./, ' › ')),
-                        h('small', {}, (typeLabel[item.type] ?? item.type) + ', ' + new Date(item.updated_at.replace(' ', 'T') + 'Z').toLocaleString(state.locale)),
-                    ))),
+                    h('ul', { class: 'lp-change-list' }, ...group.items.map((item) => {
+                        const diffView = renderDiff(item.diff);
+                        const label = item.name.replace(/\.[a-z0-9_]+\./, ' › ');
+                        const meta = (typeLabel[item.type] ?? item.type) + ', ' + new Date(item.updated_at.replace(' ', 'T') + 'Z').toLocaleString(state.locale);
+
+                        if (!diffView) {
+                            return h('li', {},
+                                h('span', {}, label),
+                                h('small', {}, meta),
+                            );
+                        }
+
+                        return h('li', { class: 'lp-change-row' },
+                            h('details', { class: 'lp-change-item', open: expandByDefault },
+                                h('summary', {},
+                                    h('span', { class: 'lp-change-name' }, label),
+                                    diffBadge(item.diff),
+                                    h('small', {}, meta),
+                                ),
+                                h('div', { class: 'lp-change-diff' }, diffView),
+                            ),
+                        );
+                    })),
                 );
             }) : [h('p', { class: 'lp-empty' }, t('lapis.editor.no_drafts_everything_published'))]));
         }).catch((e) => {

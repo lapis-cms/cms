@@ -22,6 +22,12 @@ These keyboard shortcuts work everywhere on the page:
 
 On a Mac, `⌘` works in place of `Ctrl`.
 
+## Reviewing changes and history
+
+Before publishing, the Drafts panel shows each modified block with an inline diff against the live version. Additions are highlighted and underlined, deletions are struck through, and image, link and repeat blocks summarize what changed.
+
+Every editable block also has a History button when focused. Expanding an older revision shows what restoring it will change compared to the currently published version right above the Restore button, and lets editors switch to the diff against the previous revision.
+
 ## Working with images
 
 Editors upload images by dragging them onto an image block or into the media library, and they give each one an alt text. Lapis sanitizes uploaded SVGs, so scripts, event handlers and external references are removed. See [Images and media](images.md).
