@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lapis\Console;
 
 use Lapis\Backup\BackupService;
+use Lapis\LapisConfig;
 use Lapis\Paths;
 use Lapis\Support\ErrorNotifier;
 use RuntimeException;
@@ -13,6 +14,7 @@ use Tempest\Console\ConsoleCommand;
 use Tempest\Console\ExitCode;
 use Tempest\Console\Schedule;
 use Tempest\Console\Scheduler\Every;
+use Tempest\Log\Logger;
 use Throwable;
 
 use function basename;
@@ -31,30 +33,56 @@ use function substr;
  *
  * Daily backups: add `* * * * * cd /path/to/site && php lapis schedule:run`
  * to cron; `backup:daily` runs once a day and keeps the newest N (backupKeep).
+ * With backupOffsite each backup is uploaded there too.
  */
+// @mago-expect lint:cyclomatic-complexity the backup:* commands, each short; grouped as Tempest groups commands.
 final readonly class BackupCommands
 {
-    /** The console, backup service, site paths, and error notifier. */
+    /** The console, backup service, site paths, configuration (backupOffsite), log, and error notifier. */
     public function __construct(
         private Console $console,
         private BackupService $backups,
         private Paths $paths,
+        private LapisConfig $config,
+        private Logger $logger,
         private ?ErrorNotifier $notifier = null,
     ) {}
 
-    /** Backs up the database and uploads to storage/backups (.tar.gz). */
-    #[ConsoleCommand(name: 'backup', description: 'Backs up the database and uploads to storage/backups (.tar.gz)')]
-    public function backup(?string $name = null, bool $uploads = true): ExitCode
+    /** Backs up the database and uploads to storage/backups (.tar.gz), and to backupOffsite unless --offsite=false. */
+    #[ConsoleCommand(name: 'backup', description: 'Backs up the database and uploads to storage/backups (.tar.gz), and offsite (backupOffsite)')]
+    // @mago-expect lint:no-boolean-flag-parameter mirrors `./lapis backup --uploads=false --offsite=false`.
+    public function backup(?string $name = null, bool $uploads = true, bool $offsite = true): ExitCode
     {
         try {
-            $this->runBackup($name, $uploads);
+            $target = $this->runBackup($name, $uploads);
         } catch (Throwable $exception) {
             $this->console->error("The backup failed: {$exception->getMessage()}");
 
             return ExitCode::ERROR;
         }
 
-        return ExitCode::SUCCESS;
+        return $offsite ? $this->offsite($target) : ExitCode::SUCCESS;
+    }
+
+    /** Uploads a backup in storage/backups to backupOffsite. */
+    #[ConsoleCommand(name: 'backup:push', description: 'Uploads a backup in storage/backups to the offsite target (backupOffsite)')]
+    public function push(string $name): ExitCode
+    {
+        $file = $this->backups->find($name);
+
+        if (null === $this->config->backupOffsite) {
+            $this->console->error('No offsite target: set backupOffsite in lapis.config.php.');
+
+            return ExitCode::INVALID;
+        }
+
+        if (null === $file) {
+            $this->console->error("No such backup: {$name}. List: ./lapis backup:list");
+
+            return ExitCode::INVALID;
+        }
+
+        return $this->offsite($file);
     }
 
     /** Daily backup (run by schedule:run); keeps the newest backups per lapis.config.php backupKeep. */
@@ -63,7 +91,7 @@ final readonly class BackupCommands
     public function daily(): ExitCode
     {
         try {
-            $this->runBackup();
+            $target = $this->runBackup();
         } catch (Throwable $exception) {
             $this->console->error("The backup failed: {$exception->getMessage()}");
             $this->notifier?->notifyBackupFailed($exception);
@@ -71,7 +99,7 @@ final readonly class BackupCommands
             return ExitCode::ERROR;
         }
 
-        return ExitCode::SUCCESS;
+        return $this->offsite($target);
     }
 
     /**
@@ -79,7 +107,7 @@ final readonly class BackupCommands
      *
      * @throws RuntimeException
      */
-    private function runBackup(?string $name = null, bool $uploads = true): void
+    private function runBackup(?string $name = null, bool $uploads = true): string
     {
         $result = $this->backups->create($name, $uploads);
         $target = $result['path'];
@@ -88,6 +116,8 @@ final readonly class BackupCommands
         foreach ($result['pruned'] as $old) {
             $this->console->writeln("  old backup deleted: {$old}");
         }
+
+        return $target;
     }
 
     /** Lists backups in storage/backups. */
@@ -142,6 +172,34 @@ final readonly class BackupCommands
         }
 
         $this->console->success('Restored: ' . basename($file));
+
+        return ExitCode::SUCCESS;
+    }
+
+    /** Uploads to backupOffsite (if set); a failure is logged and an error, the local backup stays. */
+    private function offsite(string $file): ExitCode
+    {
+        $target = $this->config->backupOffsite;
+
+        if (null === $target) {
+            return ExitCode::SUCCESS;
+        }
+
+        try {
+            $pruned = $this->backups->pushOffsite($file);
+        } catch (Throwable $exception) {
+            $message = "Offsite backup to {$target->name()} failed (the local backup is kept): {$exception->getMessage()}";
+            $this->console->error($message);
+            $this->logger->error($message);
+
+            return ExitCode::ERROR;
+        }
+
+        $this->console->success("Uploaded to {$target->name()}");
+
+        foreach ($pruned as $old) {
+            $this->console->writeln("  old offsite backup deleted: {$old}");
+        }
 
         return ExitCode::SUCCESS;
     }

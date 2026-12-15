@@ -9,17 +9,20 @@ use Lapis\Assets\PackageDownloader;
 use Lapis\Backup\BackupService;
 use Lapis\Database\Db;
 use Lapis\Events\DoctorChecking;
+use Lapis\LapisConfig;
 use Lapis\Mail\MailStatus;
 use Lapis\Media\ImageProcessor;
 use Lapis\Paths;
 use Lapis\Support\Files;
 use PharData;
 use Tempest\Database\Config\DatabaseDialect;
+use Throwable;
 
 use function array_filter;
 use function array_keys;
 use function array_map;
 use function class_exists;
+use function count;
 use function extension_loaded;
 use function file_exists;
 use function file_get_contents;
@@ -54,12 +57,14 @@ use const PHP_VERSION;
 final readonly class Doctor
 {
     /** The services that are checked. */
+    // @mago-expect lint:excessive-parameter-list the services doctor asks, autowired.
     public function __construct(
         private Paths $paths,
         private Db $db,
         private ImportMap $importMap,
         private MailStatus $mail,
         private ImageProcessor $images,
+        private LapisConfig $config,
     ) {}
 
     /** @return list<Check> */
@@ -77,6 +82,7 @@ final readonly class Doctor
             ...$this->integrity(),
             ...$this->content($production),
             ...get(UpdateChecker::class)->checks(),
+            $this->offsite($production),
             ...$event->checks,
         ];
     }
@@ -289,5 +295,28 @@ final readonly class Doctor
                 ? ['ok', 'Scheduler', 'running (daily backup)']
                 : [$production ? 'warn' : 'info', 'Scheduler', 'not running – see the cron line below'],
         ];
+    }
+
+    /**
+     * Whether backups are copied off the server, and whether the target answers.
+     *
+     * @return Check
+     */
+    // @mago-expect lint:no-boolean-flag-parameter whether the site runs in production, which turns a note into a warning.
+    private function offsite(bool $production): array
+    {
+        $target = $this->config->backupOffsite;
+
+        if (null === $target) {
+            return [$production ? 'warn' : 'info', 'Offsite backup', 'not set up: if the server is lost, so are its backups – backupOffsite in lapis.config.php'];
+        }
+
+        try {
+            $count = count($target->list());
+        } catch (Throwable $exception) {
+            return ['warn', 'Offsite backup', "{$target->name()} unreachable: {$exception->getMessage()}"];
+        }
+
+        return ['ok', 'Offsite backup', "{$target->name()}: {$count} files"];
     }
 }

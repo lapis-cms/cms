@@ -23,7 +23,7 @@ These are the commands Lapis ships, by topic:
 | Pages | `pages:prune-trash [--days=30]` |
 | Users | `user:create [--role=editor]`, `user:password`, `user:list`, `user:role <email> <role>`, `user:disable <email>`, `user:sign-out <email>`, `user:enable <email>`, `user:reset-2fa <email>`, `log:export [--format=csv\|json] [--output=path]`, `log:prune` |
 | Assets | `importmap:require`, `importmap:remove`, `importmap:install`, `importmap:list`, `assets:compile`, `assets:clear`, `storage:link` |
-| Backups | `backup [--name=…] [--uploads=false]`, `backup:daily`, `backup:list`, `backup:restore <name> [--force]` |
+| Backups | `backup [--name=…] [--uploads=false] [--offsite=false]`, `backup:daily`, `backup:list`, `backup:push <name>`, `backup:restore <name> [--force]` |
 | Maintenance | `down [--message=…] [--retry=600]`, `up` |
 | Media | `media:stats`, `media:prune [--orphans]`, `media:regenerate`, `media:clean-svg [--dry-run]` |
 | Going live | `deploy`, `doctor`, `publish:scheduled` |

@@ -93,6 +93,7 @@ Every argument of `LapisConfig` is optional and has a default:
 | `plugins` | `[]` | Switch installed plugins off by name (`['opening-hours' => false]`, [Plugins](plugins.md)) |
 | `editorAllowedIps` | `EDITOR_ALLOWED_IPS` or all | IPv4/IPv6 addresses and CIDR ranges allowed to use `/_lapis/*` ([Security](security.md#restricting-the-editor-by-ip)) |
 | `backupKeep` | `14` | Number of automatic backups kept ([Deploying](deploy.md#backups)) |
+| `backupOffsite` | `null` | Where backups are uploaded too: `S3Target::fromEnv()` or `SftpTarget::fromEnv()` ([Deploying](deploy.md#offsite-backups)) |
 | `auditLogDays` | `365` | Days audit log entries are kept ([The editor and users](editor.md#the-audit-log)) |
 | `schema` | `new SchemaOrg()` | Home page JSON-LD type and property mapping ([SEO](seo.md#structured-data)) |
 | `articleTypes` | `['post']` | Page types emitted as `BlogPosting` and `og:type` article ([SEO](seo.md#structured-data)) |

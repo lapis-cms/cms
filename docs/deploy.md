@@ -194,7 +194,55 @@ The database schema updates itself on every boot. Before an update a manual back
 - Restore: `./lapis backup:list`, then `./lapis backup:restore <name>`.
 
 > [!WARNING]
-> Copy the backups off the server too, because if the server is lost, so are its backups. For example, daily from another machine: `rsync -a server:/var/www/site/storage/backups/ ./lapis-backups/`.
+> Copy the backups off the server too, because if the server is lost, so are its backups. Lapis uploads them for you (below), or pull them from another machine: `rsync -a server:/var/www/site/storage/backups/ ./lapis-backups/`.
+
+### Offsite backups
+
+With `backupOffsite` in `lapis.config.php`, every `./lapis backup` and `backup:daily` uploads the new backup there as well, and keeps the latest `backupKeep` automatic backups there too. The local backup is never touched by the upload.
+
+```php
+use Lapis\Backup\S3Target;
+use Lapis\Backup\SftpTarget;
+
+return new LapisConfig(
+    backupOffsite: S3Target::fromEnv(),   // or SftpTarget::fromEnv()
+);
+```
+
+The keys stay in `.env`. Without them (on your own machine, for example) `fromEnv()` gives `null` and offsite backups are off. A half-filled set, such as a bucket without a key, stops the site with `SiteCodeWasInvalid` so the mistake shows at once.
+
+**S3-compatible storage** (AWS S3, Cloudflare R2, MinIO, Backblaze B2, DigitalOcean Spaces, Hetzner Object Storage). Requests are signed with AWS Signature Version 4, no SDK is needed.
+
+```ini
+BACKUP_S3_BUCKET=my-site-backups
+BACKUP_S3_KEY=…
+BACKUP_S3_SECRET=…
+# Not on AWS: the provider's endpoint, e.g. Cloudflare R2:
+BACKUP_S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+# AWS and B2 need their region, R2 takes auto. Default: us-east-1
+BACKUP_S3_REGION=auto
+# Optional: a folder in the bucket
+BACKUP_S3_PREFIX=example.com
+# Optional: true puts the bucket in the path (the default with an endpoint), false in the host name
+BACKUP_S3_PATH_STYLE=true
+```
+
+Give the key only the rights it needs on that bucket: list, put and delete objects.
+
+**SFTP** runs the `sftp` command of OpenSSH, with a key and no password prompt. Connect once by hand (`sftp -P 22 backup@backups.example.com`) so the host is in `known_hosts`, because the batch mode never accepts an unknown host.
+
+```ini
+BACKUP_SFTP_HOST=backups.example.com
+BACKUP_SFTP_USER=backup
+# Optional. Defaults: backups (in the user's home folder), 22, ssh's own keys
+BACKUP_SFTP_PATH=backups/example.com
+BACKUP_SFTP_PORT=22
+BACKUP_SFTP_KEY=/home/deploy/.ssh/backup_ed25519
+```
+
+When an upload fails, `backup:daily` keeps the local backup, writes the error to the output and to `storage/logs`, and exits with an error, so cron's mail tells you. `./lapis backup:push <name>` uploads an existing backup again, `./lapis backup --offsite=false` makes one only on the server, and `./lapis doctor` shows whether the target answers.
+
+Anything else (a webhook, another storage) listens to the `Lapis\Events\BackupCreated` event, which has the file's `path`, `name`, `size` and `createdAt`. Or write a class that implements `Lapis\Backup\OffsiteTarget` (`name()`, `upload()`, `list()` and `delete()`) and set it as `backupOffsite`.
 
 ## Error notifications
 
