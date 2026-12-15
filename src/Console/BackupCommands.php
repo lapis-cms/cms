@@ -6,6 +6,8 @@ namespace Lapis\Console;
 
 use Lapis\Backup\BackupService;
 use Lapis\Paths;
+use Lapis\Support\ErrorNotifier;
+use RuntimeException;
 use Tempest\Console\Console;
 use Tempest\Console\ConsoleCommand;
 use Tempest\Console\ExitCode;
@@ -32,11 +34,12 @@ use function substr;
  */
 final readonly class BackupCommands
 {
-    /** The console, backup service, and site paths. */
+    /** The console, backup service, site paths, and error notifier. */
     public function __construct(
         private Console $console,
         private BackupService $backups,
         private Paths $paths,
+        private ?ErrorNotifier $notifier = null,
     ) {}
 
     /** Backs up the database and uploads to storage/backups (.tar.gz). */
@@ -44,18 +47,11 @@ final readonly class BackupCommands
     public function backup(?string $name = null, bool $uploads = true): ExitCode
     {
         try {
-            $result = $this->backups->create($name, $uploads);
+            $this->runBackup($name, $uploads);
         } catch (Throwable $exception) {
             $this->console->error("The backup failed: {$exception->getMessage()}");
 
             return ExitCode::ERROR;
-        }
-
-        $target = $result['path'];
-        $this->console->success(sprintf('Backup done: %s (%s)', substr($target, strlen($this->paths->root) + 1), self::size((int) filesize($target))));
-
-        foreach ($result['pruned'] as $old) {
-            $this->console->writeln("  old backup deleted: {$old}");
         }
 
         return ExitCode::SUCCESS;
@@ -66,7 +62,32 @@ final readonly class BackupCommands
     #[ConsoleCommand(name: 'backup:daily', description: 'Daily backup (run by schedule:run); keeps the newest backups per lapis.config.php backupKeep')]
     public function daily(): ExitCode
     {
-        return $this->backup();
+        try {
+            $this->runBackup();
+        } catch (Throwable $exception) {
+            $this->console->error("The backup failed: {$exception->getMessage()}");
+            $this->notifier?->notifyBackupFailed($exception);
+
+            return ExitCode::ERROR;
+        }
+
+        return ExitCode::SUCCESS;
+    }
+
+    /**
+     * Creates a backup and writes its result to the console.
+     *
+     * @throws RuntimeException
+     */
+    private function runBackup(?string $name = null, bool $uploads = true): void
+    {
+        $result = $this->backups->create($name, $uploads);
+        $target = $result['path'];
+        $this->console->success(sprintf('Backup done: %s (%s)', substr($target, strlen($this->paths->root) + 1), self::size((int) filesize($target))));
+
+        foreach ($result['pruned'] as $old) {
+            $this->console->writeln("  old backup deleted: {$old}");
+        }
     }
 
     /** Lists backups in storage/backups. */

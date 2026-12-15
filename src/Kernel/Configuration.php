@@ -11,6 +11,7 @@ use Lapis\Data\DataSchema;
 use Lapis\Database\DatabaseFromEnv;
 use Lapis\Database\Db;
 use Lapis\Database\Migrations\LapisMigrations;
+use Lapis\ErrorNotifications;
 use Lapis\Http\PageCache;
 use Lapis\LapisConfig;
 use Lapis\Paths;
@@ -56,6 +57,7 @@ final class Configuration
         $container->singleton(Paths::class, $paths);
         $config = LapisConfig::load($paths);
         $container->config($config);
+        $container->singleton(ErrorNotifications::class, ErrorNotifications::resolve($config->errorNotifications));
 
         // Forwarding headers are read only from these proxies (none by default: Tempest resolves Request::$ip from them).
         $container->config(new TrustedProxiesConfig(proxies: $config->trustedProxies()));
