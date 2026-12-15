@@ -127,7 +127,7 @@ final readonly class RepeatView
     }
 
     /** A tag name of letters, digits and dashes, else div. */
-    private static function safeTag(string $tag): string
+    public static function safeTag(string $tag): string
     {
         $tag = strtolower($tag);
         $valid = preg_match('/^[a-z][a-z0-9-]*$/', $tag);

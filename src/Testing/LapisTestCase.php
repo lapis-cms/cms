@@ -6,7 +6,6 @@ namespace Lapis\Testing;
 
 use DirectoryIterator;
 use InvalidArgumentException;
-use JsonException;
 use Laminas\Diactoros\UploadedFile;
 use Lapis\Assets\HttpFetcher;
 use Lapis\Auth\Auth;
@@ -97,7 +96,6 @@ use function trim;
 
 use const ENT_HTML5;
 use const ENT_QUOTES;
-use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_UNICODE;
 use const PHP_URL_PATH;
 use const PREG_SET_ORDER;
@@ -600,8 +598,6 @@ abstract class LapisTestCase extends IntegrationTest
      * The editor's initial state (lapis-state JSON) on a page, as the signed-in editor sees it.
      *
      * @return array<string, mixed>
-     *
-     * @throws JsonException
      */
     protected function editorState(string $uri): array
     {
@@ -610,8 +606,13 @@ abstract class LapisTestCase extends IntegrationTest
 
         $this->assertMatchesRegularExpression('#<script type="application/json" id="lapis-state">#', $body, 'No editor on the page');
         preg_match('#<script type="application/json" id="lapis-state">(.*?)</script>#s', $body, $m);
+        // Asserted, not JSON_THROW_ON_ERROR: Mago 1.62 and 1.66 disagree on whether json_decode() needs @throws.
+        /** @var mixed $state */
+        $state = json_decode($m[1] ?? '', associative: true);
+        $this->assertIsArray($state, 'The editor state is no JSON object');
+
         /** @var array<string, mixed> the editor's state is a JSON object */
-        return json_decode($m[1] ?? '', associative: true, flags: JSON_THROW_ON_ERROR);
+        return $state;
     }
 
     // Assertions -----------------------------------------------------------

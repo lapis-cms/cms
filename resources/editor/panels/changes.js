@@ -7,7 +7,7 @@ import { panelShell, toast } from '../shell.js';
 
 export function changesPanel({ onDiscard, onPublish } = {}) {
     const list = h('div', { class: 'lp-changes' });
-    const typeLabel = { text: t('lapis.editor.text_lower'), richtext: t('lapis.editor.formatted_text'), image: t('lapis.editor.image'), link: t('lapis.editor.link_lower'), repeat: t('lapis.editor.list_order') };
+    const typeLabel = { text: t('lapis.editor.text_lower'), richtext: t('lapis.editor.formatted_text'), image: t('lapis.editor.image'), link: t('lapis.editor.link_lower'), repeat: t('lapis.editor.list_order'), sections: t('lapis.editor.section_order') };
     const discardAllBtn = h('button', { class: 'lp-btn lp-btn-danger', disabled: state.pending === 0, onclick: () => onDiscard?.() }, icon('undo'), t('lapis.editor.discard_all'));
     const publishAllBtn = h('button', { class: 'lp-btn lp-btn-primary', disabled: state.pending === 0, onclick: () => onPublish?.() }, t('lapis.editor.publish_all'));
 

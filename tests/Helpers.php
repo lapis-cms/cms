@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lapis\Tests;
 
 use Lapis\Assets\HttpFetcher;
+use Lapis\Content\PageRepository;
 use Lapis\Database\RateLimiter;
 use Lapis\Forms\Captcha;
 use Lapis\Forms\SpamGuard;
@@ -18,6 +19,7 @@ use function html_entity_decode;
 use function json_decode;
 use function preg_match;
 use function preg_match_all;
+use function preg_replace;
 use function trim;
 
 use const PREG_SET_ORDER;
@@ -69,6 +71,22 @@ final class Helpers
         preg_match_all('#<li [^>]*class="price[^"]*"[^>]*>\s*<h3[^>]*>(.*?)</h3>\s*<p[^>]*>(.*?)</p>#s', $html, $m, PREG_SET_ORDER);
 
         return array_map(static fn ($item) => [html_entity_decode(trim($item[1])), html_entity_decode(trim($item[2]))], $m);
+    }
+
+    /** The sections of an <x-sections> list, in order: the class of each one's root element (the fixture's section types), not the editor's templates. */
+    public static function sections(string $html): array
+    {
+        preg_match_all('#<(?:section|aside) class="([a-z]+)">#', (string) preg_replace('#<template\b.*?</template>#s', replacement: '', subject: $html), $m);
+
+        return $m[1];
+    }
+
+    /** The block scope of the page record at a path. */
+    public static function pageScope(Container $container, string $path): string
+    {
+        $id = $container->get(PageRepository::class)->findByPath($path)?->id;
+
+        return "page:{$id}";
     }
 
     /** The JSON-LD blocks of a response, decoded. */

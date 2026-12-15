@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Content;
 
+use Lapis\Sections\Section;
 use Lapis\Support\Html;
 use Lapis\Support\HtmlSanitizer;
 use Lapis\Support\SafeUrl;
@@ -11,6 +12,7 @@ use Lapis\Validation\ValueType;
 use Override;
 
 use function array_filter;
+use function array_key_exists;
 use function array_slice;
 use function array_unique;
 use function array_values;
@@ -39,6 +41,8 @@ enum BuiltInBlock: string implements BlockKind
     case Link = 'link';
     /** A repeat's item ids in order; saved through the block API, rendered by <x-repeat>. */
     case Repeat = 'repeat';
+    /** The sections of an <x-sections> list in order, [{id, type}, …]; saved through the block API. */
+    case Sections = 'sections';
 
     /** The block type's name. */
     #[Override]
@@ -72,7 +76,33 @@ enum BuiltInBlock: string implements BlockKind
                     length: 500,
                 )))
                 : [],
+            self::Sections => self::sections($value),
         };
+    }
+
+    /**
+     * A sections value: items with an item id and a section type name, each id once, at most 500.
+     *
+     * @return list<array{id: string, type: string}>
+     */
+    private static function sections(mixed $value): array
+    {
+        $sections = [];
+
+        /** @var mixed $item */
+        foreach (is_array($value) ? $value : [] as $item) {
+            /** @var mixed $id */
+            $id = is_array($item) ? $item['id'] ?? null : null;
+            /** @var mixed $type */
+            $type = is_array($item) ? $item['type'] ?? null : null;
+            $valid = is_string($id) && is_string($type) && 1 === preg_match('/^[a-z0-9]{1,16}$/', $id) && 1 === preg_match(Section::NAME, $type);
+
+            if ($valid && ! array_key_exists($id, $sections)) {
+                $sections[$id] = ['id' => $id, 'type' => $type];
+            }
+        }
+
+        return array_slice(array_values($sections), offset: 0, length: 500);
     }
 
     /**
@@ -86,7 +116,7 @@ enum BuiltInBlock: string implements BlockKind
         return match ($this) {
             self::Image => is_array($value) && ($value['src'] ?? '') !== '',
             self::Link => is_array($value) && (($value['label'] ?? '') !== '' || ($value['href'] ?? '') !== ''),
-            self::Repeat => is_array($value) && [] !== $value,
+            self::Repeat, self::Sections => is_array($value) && [] !== $value,
             default => is_string($value) && '' !== $value,
         };
     }
@@ -97,7 +127,7 @@ enum BuiltInBlock: string implements BlockKind
     {
         return match ($this) {
             self::RichText => (string) $value,
-            self::Image, self::Repeat => '',
+            self::Image, self::Repeat, self::Sections => '',
             self::Link => Html::e((string) ($value['label'] ?? '')),
             self::Text => null === ($attributes['multiline'] ?? null) ? Html::e((string) $value) : nl2br(Html::e((string) $value), use_xhtml: false),
         };

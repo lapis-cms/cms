@@ -22,6 +22,7 @@ use Lapis\Locale\LocaleContext;
 use Lapis\Media\ImageSize;
 use Lapis\Media\Variants;
 use Lapis\Routing\FileRouter;
+use Lapis\Sections\SectionRegistry;
 use Lapis\Settings\Settings;
 use Lapis\Support\Value;
 use Lapis\Validation\ValueType;
@@ -40,6 +41,7 @@ use function array_values;
 use function count;
 use function end;
 use function http_build_query;
+use function in_array;
 use function is_array;
 use function is_iterable;
 use function is_numeric;
@@ -95,7 +97,7 @@ final class Cms
         return $this->auth->check();
     }
 
-    /** @var list<array{0: RepeatView, 1: string}> the repeat items being rendered, innermost last */
+    /** @var list<array{0: RepeatView|SectionsView, 1: string}> the repeat items and sections being rendered, innermost last */
     private array $items = [];
 
     /**
@@ -134,6 +136,112 @@ final class Cms
     }
 
     /**
+     * @internal Used by <x-sections>: the list with every section rendered in it.
+     *
+     * @param iterable<array-key, mixed> $attributes
+     */
+    public function sections(string $name, bool $global, iterable $attributes): string
+    {
+        $view = $this->sectionsView($name, $global, Value::named($attributes));
+        $html = $view->open();
+
+        foreach ($view->items as ['id' => $id, 'type' => $type]) {
+            $shown = in_array($type, $view->allowed, strict: true);
+            $html .= $view->item($id, $type, $shown ? $this->section($view, $id, $type) : null);
+        }
+
+        foreach ($view->sections as $type => $section) {
+            $html .= $view->template($section, $this->section($view, SectionsView::TEMPLATE_ID, $type));
+        }
+
+        return $html . $view->close();
+    }
+
+    /**
+     * The view of an <x-sections> list: its sections (stored, else the defaults), the types it allows, its limit.
+     *
+     * @param array<string, mixed> $attrs
+     */
+    private function sectionsView(string $name, bool $global, array $attrs): SectionsView
+    {
+        $registry = get(SectionRegistry::class);
+        [$scope, $name] = $this->placement($name, $global);
+        $defaults = self::defaultSections($attrs['default'] ?? null);
+        $allowed = $registry->allowed($attrs['allow'] ?? null);
+        $editing = $this->isEditing();
+
+        /** @var mixed $stored */
+        $stored = $this->blockValue($scope, $name);
+        /** @var list<array{id: string, type: string}> $items cleaned by the sections block type */
+        $items = BuiltInBlock::Sections->clean(is_array($stored) ? $stored : $defaults);
+        /** @var mixed $max */
+        $max = $attrs['max'] ?? null;
+        $max = is_numeric($max) ? max(0, (int) $max) : null;
+        $sections = [];
+
+        foreach ($editing ? $allowed : [] as $type) {
+            $sections[$type] = $registry->get($type, $this->viewData());
+        }
+
+        return new SectionsView(
+            name: $name,
+            scope: $scope,
+            items: null === $max ? $items : array_slice($items, offset: 0, length: $max),
+            defaults: $defaults,
+            allowed: $allowed,
+            sections: array_filter($sections),
+            max: $max,
+            editing: $editing,
+            hasDraft: $this->isEditor() && $this->blocks->hasDraft($scope, $name),
+            attributes: $attrs,
+        );
+    }
+
+    /**
+     * The default sections of :default, 'hero' or ['type' => 'hero', 'title' => …], by the ids d0, d1, …
+     * Each one's data is what its fields show until edited, with its id and type.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function defaultSections(mixed $given): array
+    {
+        $defaults = [];
+        $i = 0;
+
+        /** @var mixed $item */
+        foreach (is_iterable($given) ? $given : [] as $item) {
+            $id = 'd' . $i++;
+            $data = is_array($item) ? Value::named($item) : ['type' => Value::text($item)];
+            $data['id'] = $id;
+            $defaults[$id] = $data;
+        }
+
+        return $defaults;
+    }
+
+    /** One section, rendered as an item of its list: its blocks are the item's. */
+    private function section(SectionsView $view, string $id, string $type): string
+    {
+        $this->enterItem($view, $id);
+
+        try {
+            return get(SectionRegistry::class)->render($type, $this->viewData());
+        } finally {
+            $this->leaveItem();
+        }
+    }
+
+    /**
+     * What a section's template gets, as a page file does.
+     *
+     * @return array<string, mixed>
+     */
+    private function viewData(): array
+    {
+        return ['page' => $this->page, 'params' => $this->params, 'site' => $this->settings, 'cms' => $this];
+    }
+
+    /**
      * Records of a data table (data/{name}.php): $cms->data('products')->where('available', true)->get().
      *
      * @throws InvalidArgumentException no such table
@@ -145,7 +253,7 @@ final class Cms
         return new Records($definition, get(Db::class));
     }
 
-    /** Data of the repeat item being rendered: {{ $cms->item('color', '#ccc') }}. */
+    /** Data of the repeat item (or section) being rendered: {{ $cms->item('color', '#ccc') }}. */
     public function item(string $key, mixed $default = null): mixed
     {
         if ([] === $this->items) {
@@ -158,7 +266,7 @@ final class Cms
     }
 
     /** @internal Used by the components. */
-    public function enterItem(RepeatView $repeat, string $id): void
+    public function enterItem(RepeatView|SectionsView $repeat, string $id): void
     {
         $this->items[] = [$repeat, $id];
     }
