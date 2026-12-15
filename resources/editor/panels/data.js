@@ -3,7 +3,7 @@
  */
 
 import { settingControl } from '../controls.js';
-import { api, debounce, field, h, htmlToText, icon, t } from '../core.js';
+import { api, debounce, field, h, htmlToText, icon, state, t } from '../core.js';
 import { autofocus, panelShell, toast } from '../shell.js';
 
 const FILTER_TYPES = new Set(['select', 'toggle', 'date']);
@@ -174,7 +174,14 @@ export function dataPanel() {
 
         const filterBar = filterControls.length ? h('div', { class: 'lp-data-filters' }, ...filterControls) : null;
         body.replaceChildren(...[searchRow, filterBar, rows, more].filter(Boolean));
-        foot.replaceChildren(h('span', { class: 'lp-spacer' }), h('button', { class: 'lp-btn lp-btn-primary', onclick: () => edit(null) }, icon('plus'), t('lapis.editor.new')));
+        const picker = h('input', { type: 'file', accept: '.csv,text/csv', hidden: true, onchange: () => importCsv(picker) });
+        foot.replaceChildren(
+            h('a', { class: 'lp-btn lp-btn-secondary', href: `${state.prefix}/api/data/export?table=${encodeURIComponent(table.name)}` }, t('lapis.editor.export_csv')),
+            h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', onclick: () => picker.click() }, t('lapis.editor.import_csv')),
+            picker,
+            h('span', { class: 'lp-spacer' }),
+            h('button', { class: 'lp-btn lp-btn-primary', onclick: () => edit(null) }, icon('plus'), t('lapis.editor.new')),
+        );
 
         const move = async (items, i, delta) => {
             const ids = items.map((r) => r.id);
@@ -192,6 +199,23 @@ export function dataPanel() {
         more.addEventListener('click', () => load(true));
         search.addEventListener('input', debounce(() => { query = search.value.trim(); load(false); }, 250));
         load(false);
+    };
+
+    const importCsv = async (picker) => {
+        const file = picker.files[0];
+        picker.value = '';
+        if (!file) return;
+        const form = new FormData();
+        form.append('file', file);
+        try {
+            const result = await api(`data/import?table=${encodeURIComponent(table.name)}`, form, { form: true });
+            toast(t('lapis.editor.csv_imported', { count: result.imported }));
+            list();
+        } catch (error) {
+            const first = error.data?.errors?.[0];
+            const message = first ? Object.values(first.errors).join(' ') : '';
+            toast(first ? t('lapis.editor.csv_row_error', { row: first.row, message }) : error.message, 'error');
+        }
     };
 
     const edit = (record) => {

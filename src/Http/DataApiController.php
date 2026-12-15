@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Http;
 
+use InvalidArgumentException;
 use Lapis\Data\Column;
 use Lapis\Data\DataRegistry;
 use Lapis\Data\DataValidationFailed;
@@ -13,19 +14,27 @@ use Lapis\Database\Db;
 use Tempest\Http\Request;
 use Tempest\Http\Response;
 use Tempest\Http\Responses\Json;
+use Tempest\Http\Responses\Ok;
 use Tempest\Http\Status;
+use Tempest\Http\Upload;
 use Tempest\Router\Get;
 use Tempest\Router\Post;
 
 use function array_filter;
 use function array_map;
 use function array_values;
+use function gmdate;
+use function strlen;
+use function Tempest\Clock\now;
 use function Tempest\Intl\translate;
 
 /** Editor API of the "Data" panel: the records of the site's data tables. */
 // @mago-expect lint:cyclomatic-complexity the editor's data table endpoints, one short action per route.
 final readonly class DataApiController
 {
+    /** The biggest CSV the import takes. */
+    private const int MAX_IMPORT_BYTES = 5_242_880;
+
     /** The editor API's checks, the data tables and the database. */
     public function __construct(
         private EditorApi $api,
@@ -155,6 +164,68 @@ final readonly class DataApiController
         $records->reorder(array_values(array_filter(EditorApi::array($request, 'ids'), is_int(...))));
 
         return new Json(['ok' => true]);
+    }
+
+    /** A table's rows as CSV (re-importable). */
+    #[Get('/_lapis/api/data/export')]
+    public function export(Request $request): Response
+    {
+        $denied = $this->api->deny($request);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $records = $this->recordsOf((string) ($request->query['table'] ?? ''));
+
+        if (null === $records) {
+            return EditorApi::error(translate('lapis.http.no_such_data_table'), Status::NOT_FOUND);
+        }
+
+        return new Ok($records->exportCsv())
+            ->addHeader('Content-Type', 'text/csv; charset=utf-8')
+            ->addHeader('Content-Disposition', 'attachment; filename="' . $records->table->name . '-' . gmdate('Y-m-d', now()->getTimestamp()->getSeconds()) . '.csv"')
+            ->addHeader('Cache-Control', 'private, no-store');
+    }
+
+    /** Adds the rows of an uploaded CSV file (field "file") or of the CSV request body; all or nothing. */
+    #[Post('/_lapis/api/data/import')]
+    public function import(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $records = $this->recordsOf((string) ($request->query['table'] ?? $request->body['table'] ?? ''));
+
+        if (null === $records) {
+            return EditorApi::error(translate('lapis.http.no_such_data_table'), Status::NOT_FOUND);
+        }
+
+        $file = $request->files['file'] ?? null;
+        $csv = $file instanceof Upload ? (string) $file->getStream() : (string) $request->raw;
+
+        if ('' === $csv) {
+            return EditorApi::error(translate('lapis.http.no_file_was_uploaded'));
+        }
+
+        if (strlen($csv) > self::MAX_IMPORT_BYTES) {
+            return EditorApi::error(translate('lapis.http.csv_too_large'), Status::CONTENT_TOO_LARGE);
+        }
+
+        try {
+            $result = $records->importCsv($csv);
+        } catch (InvalidArgumentException $exception) {
+            return EditorApi::error($exception->getMessage());
+        }
+
+        if ([] !== $result['errors']) {
+            return EditorApi::error(translate('lapis.http.csv_has_errors'), Status::UNPROCESSABLE_CONTENT, $result);
+        }
+
+        return new Json(['ok' => true, ...$result]);
     }
 
     /** The rows of a table, null for an unknown table. */
