@@ -13,7 +13,7 @@ Every template has these variables:
 
 - `$page`: the current page, a read-only `Lapis\Content\Page` (`title`, `description`, `path`, `type`, `status`, `url()`, `slug()`, `exists()`, `isPublished()`, `block('name')`, `text('name', 160)`, `date()`, `meta('key')`)
 - `$site`: the global settings (`{{ $site->site_name }}`, `$site->get('menu', [])`)
-- `$cms`: the helpers, such as `pages(under:, type:, order:, limit:, offset:)`, `paginate($items, perPage:, page:, param:, maxLinks:)`, `paginatePages(under:, type:, order:, perPage:, page:, param:, maxLinks:)`, `pageUrl($page, param:, preserve:)`, `find($path)`, `data()`, `asset()`, `setting()`, `title()`, `locale()`, `menu()`, `active()`, `query()`, `htmx()`, `htmxTarget()`, `isEditor()`, `isEditing()`, `global()` and `imageVariant()`. The `order:` of `pages()` and `paginatePages()` takes `'newest'` (the default), `'oldest'`, `'title'`, `'sort'`, `'path'` or `'updated'`.
+- `$cms`: the helpers, such as `pages(under:, type:, order:, limit:, offset:)`, `paginate($items, perPage:, page:, param:, maxLinks:)`, `paginatePages(under:, type:, order:, perPage:, page:, param:, maxLinks:)`, `pageUrl($page, param:, preserve:)`, `find($path)`, `data()`, `asset()`, `setting()`, `title()`, `locale()`, `menu()`, `active()`, `query()`, `htmx()`, `htmxTarget()`, `isEditor()`, `isEditing()`, `global()`, `imageVariant()` and `nonce()`. The `order:` of `pages()` and `paginatePages()` takes `'newest'` (the default), `'oldest'`, `'title'`, `'sort'`, `'path'` or `'updated'`.
 - `$params`: the route parameters (`$params['slug']`)
 
 ## The setup block

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Forms;
 
+use Lapis\Http\CspNonce;
 use Lapis\Locale\LocaleContext;
 use Lapis\Support\Html;
 use Lapis\View\Cms;
@@ -14,6 +15,7 @@ use function array_filter;
 use function array_key_exists;
 use function in_array;
 use function is_scalar;
+use function preg_replace;
 use function Tempest\Intl\translate;
 use function trim;
 
@@ -33,6 +35,7 @@ final readonly class FormRenderer
         private Cms $cms,
         private SpamGuard $spam,
         private LocaleContext $locales,
+        private CspNonce $nonce,
     ) {}
 
     /**
@@ -92,7 +95,14 @@ final readonly class FormRenderer
             $html .= '<input type="hidden" name="_locale" value="' . Html::e($this->locales->current()) . '">';
         }
 
-        $html .= $this->spam->captcha()?->widget() ?? '';
+        $widget = $this->spam->captcha()?->widget() ?? '';
+        $nonce = $this->nonce->current();
+
+        if ('' !== $widget && null !== $nonce && '' !== $nonce) {
+            $widget = (string) preg_replace('/<script\b(?![^>]*\bnonce=)/i', '<script nonce="' . Html::e($nonce) . '"', $widget);
+        }
+
+        $html .= $widget;
 
         $button = $this->text($form, 'submit', $form->submit ?? translate('lapis.forms.send'), 'span');
         $html .= '<button type="submit"' . ($form->submitClass ? ' class="' . Html::e($form->submitClass) . '"' : '') . '>' . $button . '</button>';

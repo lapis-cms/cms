@@ -17,6 +17,7 @@ use Lapis\Content\Preview;
 use Lapis\Data\DataRegistry;
 use Lapis\Data\Records;
 use Lapis\Database\Db;
+use Lapis\Http\CspNonce;
 use Lapis\LapisConfig;
 use Lapis\Locale\LocaleContext;
 use Lapis\Media\ImageSize;
@@ -87,6 +88,7 @@ final class Cms
         public readonly LapisConfig $config,
         private readonly BlockTypes $blockTypes,
         private readonly LocaleContext $locales,
+        private readonly CspNonce $cspNonce,
     ) {}
 
     /** Signed in and edit mode switched on: blocks get editor attributes. */
@@ -409,9 +411,15 @@ final class Cms
      *
      * @param string|list<string> $entrypoints
      */
-    public function importmap(string|array $entrypoints = 'app'): HtmlString
+    public function importmap(string|array $entrypoints = 'app', ?string $nonce = null): HtmlString
     {
-        return new HtmlString($this->importMap->render(is_string($entrypoints) ? [$entrypoints] : $entrypoints));
+        return new HtmlString($this->importMap->render(is_string($entrypoints) ? [$entrypoints] : $entrypoints, $nonce ?? $this->cspNonce->current()));
+    }
+
+    /** Per-request cryptographic CSP nonce for inline scripts and styles. */
+    public function nonce(): string
+    {
+        return $this->cspNonce->value();
     }
 
     /**

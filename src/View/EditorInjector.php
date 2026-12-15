@@ -13,6 +13,7 @@ use Lapis\Data\DataRegistry;
 use Lapis\Events\EditorStateBuilding;
 use Lapis\Forms\FormRegistry;
 use Lapis\Forms\Submissions;
+use Lapis\Http\CspNonce;
 use Lapis\LapisConfig;
 use Lapis\Locale\LocaleContext;
 use Lapis\Paths;
@@ -22,6 +23,7 @@ use Lapis\Plugins\PluginRegistry;
 use Lapis\Routing\FileRouter;
 use Lapis\Routing\ResolvedPage;
 use Lapis\Settings\Settings;
+use Lapis\Support\Html;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -78,6 +80,7 @@ final readonly class EditorInjector
         private LapisConfig $config,
         private LocaleContext $locales,
         private PageRepository $pages,
+        private CspNonce $nonce,
     ) {}
 
     /** Adds the editor (its state, script and style) to a page for a signed-in editor. */
@@ -132,10 +135,12 @@ final readonly class EditorInjector
 
         $json = json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
         $version = self::version($this->paths);
+        $nonce = $this->nonce->current();
+        $nonceAttr = null === $nonce || '' === $nonce ? '' : ' nonce="' . Html::e($nonce) . '"';
         $tags = <<<HTML
-        <link rel="stylesheet" href="{$state['prefix']}/editor/{$version}/page.css">
+        <link rel="stylesheet" href="{$state['prefix']}/editor/{$version}/page.css"{$nonceAttr}>
         <script type="application/json" id="lapis-state">{$json}</script>
-        <script type="module" src="{$state['prefix']}/editor/{$version}/editor.js"></script>
+        <script type="module" src="{$state['prefix']}/editor/{$version}/editor.js"{$nonceAttr}></script>
         HTML;
 
         $position = strripos($html, needle: '</body>');
