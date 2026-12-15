@@ -44,7 +44,7 @@ final class Auth
     private const string CSRF = 'lapis.token';
     /** The session key of edit mode (on unless turned off). */
     private const string EDIT_MODE = 'lapis.edit';
-    /** The session key of when the session signed in: older than a password change, it is signed out. */
+    /** The session key of when the session signed in: older than a password change or a "sign out everywhere", it is signed out. */
     private const string SINCE = 'lapis.since';
     /** The session key of a sign-in waiting for its second factor: user id, redirect and the time of the password check. */
     private const string PENDING = 'lapis.2fa';
@@ -578,6 +578,32 @@ final class Auth
     private function activeAdmins(): int
     {
         return (int) $this->db->value("SELECT COUNT(*) FROM users WHERE role = 'admin' AND disabled_at IS NULL");
+    }
+
+    /**
+     * Signs a user out everywhere: every session older than now ends (the password_changed_at
+     * cut-off, as after a password change). With $keepCurrent the signed-in user's own session
+     * continues with a new id and token, so only their other devices are signed out.
+     *
+     * @throws InvalidArgumentException no such user
+     */
+    public function signOutEverywhere(int $userId, bool $keepCurrent = false): void
+    {
+        $account = $this->account($userId);
+        $keep = $keepCurrent && $this->id() === $userId;
+
+        $this->db->update('users', ['password_changed_at' => now()->getTimestamp()->getSeconds()], 'id = ?', [$userId]);
+        event(new UserChanged($userId, $account['email'], 'sessions_revoked'));
+
+        $user = $keep ? User::get($userId) : null;
+
+        if ($user instanceof User) {
+            $this->start($user);
+
+            return;
+        }
+
+        $this->resolved = false;
     }
 
     /** Sets a user's password, signing out their other sessions: false for an unknown address. */

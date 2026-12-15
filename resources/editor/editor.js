@@ -175,6 +175,7 @@ function toggleMoreMenu(force) {
         h('button', { class: 'lp-btn', role: 'menuitem', type: 'button', 'aria-current': getActivePanel() === 'account' ? 'true' : null, onclick: () => { toggleMoreMenu(false); togglePanel('account'); } }, icon('cog'), t('lapis.editor.account')),
         h('button', { class: 'lp-btn', role: 'menuitem', type: 'button', title: state.user?.email ?? '', onclick: () => { toggleMoreMenu(false); logout(); } },
             icon('logout'), t('lapis.editor.sign_out'), state.user?.email ? h('small', { class: 'lp-menu-meta' }, state.user.email) : null),
+        h('button', { class: 'lp-btn', role: 'menuitem', type: 'button', onclick: () => { toggleMoreMenu(false); signOutOthers(); } }, icon('logout'), t('lapis.editor.sign_out_other_devices')),
         h('button', { class: 'lp-btn', role: 'menuitem', type: 'button', onclick: () => { toggleMoreMenu(false); toggleCollapsed(true); } }, icon('down'), t('lapis.editor.collapse_toolbar')),
     );
     els.moreMenu.style.right = Math.max(innerWidth - rect.right, 8) + 'px';
@@ -249,6 +250,13 @@ async function discard(scopes = null) {
     } catch (error) {
         toast(error.message, 'error');
     }
+}
+
+async function signOutOthers() {
+    try {
+        state.token = (await api('session/sign-out-everywhere', {})).token;
+        toast(t('lapis.editor.signed_out_other_devices'));
+    } catch (e) { toast(e.message, 'error'); }
 }
 
 async function logout() {
