@@ -51,7 +51,7 @@ All of these are in `Lapis\Middleware`, and each also works in a page function's
 | `RequireEditor` | Lets signed-in users in only. |
 | `RequireRole(Role::Admin)` | Lets signed-in users with this role in only. Admins always pass. |
 | `BasicAuth(user, password, realm:, allowEditors:)` | Asks for a password, given plain or as a `password_hash()`. Editors pass by default (`allowEditors: false` asks them too). |
-| `Headers([...], replace:)` | Adds response headers, for example the site's own Content-Security-Policy. Replaces existing headers by default (`replace: false` keeps the page's own). |
+| `Headers([...], replace:)` | Adds response headers, for example the site's own Content-Security-Policy (with `'nonce'` or `{nonce}` for per-request [CSP nonces](security.md#csp-nonces)). Replaces existing headers by default (`replace: false` keeps the page's own). |
 | `NoIndex` | Hides the page from search engines and from the sitemap. |
 | `Skip(Class::class, …)` | Drops one or more middleware classes inherited from an outer folder (closures cannot be skipped). |
 | `Cache(enabled:, ttl:, bypassCookies:)` | Sets the page cache rules for guests. |

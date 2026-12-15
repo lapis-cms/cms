@@ -37,6 +37,26 @@ Every write of the editor API needs an `X-Lapis-Token` header, and it must come 
 
 The Content-Security-Policy of the visitors' pages is the site's own choice. Set it with the [`Headers` middleware](middleware.md#built-in-middleware).
 
+### CSP nonces
+
+Put `'nonce'` (or `{nonce}`) in your `Content-Security-Policy` or `Content-Security-Policy-Report-Only` header, and Lapis generates a fresh 128-bit cryptographic nonce on every request:
+
+```php
+<?php // pages/_middleware.php
+use Lapis\Middleware\Headers;
+
+return [
+    new Headers([
+        'Content-Security-Policy' => "default-src 'self'; script-src 'self' 'nonce'",
+    ]),
+];
+```
+
+- Lapis replaces `'nonce'` and `{nonce}` with `'nonce-<value>'` in the response header.
+- `<x-importmap />`, captcha scripts and the editor toolbar script receive the `nonce` attribute automatically.
+- In your own templates, `$cms->nonce()` returns the request's nonce for inline scripts or styles (`<script nonce="{{ $cms->nonce() }}">`).
+- Cached pages never serve a stale nonce: on every cache hit, Lapis substitutes a fresh request nonce into both the HTML and the response header.
+
 ## Reviews
 
 The holes found in security reviews are covered by tests in `tests/Feature/SecurityTest.php`.

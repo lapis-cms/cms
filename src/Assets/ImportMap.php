@@ -128,7 +128,7 @@ final class ImportMap
     public function render(array $entrypoints = ['app'], ?string $nonce = null): string
     {
         $entries = $this->entries();
-        $nonceAttr = $nonce ? ' nonce="' . htmlspecialchars($nonce) . '"' : '';
+        $nonceAttr = null !== $nonce && '' !== $nonce ? ' nonce="' . htmlspecialchars($nonce) . '"' : '';
         $html = [];
 
         foreach ($entries as $name => $entry) {
@@ -136,7 +136,7 @@ final class ImportMap
                 continue;
             }
 
-            $html[] = '<link rel="stylesheet" href="' . htmlspecialchars($this->assets->url($entry['path'])) . '">';
+            $html[] = '<link rel="stylesheet" href="' . htmlspecialchars($this->assets->url($entry['path'])) . "\"{$nonceAttr}>";
         }
 
         $json = json_encode(['imports' => $this->imports()], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_HEX_TAG);
@@ -156,7 +156,7 @@ final class ImportMap
         }
 
         foreach (array_keys($preloads) as $logical) {
-            $html[] = '<link rel="modulepreload" href="' . htmlspecialchars($this->assets->url($logical)) . '">';
+            $html[] = '<link rel="modulepreload" href="' . htmlspecialchars($this->assets->url($logical)) . "\"{$nonceAttr}>";
         }
 
         $modules = array_filter($entrypoints, static fn (string $n): bool => ($entries[$n]['type'] ?? null) === 'js');

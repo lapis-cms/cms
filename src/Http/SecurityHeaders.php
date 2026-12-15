@@ -17,21 +17,24 @@ use function str_starts_with;
 
 /**
  * Baseline headers on every response, and strict ones on the editor's own
- * endpoints. Site pages get no CSP: their scripts and styles are the
- * site's business (a CSP middleware for sites comes with v0.3).
+ * endpoints. Site pages set their own Content-Security-Policy with the
+ * Headers middleware (supporting `'nonce'` / `{nonce}` placeholders for
+ * per-request nonces).
  */
 #[Priority(Priority::HIGH)]
 final readonly class SecurityHeaders implements HttpMiddleware
 {
-    /** Who is signed in: editors' pages are never cached. */
+    /** Who is signed in (editors' pages are never cached) and the per-request CSP nonce. */
     public function __construct(
         private Auth $auth,
+        private CspNonce $nonce,
     ) {}
 
-    /** Adds the headers to the response. */
+    /** Resets the per-request nonce and adds the baseline headers to the response. */
     #[Override]
     public function __invoke(Request $request, HttpMiddlewareCallable $next): Response
     {
+        $this->nonce->reset($request);
         $response = $next($request);
 
         self::set($response, 'X-Content-Type-Options', 'nosniff');
@@ -56,6 +59,8 @@ final readonly class SecurityHeaders implements HttpMiddleware
             return $response;
         }
 
+        $this->nonce->applyToResponse($response);
+
         // Pages rendered for an editor carry drafts and the editor token.
         $signedIn = $this->auth->check();
 
@@ -66,6 +71,28 @@ final readonly class SecurityHeaders implements HttpMiddleware
         }
 
         return $response;
+    }
+
+    /**
+     * Whether a CSP policy string contains a `'nonce'` or `{nonce}` placeholder.
+     *
+     * @pure
+     */
+    public static function usesNonce(string $policy): bool
+    {
+        return CspNonce::usesNonce($policy);
+    }
+
+    /**
+     * Substitutes `'nonce'` and `{nonce}` placeholders in a CSP header with `'nonce-<value>'`.
+     *
+     * @api
+     *
+     * @pure
+     */
+    public static function cspWithNonce(string $policy, string $nonce): string
+    {
+        return CspNonce::applyToPolicy($policy, $nonce);
     }
 
     /** Sets a header, replacing any existing one case-insensitively. */
