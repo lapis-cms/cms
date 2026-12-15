@@ -861,6 +861,14 @@ button { cursor: pointer; }
     line-height: 1.4;
 }
 
+.lp-tip {
+    position: fixed;
+    top: 62px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483002;
+}
+
 .lp-notice-action {
     flex: none;
     font: inherit;
