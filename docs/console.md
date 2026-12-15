@@ -33,6 +33,12 @@ These are the commands Lapis ships, by topic:
 
 Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`). See [Deploying](deploy.md).
 
+## Doctor and update checks
+
+`./lapis doctor` verifies the PHP runtime, extensions, storage permissions, compiled assets, backups and the scheduler. It also checks Packagist for newer stable releases of `lapis/cms` and any security advisories affecting the installed version.
+
+The Packagist response is cached for 24 hours in `storage/cache/update-check.json`, so repeated runs do not hit the network. If the server is offline or Packagist cannot be reached, `doctor` notes that updates could not be checked and continues without failing. Set `LAPIS_UPDATE_CHECK=0` in `.env` to disable update checks completely.
+
 ## Migrations
 
 Lapis's own tables, the plugins' and the site's (`app/`) all come from Tempest migrations, and new ones run by themselves on the next request. `migrate:status` lists them and whether each has run, `migrate:up` runs the new ones now (in a deploy script, for example), `migrate:validate` checks that none was changed after it ran, and `migrate:rehash` accepts the current files (and forgets the records of removed ones). The tables of `data/*.php` follow their definitions instead (`data:status`, `data:migrate`).
