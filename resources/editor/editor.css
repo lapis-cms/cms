@@ -864,7 +864,7 @@ button { cursor: pointer; }
 .lp-tip {
     position: fixed;
     bottom: 76px;
-    left: 16px;
+    right: 16px;
     max-width: min(360px, calc(100vw - 32px));
     z-index: 2147483002;
 }
@@ -904,6 +904,7 @@ button { cursor: pointer; }
     .lp-panel { left: 0; right: 0; transform: none; width: auto; }
     .lp-panel.lp-panel-wide { top: 0; bottom: var(--lp-drawer); transform: none; width: auto; height: auto; border-radius: 0; }
     .lp-toasts { left: 12px; right: 12px; transform: none; }
+    .lp-tip { right: 12px; }
     .lp-row { grid-template-columns: 1fr; }
 
     /* Phones: bigger type and touch targets. Fields at 16px, or iOS zooms in on focus. */
