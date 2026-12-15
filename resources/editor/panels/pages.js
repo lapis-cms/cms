@@ -148,6 +148,7 @@ export function pagesPanel({ create = null } = {}) {
                 transPills(p),
                 !p.endpoint && p.type && p.type !== Object.keys(state.pageTypes)[0] ? h('span', { class: 'lp-tag' }, state.pageTypes[p.type] ?? p.type) : null,
                 p.endpoint ? null : h('span', { class: 'lp-badge ' + (p.status === 'published' ? 'lp-badge-published' : 'lp-badge-draft') }, p.status === 'published' ? t('lapis.editor.public') : t('lapis.editor.hidden')),
+                p.endpoint || p.status !== 'published' || !p.unpublishAt ? null : h('span', { class: 'lp-tag', title: t('lapis.editor.unpublish_at') }, t('lapis.editor.unpublish_scheduled_badge', { time: new Date(p.unpublishAt * 1000).toLocaleDateString(state.locale, { dateStyle: 'medium' }) })),
             );
 
             if (p.exists && !p.static && !p.endpoint) {

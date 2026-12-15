@@ -254,7 +254,36 @@ final readonly class BlocksApiController
         return new Json(['items' => $items]);
     }
 
-    /** Publish a page's drafts at a given time (unix seconds), or cancel with at = null. */
+    /**
+     * Unpublishes a page at a given time (action = unpublish), or cancels with at = null.
+     *
+     * @throws InvalidArgumentException never: the page is stored
+     */
+    private function scheduleUnpublish(string $scope, mixed $at): Response
+    {
+        $id = str_starts_with($scope, 'page:') ? (int) substr($scope, offset: 5) : 0;
+        $page = $this->pages->find($id);
+
+        if (null === $page) {
+            return EditorApi::error(translate('lapis.http.page_not_found'), Status::NOT_FOUND);
+        }
+
+        $now = now()->getTimestamp()->getSeconds();
+
+        if (null !== $at && (! is_int($at) || $at <= $now)) {
+            return EditorApi::error(translate('lapis.http.choose_time_in_future'));
+        }
+
+        $page = $this->schedules->scheduleUnpublish($page, $at);
+
+        return new Json(['ok' => true, 'page' => $page]);
+    }
+
+    /**
+     * Publish a page's drafts at a given time (unix seconds), or cancel with at = null; action = unpublish: hide the page then.
+     *
+     * @throws InvalidArgumentException never: the page is stored
+     */
     #[Post('/_lapis/api/schedule')]
     public function schedule(Request $request): Response
     {
@@ -270,6 +299,12 @@ final readonly class BlocksApiController
 
         if (! $this->validScope($scope) || str_starts_with($scope, 'path:')) {
             return EditorApi::error(translate('lapis.http.invalid_page'));
+        }
+
+        $unpublish = 'unpublish' === EditorApi::string($request, 'action');
+
+        if ($unpublish) {
+            return $this->scheduleUnpublish($scope, $at);
         }
 
         if (null === $at) {

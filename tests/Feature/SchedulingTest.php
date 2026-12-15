@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Lapis\Content\PageRepository;
 use Lapis\Content\Preview;
 use Lapis\Content\ScheduledPublishing;
 use Lapis\Database\Db;
@@ -113,4 +114,81 @@ it('rejects expired preview links', function () {
     $expired = rtrim(strtr(base64_encode(json_encode(['p' => 'promo', 'e' => time() - 1])), from: '+/', to: '-_'), characters: '=');
 
     expect($preview->activate($expired . '.' . explode('.', $query['preview'])[1], 'promo'))->toBeFalse();
+});
+
+it('unpublishes a page at the scheduled time, and only then', function () {
+    $this->actingAsEditor();
+    $page = $this->page('promo', 'Promo')->withBlocks(['body' => ['type' => 'richtext', 'value' => '<p>Sale</p>']])->page;
+    $at = time() + 3600;
+
+    $this
+        ->api()
+        ->post('schedule', ['scope' => $page->scope(), 'at' => time() - 5, 'action' => 'unpublish'])
+        ->assertStatus(Status::UNPROCESSABLE_CONTENT);
+    expect($this->api()->post('schedule', ['scope' => $page->scope(), 'at' => $at, 'action' => 'unpublish'])->assertOk()->body['page']->unpublishAt)->toBe($at);
+
+    $scheduling = $this->container->get(ScheduledPublishing::class);
+    $scheduling->runDue();
+    expect($this->container->get(PageRepository::class)->find($page->id)->status)->toBe('published');
+
+    $db = $this->container->get(Db::class);
+    $db->run('UPDATE pages SET unpublish_at = ? WHERE id = ?', [time() - 1, $page->id]);
+    $scheduling->refresh();
+    $this->console->call('publish:scheduled')->assertSuccess();
+
+    $after = $this->container->get(PageRepository::class)->find($page->id);
+    expect($after->status)->toBe('draft')->and($after->unpublishAt)->toBeNull();
+    expect($db->value("SELECT COUNT(*) FROM audit_log WHERE action = 'page.updated'"))->toBeGreaterThan(0);
+    $this->asGuest();
+    $this->visit('/promo')->assertNotFound();
+});
+
+it('cancels a scheduled unpublish and keeps the page published', function () {
+    $this->actingAsEditor();
+    $page = $this->page('promo', 'Promo')->page;
+
+    $this->api()->post('schedule', ['scope' => $page->scope(), 'at' => time() + 600, 'action' => 'unpublish']);
+    $this->api()->post('schedule', ['scope' => $page->scope(), 'at' => null, 'action' => 'unpublish'])->assertOk();
+
+    expect($this->container->get(PageRepository::class)->find($page->id)->unpublishAt)->toBeNull();
+});
+
+it('combines a scheduled publish with a scheduled unpublish, and ignores a page already hidden', function () {
+    $this->actingAsEditor();
+    $page = $this->page('promo', 'Promo')->withDrafts(['body' => ['type' => 'richtext', 'value' => '<p>Fresh</p>']])->page;
+    $hidden = $this->page('old', 'Old', status: 'draft')->page;
+    $this->api()->post('schedule', ['scope' => $page->scope(), 'at' => time() + 600]);
+    $this->api()->post('schedule', ['scope' => $page->scope(), 'at' => time() + 7200, 'action' => 'unpublish']);
+    $this->api()->post('schedule', ['scope' => $hidden->scope(), 'at' => time() + 600, 'action' => 'unpublish']);
+
+    $db = $this->container->get(Db::class);
+    $db->run('UPDATE schedules SET publish_at = ?', [time() - 1]);
+    $db->run('UPDATE pages SET unpublish_at = ? WHERE id = ?', [time() - 1, $hidden->id]);
+    $scheduling = $this->container->get(ScheduledPublishing::class);
+
+    expect($scheduling->runDue())->toBe(1);
+    $pages = $this->container->get(PageRepository::class);
+    expect($pages->find($page->id)->status)->toBe('published')->and($pages->find($page->id)->unpublishAt)->not->toBeNull();
+    expect($pages->find($hidden->id)->unpublishAt)->toBeNull();
+
+    $db->run('UPDATE pages SET unpublish_at = ? WHERE id = ?', [time() - 1, $page->id]);
+    $scheduling->runDue();
+    expect($pages->find($page->id)->status)->toBe('draft');
+});
+
+it('clears a scheduled unpublish when the page is moved to trash', function () {
+    $this->actingAsEditor();
+    $page = $this->page('promo', 'Promo')->page;
+
+    $this
+        ->api()
+        ->post('schedule', ['scope' => $page->scope(), 'at' => time() + 3600, 'action' => 'unpublish'])
+        ->assertOk();
+    $trashed = $this->api()->post('page/delete', ['id' => $page->id])->assertOk()->body['page'];
+
+    expect($trashed->unpublishAt)->toBeNull();
+    expect((string) file_get_contents($this->paths->cache('next-scheduled-publish')))->toBeEmpty();
+
+    $restored = $this->container->get(PageRepository::class)->restore($trashed);
+    expect($restored->unpublishAt)->toBeNull();
 });

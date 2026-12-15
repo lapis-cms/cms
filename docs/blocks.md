@@ -138,6 +138,10 @@ Changes stay drafts until an editor publishes them. The Drafts panel groups them
 
 With "Schedule…", a page's drafts go live at a given time. When cron runs `schedule:run`, it checks every minute. Without cron, the first visitor's request after that time runs it, before the page cache.
 
+### Expiry
+
+A promotion or job posting can hide itself: set "Unpublish at" in the Page panel and save. At that time the page becomes a draft (404 for visitors, gone from the sitemap and menu), the page cache is flushed, and the change is in the audit log. Clear the field to cancel. `schedule:run` (or the next visit, without cron) does it, together with scheduled publishing. A page already hidden or deleted is simply forgotten.
+
 ### History
 
 Every publish keeps a revision. For a text block, open the "History" button while editing it. For images and links, the button is "Earlier versions". Restoring an old version makes a draft, so you can look at it before publishing.

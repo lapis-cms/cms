@@ -336,7 +336,7 @@ final class PageRepository
     }
 
     /**
-     * @param array{path?: string, type?: string, title?: string, description?: string, status?: string, sort?: int, meta?: array<array-key, mixed>, locale?: string, translation_group?: ?string} $changes
+     * @param array{path?: string, type?: string, title?: string, description?: string, status?: string, sort?: int, meta?: array<array-key, mixed>, locale?: string, translation_group?: ?string, unpublish_at?: ?int} $changes
      *
      * @throws InvalidArgumentException the page is not stored (see ensure()), or the language is not configured
      */
@@ -364,6 +364,7 @@ final class PageRepository
             updatedAt: $now,
             locale: $changes['locale'] ?? $page->locale,
             translationGroup: array_key_exists('translation_group', $changes) ? $changes['translation_group'] : $page->translationGroup,
+            unpublishAt: array_key_exists('unpublish_at', $changes) ? $changes['unpublish_at'] : $page->unpublishAt,
         );
 
         if ($updated->path !== $page->path || $updated->locale !== $page->locale) {
@@ -385,6 +386,7 @@ final class PageRepository
             'sort' => $updated->sort,
             'locale' => $updated->locale,
             'translation_group' => $updated->translationGroup,
+            'unpublish_at' => $updated->unpublishAt,
         ] as $column => $value) {
             if (! array_key_exists($column, $changes)) {
                 continue;
@@ -478,7 +480,7 @@ final class PageRepository
         $now = Db::now();
         $id = (int) $target->id;
 
-        $this->db->update('pages', ['deleted_at' => $now, 'deleted_by' => $deletedBy], 'id = ?', [$id]);
+        $this->db->update('pages', ['deleted_at' => $now, 'deleted_by' => $deletedBy, 'unpublish_at' => null], 'id = ?', [$id]);
         $this->byPath = [];
 
         $trashed = $this->findTrashed($id) ?? new Page(

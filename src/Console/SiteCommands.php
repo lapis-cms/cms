@@ -200,9 +200,9 @@ final readonly class SiteCommands
         $this->console->success('Cache cleared.');
     }
 
-    /** Publishes drafts whose scheduled time has come (runs every minute with schedule:run). */
+    /** Publishes drafts whose scheduled time has come and hides expired pages (runs every minute with schedule:run). */
     #[Schedule(Every::MINUTE)]
-    #[ConsoleCommand(name: 'publish:scheduled', description: 'Publishes drafts whose scheduled time has come (runs every minute with schedule:run)')]
+    #[ConsoleCommand(name: 'publish:scheduled', description: 'Publishes drafts whose scheduled time has come and hides expired pages (runs every minute with schedule:run)')]
     public function publishScheduled(): void
     {
         $count = get(ScheduledPublishing::class)->runDue();

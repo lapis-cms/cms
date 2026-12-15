@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Content;
 
+use InvalidArgumentException;
 use Lapis\Database\Db;
 use Lapis\Events\PageTrashed;
 use Lapis\Paths;
@@ -25,12 +26,14 @@ use const LOCK_EX;
  * a small file, so a request costs one file read.
  */
 #[Singleton]
+// @mago-expect lint:too-many-methods the schedules table: publish and expiry times of the same rows.
 final readonly class ScheduledPublishing
 {
     /** The schedules' table, the blocks it publishes, and the cache folder where the next time is kept. */
     public function __construct(
         private Db $db,
         private BlockRepository $blocks,
+        private PageRepository $pages,
         private Paths $paths,
     ) {}
 
@@ -41,6 +44,19 @@ final readonly class ScheduledPublishing
         $this->rememberNext();
     }
 
+    /**
+     * Unpublishes a stored page (back to a draft) at a unix time, or never with null.
+     *
+     * @throws InvalidArgumentException never: the page is stored
+     */
+    public function scheduleUnpublish(Page $page, ?int $at): Page
+    {
+        $page = $this->pages->update($page, ['unpublish_at' => $at]);
+        $this->rememberNext();
+
+        return $page;
+    }
+
     /** Drops a scope's schedule. */
     public function cancel(string $scope): void
     {
@@ -48,7 +64,7 @@ final readonly class ScheduledPublishing
         $this->rememberNext();
     }
 
-    /** Cancels any scheduled publish when its page moves to the trash. */
+    /** Cancels any scheduled publish or expiry when its page moves to the trash. */
     #[EventHandler]
     public function onPageTrashed(PageTrashed $event): void
     {
@@ -96,7 +112,9 @@ final readonly class ScheduledPublishing
         return $due ? $this->runDue() : 0;
     }
 
-    /** Publishes every schedule that is due; the number of drafts published. */
+    /**
+     * Publishes every schedule that is due and hides expired pages; the number of drafts published.
+     */
     public function runDue(): int
     {
         $published = 0;
@@ -110,16 +128,45 @@ final readonly class ScheduledPublishing
             $published += $this->blocks->publish([$row['scope']], null === $row['created_by'] ? null : (int) $row['created_by']);
         }
 
+        $this->unpublishDue($now);
         $this->rememberNext();
 
         return $published;
+    }
+
+    /**
+     * Hides the published pages whose expiry has come; a page already hidden or deleted just loses its mark.
+     */
+    private function unpublishDue(int $now): void
+    {
+        /** @var list<array{id: int|string}> $due */
+        $due = $this->db->all('SELECT id FROM pages WHERE unpublish_at IS NOT NULL AND deleted_at IS NULL AND unpublish_at <= ?', [$now]);
+
+        foreach ($due as $row) {
+            $page = $this->pages->find((int) $row['id']);
+            $changes = ['unpublish_at' => null];
+
+            if (null !== $page && $page->isPublished()) {
+                $changes['status'] = 'draft';
+            }
+
+            if (null === $page) {
+                continue;
+            }
+
+            // @mago-expect lint:no-empty-catch-clause a stored page cannot fail to update; skip it rather than stop the other schedules.
+            try {
+                $this->pages->update($page, $changes);
+            } catch (InvalidArgumentException) {
+            }
+        }
     }
 
     /** Writes the next time a schedule is due, so page requests can check it without the database. */
     private function rememberNext(): void
     {
         /** @var int|string|null $next */
-        $next = $this->db->value('SELECT MIN(publish_at) FROM schedules');
+        $next = $this->db->value('SELECT MIN(at) FROM (SELECT publish_at AS at FROM schedules UNION ALL SELECT unpublish_at FROM pages WHERE deleted_at IS NULL) due');
         file_put_contents($this->file(), null === $next ? '' : (string) $next, LOCK_EX);
     }
 
