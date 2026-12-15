@@ -21,6 +21,7 @@ use Tempest\Console\ConsoleCommand;
 use Tempest\Console\ExitCode;
 
 use function array_column;
+use function array_filter;
 use function array_flip;
 use function array_key_exists;
 use function array_slice;
@@ -202,15 +203,7 @@ final readonly class MediaCommands
             $variantCount++;
         }
 
-        $unused = 0;
-
-        /** @var list<int|string> $ids */
-        $ids = array_column($this->db->all('SELECT id FROM uploads'), 'id');
-
-        foreach ($ids as $id) {
-            $usages = $this->media->usages((int) $id);
-            $unused += [] === $usages ? 1 : 0;
-        }
+        $unused = count(array_filter($this->media->usageCounts(), static fn (int $uses): bool => 0 === $uses));
 
         $this->console->keyValue('Originals', "{$count} files · " . self::size($originals));
         $this->console->keyValue('Variants', "{$variantCount} files · " . self::size($variants));

@@ -25,6 +25,7 @@ use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_push;
+use function array_unique;
 use function bin2hex;
 use function chmod;
 use function file_get_contents;
@@ -34,6 +35,7 @@ use function getimagesize;
 use function gmdate;
 use function implode;
 use function in_array;
+use function intval;
 use function is_file;
 use function max;
 use function mb_substr;
@@ -268,15 +270,86 @@ final readonly class MediaLibrary
         return $this->item($this->find($id) ?? throw new RuntimeException(translate('lapis.common.no_such_file')));
     }
 
-    /** @return list<MediaItem> */
-    public function list(int $limit = 200, ?string $kind = null, string $search = ''): array
+    /**
+     * How many places show each file, in one pass over the content (MediaReferences::counts).
+     *
+     * @return array<int, int> by upload id
+     */
+    public function usageCounts(): array
     {
+        /** @var list<array{id: int|string, path: string}> $rows */
+        $rows = $this->db->all('SELECT id, path FROM uploads');
+        $counts = $this->references->counts(array_map(
+            /** @param array{id: int|string, path: string} $row */
+            static fn (array $row): string => "/uploads/{$row['path']}",
+            $rows,
+        ));
+        $byId = [];
+
+        foreach ($rows as $row) {
+            $byId[(int) $row['id']] = $counts["/uploads/{$row['path']}"] ?? 0;
+        }
+
+        return $byId;
+    }
+
+    /**
+     * Deletes several files by path. Files in use stay unless $force, and come back with where they are used.
+     *
+     * @param list<string> $paths
+     * @return array{deleted: list<string>, skipped: list<array{path: string, reason: string, usages: list<array{kind: string, label: string, url: ?string, draft?: bool}>}>}
+     *
+     * @throws RuntimeException a file vanished while deleting
+     */
+    // @mago-expect lint:no-boolean-flag-parameter the bulk delete's force switch, like the single delete's.
+    public function deleteMany(array $paths, bool $force): array
+    {
+        $counts = $this->usageCounts();
+        $deleted = [];
+        $skipped = [];
+
+        foreach (array_unique($paths) as $path) {
+            $row = $this->findByPath($path);
+
+            if (null === $row) {
+                $skipped[] = ['path' => $path, 'reason' => 'not_found', 'usages' => []];
+
+                continue;
+            }
+
+            if (! $force && ($counts[(int) $row['id']] ?? 0) > 0) {
+                $skipped[] = ['path' => $path, 'reason' => 'in_use', 'usages' => $this->usages((int) $row['id'])];
+
+                continue;
+            }
+
+            $this->delete((int) $row['id']); // records it in the audit log (MediaDeleted)
+            $deleted[] = $path;
+        }
+
+        return ['deleted' => $deleted, 'skipped' => $skipped];
+    }
+
+    /**
+     * @param list<int>|null $ids only these files (null: all)
+     * @return list<MediaItem>
+     */
+    public function list(int $limit = 200, ?string $kind = null, string $search = '', ?array $ids = null): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
         $bindings = [];
         $where = match ($kind) {
             'image' => ["mime LIKE 'image/%'"],
             'document' => ["mime NOT LIKE 'image/%'"],
             default => [],
         };
+
+        if (null !== $ids) {
+            $where[] = 'id IN (' . implode(', ', array_map(intval(...), $ids)) . ')';
+        }
 
         if (($search = trim($search)) !== '') {
             $where[] = "({$this->db->likeAnyCase('original_name')} OR {$this->db->likeAnyCase('alt')} OR {$this->db->likeAnyCase('caption')})";

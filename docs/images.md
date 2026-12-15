@@ -71,5 +71,9 @@ The media library (toolbar → Media library) holds every uploaded file:
 - **Where it is used:** the pages and blocks that show the file, drafts too, with links.
 - **Replace:** a new file in place of the old one, everywhere it is used.
 - **Delete:** when the file is in use, the library shows where first.
+- **Unused filter:** the **Unused** chip beside the search shows only files that no page, setting or data record shows, with their number in the chip. Trashed pages do not count as a use. The library list (`GET /_lapis/api/media`) returns `usage_count` and `used` for every file and `unused_count` for the library. Add `?unused=1` to list only the unused ones.
+- **Bulk delete:** **Select** shows a checkbox on every file, with **Select all visible**, **Clear selection** and **Delete selected**. When the selection holds files in use, a dialog says how many are in use and how many are not. The editor then deletes only the unused ones, deletes all of them anyway, or cancels. A toast reports how many files were deleted. Each deleted file is written to the Log panel, and its variants are removed.
 
-From the console, `./lapis media:stats` shows the storage used, `./lapis media:prune [--orphans]` removes stale variants, and `./lapis media:regenerate` deletes every variant so that pages make them again.
+Scripts can delete several files with `POST /_lapis/api/media/bulk-delete` and a body like `{"paths": ["2026/12/a-1b2c3d.jpg"], "force": false}`. The paths are the `path` values of the list. Without `force`, files in use stay, and the answer names them under `skipped` with the places that use them. Paths that are not in the library are skipped as `not_found`, and a path with `..` or a leading slash refuses the whole request. Like every editor write it needs a signed-in editor and the `X-Lapis-Token` header.
+
+From the console, `./lapis media:stats` shows the storage used and the number of unused files, `./lapis media:prune [--orphans]` removes stale variants, and `./lapis media:regenerate` deletes every variant so that pages make them again.
