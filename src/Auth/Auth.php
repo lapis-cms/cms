@@ -203,7 +203,8 @@ final class Auth
      */
     public function attempt(
         string $email,
-        #[SensitiveParameter] string $password,
+        #[SensitiveParameter]
+        string $password,
         ?string $ip = null,
         ?string $userAgent = null,
         string $redirect = '/',

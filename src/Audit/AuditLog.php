@@ -41,7 +41,7 @@ use const PHP_SAPI;
  * panel (admins). Kept for auditLogDays (lapis.config.php).
  */
 #[Singleton]
-// @mago-expect lint:cyclomatic-complexity the log's four operations: record, list with its filters, prune, and whose entry it is.
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods the audit log's operations: record, list with filters, CSV/JSON export, prune, new-IP check, and actor lookup.
 final readonly class AuditLog
 {
     /** The log's table, the configuration (how long it is kept) and who is signed in. */
