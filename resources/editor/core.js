@@ -77,6 +77,7 @@ export const icon = (name) => {
         logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
         trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
         undo: 'M3 7v6h6M3 13a9 9 0 1 0 3-7.7L3 8',
+        redo: 'M21 7v6h-6M21 13a9 9 0 1 1-3-7.7L21 8',
         image: 'M4 5h16v14H4zM4 15l4-4 5 5 3-3 4 4M15 9h.01',
         dots: 'M5 12h.01M12 12h.01M19 12h.01',
         check: 'M20 6 9 17l-5-5',

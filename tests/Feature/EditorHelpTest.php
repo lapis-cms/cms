@@ -60,7 +60,7 @@ it('has no help in the state without a help file', function () use ($state) {
 });
 
 it('ships the Help panel\'s texts in English and Hungarian', function () {
-    foreach (['help', 'help_title', 'shortcuts', 'shortcut_help', 'tip_welcome', 'tip_dismiss'] as $key) {
+    foreach (['help', 'help_title', 'shortcuts', 'shortcut_help', 'shortcut_undo', 'shortcut_redo', 'tip_welcome', 'tip_dismiss'] as $key) {
         expect(Tempest\Intl\translate_locale(Tempest\Intl\Locale::HUNGARIAN, key: "lapis.editor.{$key}"))
             ->not->toBe("lapis.editor.{$key}")->and(Tempest\Intl\translate_locale(Tempest\Intl\Locale::ENGLISH, key: "lapis.editor.{$key}"))
             ->not->toBe("lapis.editor.{$key}");

@@ -6,6 +6,7 @@
 import { blocks, initBlock, recovery, saveBlock } from './blocks.js';
 import { api, h, state, t } from './core.js';
 import { setStatus, shadow, toast, ui, updatePending } from './shell.js';
+import { remember } from './undo.js';
 
 export const repeatItems = (container) => [...container.children].filter((el) => el.hasAttribute('data-lapis-item'));
 export const newItemId = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
@@ -50,8 +51,27 @@ export function initItem(item, duplicate = false) {
     });
 }
 
-export async function saveRepeat(container) {
+/** Every item the list has shown, by id: undoing a removal puts the same element back. */
+const keepItems = (container) => {
+    container._lapisItems ??= new Map();
+    repeatItems(container).forEach((item) => container._lapisItems.set(item.dataset.lapisItem, item));
+};
+
+/** Takes an item off the page: its blocks stop saving. */
+function dropItem(item) {
+    item.querySelectorAll('[data-lapis-block]').forEach((block) => {
+        blocks.get(block)?.save?.cancel?.();
+        recovery.failed.delete(block);
+        blocks.delete(block);
+    });
+    item.remove();
+}
+
+/** record: false keeps the save out of undo (undo and redo themselves). */
+export async function saveRepeat(container, { record = true } = {}) {
     const value = listValue(container);
+    const serialized = JSON.stringify(value);
+    keepItems(container);
     setStatus(t('lapis.editor.saving'));
 
     try {
@@ -65,7 +85,9 @@ export async function saveRepeat(container) {
             if (result.scope.startsWith('page:')) state.page.id = Number(result.scope.slice(5));
         }
 
-        if (!isSections(container)) container.dataset.lapisIds = JSON.stringify(value);
+        if (record && container._lapisLast !== serialized) remember(container, container._lapisLast, serialized);
+        container._lapisLast = serialized;
+        if (!isSections(container)) container.dataset.lapisIds = serialized;
         container.setAttribute('data-lapis-draft', '');
         updatePending(result.pending);
         setStatus(t('lapis.editor.draft_saved'));
@@ -125,12 +147,7 @@ export function itemAction(action) {
         if (isSections(container)) item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } else if (action === 'remove') {
         if (!confirm(t(isSections(container) ? 'lapis.editor.delete_section_until_publishing_discard' : 'lapis.editor.delete_item_until_publishing_discard'))) return;
-        item.querySelectorAll('[data-lapis-block]').forEach((block) => {
-            blocks.get(block)?.save?.cancel?.();
-            recovery.failed.delete(block);
-            blocks.delete(block);
-        });
-        item.remove();
+        dropItem(item);
         itemBar.hidden = true;
         currentItem = null;
         ensureEmptyRepeatButton(container);
@@ -225,9 +242,29 @@ export function ensureEmptyRepeatButton(container) {
     container.prepend(add);
 }
 
+/** Puts a list back to a saved value (undo, redo) from the items it has shown, and saves it. */
+export function restoreList(container, value) {
+    const items = value.map((entry) => container._lapisItems?.get(entry?.id ?? entry)).filter(Boolean);
+    const marker = new Comment();
+    const anchor = repeatItems(container)[0] ?? container.querySelector(':scope > template');
+    if (anchor) anchor.before(marker); else container.append(marker);
+
+    repeatItems(container).filter((item) => !items.includes(item)).forEach(dropItem);
+    marker.replaceWith(...items);
+    items.forEach((item) => initItem(item));
+
+    if (items.length) container.querySelector(':scope > .lp-repeat-empty')?.remove();
+    else ensureEmptyRepeatButton(container);
+    if (itemBar) itemBar.hidden = true;
+
+    return saveRepeat(container, { record: false });
+}
+
 export function initRepeat(container) {
     if (container._lapisList) return;
     container._lapisList = true;
+    container._lapisLast = JSON.stringify(listValue(container));
+    keepItems(container);
 
     const onEnter = (e) => {
         const item = e.target.closest?.('[data-lapis-item]');

@@ -14,6 +14,7 @@ const SHORTCUTS = () => [
     [[MOD, 'B'], t('lapis.editor.shortcut_bold')],
     [[MOD, 'I'], t('lapis.editor.shortcut_italic')],
     [[MOD, 'Z'], t('lapis.editor.shortcut_undo')],
+    [[MOD, 'Shift', 'Z'], t('lapis.editor.shortcut_redo')],
     [['Esc'], t('lapis.editor.shortcut_escape')],
     [['?'], t('lapis.editor.shortcut_help')],
 ];
