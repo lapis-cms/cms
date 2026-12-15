@@ -66,6 +66,45 @@ Absolute URLs are only built from `BASE_URI` in `.env`. Without it, they stay re
 robots: ['Disallow: /search'],
 ```
 
+## Feeds
+
+Create a route file such as `pages/feed.xml.php` and return an RSS 2.0 or Atom 1.0 response from `$cms->feed()`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+return fn ($cms) => $cms->feed()
+    ->fromPages($cms->pages(under: 'blog', limit: 20))
+    ->rssResponse();
+```
+
+`$cms->feed()` pre-fills the feed title, description, link, self URL and language from the site settings, `BASE_URI` and current locale. Call `->atomResponse()` for Atom 1.0, or `->toRss()` and `->toAtom()` for the XML string.
+
+To build a feed from custom data or override the defaults, use `Lapis\Seo\Feed::make()`:
+
+```php
+use Lapis\Seo\Feed;
+
+return fn () => Feed::make(
+    title: 'Changelog',
+    link: 'https://example.com/changelog',
+    description: 'Product updates',
+    selfUrl: 'https://example.com/changelog.xml',
+    language: 'en',
+)
+    ->item(
+        title: 'v1.2',
+        link: 'https://example.com/changelog/1-2',
+        published: '2026-12-15 12:00:00',
+        summary: 'RSS and Atom feed helper.',
+    )
+    ->atomResponse();
+```
+
+`fromPages()` skips unpublished drafts, resolves each page URL against `BASE_URI` (or an explicit base URL), and can include a block as full HTML content via `contentBlock: 'body'`.
+
 ## Redirects
 
 When a page's path changes, the old address answers with a 301 to the new one, by itself. Manual redirects and the 404 log, with suggestions for each missing address, are in the toolbar under SEO.

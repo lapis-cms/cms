@@ -23,6 +23,8 @@ use Lapis\Media\ImageSize;
 use Lapis\Media\Variants;
 use Lapis\Routing\FileRouter;
 use Lapis\Sections\SectionRegistry;
+use Lapis\Seo\Feed;
+use Lapis\Seo\Seo;
 use Lapis\Settings\Settings;
 use Lapis\Support\Value;
 use Lapis\Validation\ValueType;
@@ -31,6 +33,7 @@ use Tempest\Http\Request;
 use Tempest\Support\Html\HtmlString;
 use Tempest\Support\Paginator\PaginatedData;
 use Tempest\Support\Paginator\Paginator;
+use Throwable;
 
 use function array_filter;
 use function array_key_exists;
@@ -47,6 +50,7 @@ use function is_iterable;
 use function is_numeric;
 use function is_scalar;
 use function is_string;
+use function ltrim;
 use function max;
 use function parse_url;
 use function str_contains;
@@ -717,5 +721,35 @@ final class Cms
         }
 
         return $alternates;
+    }
+
+    /**
+     * Starts an RSS 2.0 / Atom 1.0 feed pre-filled from the site settings, BASE_URI and current locale.
+     */
+    public function feed(
+        ?string $title = null,
+        ?string $link = null,
+        ?string $description = null,
+        ?string $selfUrl = null,
+        ?string $language = null,
+    ): Feed {
+        $seo = get(Seo::class);
+
+        if (null === $selfUrl) {
+            try {
+                $path = '/' . ltrim((string) parse_url($this->request()->uri, PHP_URL_PATH), characters: '/');
+                $selfUrl = $seo->absolute($path);
+            } catch (Throwable) {
+                $selfUrl = null;
+            }
+        }
+
+        return Feed::make(
+            title: $title ?? Value::text($this->setting('site_name', '')),
+            link: $link ?? $seo->absolute($this->locales->url('')),
+            description: $description ?? Value::text($this->setting('site_description', '')),
+            selfUrl: $selfUrl,
+            language: $language ?? $this->locales->current(),
+        );
     }
 }
