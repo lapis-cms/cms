@@ -121,7 +121,7 @@ final readonly class PasswordResetController
             return PassThroughExceptionRenderer::mark($this->view('password-reset', ['token' => $token, 'error' => $error])->setStatus(Status::UNPROCESSABLE_CONTENT));
         }
 
-        $changed = $this->resets->reset($token, $password);
+        $changed = $this->resets->reset($token, $password, $request->ip?->toString());
 
         if (! $changed) {
             return $this->invalid();

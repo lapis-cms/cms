@@ -30,7 +30,11 @@ it('turns Turnstile on only with both keys', function () {
         ->and(new Turnstile('site', null)->enabled())
         ->toBeFalse()
         ->and(new LapisConfig()->captcha)
-        ->toBeNull();
+        ->toBeNull()
+        ->and(new LapisConfig()->notifyNewSignInIp)
+        ->toBeTrue()
+        ->and(new LapisConfig(notifyNewSignInIp: false)->notifyNewSignInIp)
+        ->toBeFalse();
 });
 
 it('scales a size for 2x screens up to 6000 px, in the same proportions', function () {

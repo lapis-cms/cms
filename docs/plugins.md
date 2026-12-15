@@ -134,7 +134,7 @@ These events are in `Lapis\Events`:
 | `DataSaving` | A record is about to be created or updated (`table`, `action`, `values`, `before`). `$event->fail($message, $field)` stops the save. |
 | `FormSubmitted` | A visitor sent a form. |
 | `FormSubmitting` | A validated submission is about to be stored and mailed. `$event->fail($message, $field)` rejects it. |
-| `UserChanged`, `SignedIn` | An account changed, someone signed in. |
+| `UserChanged`, `SignedIn`, `SignInFailed`, `SignInLockedOut`, `SignedOut`, `PasswordResetRequested`, `PasswordResetCompleted` | An account changed, or an authentication / password reset event occurred. |
 | `PageRendered` | A full page was rendered. `$event->addToHead($html)` adds before `</head>` (JSON-LD, a style), `$event->addToBody($html)` before `</body>` (a banner, a script), and `$html` itself can be changed. |
 | `EditorStateBuilding` | The editor's data is being built. `$event->plugin($name, $data)` hands data to the plugin's editor module, which reads it with `lapis.plugin($name)`. |
 | `AssetsCompiling` | `./lapis assets:compile` (and so `./lapis deploy`) is about to write `public/assets`. |

@@ -7,6 +7,9 @@ namespace Lapis\Auth;
 use InvalidArgumentException;
 use Lapis\Database\Db;
 use Lapis\Events\SignedIn;
+use Lapis\Events\SignedOut;
+use Lapis\Events\SignInFailed;
+use Lapis\Events\SignInLockedOut;
 use Lapis\Events\UserChanged;
 use Lapis\Http\IpAllowList;
 use Lapis\LapisConfig;
@@ -19,6 +22,7 @@ use Tempest\Cryptography\Timelock;
 use Tempest\DateTime\Duration;
 use Tempest\Http\Request;
 use Tempest\Http\Session\Session;
+use Throwable;
 
 use function array_filter;
 use function array_key_exists;
@@ -155,10 +159,10 @@ final class Auth
     }
 
     /**
-     * Too many failed attempts from this IP (for this e-mail, or overall)?
+     * Which login throttle limit currently blocks this IP/e-mail ('ip', 'account'), or null when allowed.
      * Stored in the database, so a fresh session or cookie does not reset it.
      */
-    public function throttled(?string $ip, string $email): bool
+    public function throttleScope(?string $ip, string $email): ?string
     {
         $since = now()->getTimestamp()->getSeconds() - self::WINDOW;
         $ip ??= 'unknown';
@@ -166,7 +170,7 @@ final class Auth
         $perIp = (int) $this->db->value('SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND at > ?', [$ip, $since]);
 
         if ($perIp >= self::MAX_PER_IP) {
-            return true;
+            return 'ip';
         }
 
         $perAccount = (int) $this->db->value(
@@ -174,7 +178,22 @@ final class Auth
             [$ip, self::normalizeEmail($email), $since],
         );
 
-        return $perAccount >= self::MAX_PER_ACCOUNT;
+        return $perAccount >= self::MAX_PER_ACCOUNT ? 'account' : null;
+    }
+
+    /**
+     * Too many failed attempts from this IP (for this e-mail, or overall)?
+     * Stored in the database, so a fresh session or cookie does not reset it.
+     */
+    public function throttled(?string $ip, string $email): bool
+    {
+        return null !== $this->throttleScope($ip, $email);
+    }
+
+    /** Records a login lockout event when throttling blocks an attempt. */
+    public function reportLockout(string $email, ?string $ip = null, string $scope = 'account'): void
+    {
+        event(new SignInLockedOut(self::normalizeEmail($email), $ip, $scope));
     }
 
     /**
@@ -182,12 +201,20 @@ final class Auth
      * it signed in. An account with two-factor on is not signed in by its password alone: false, and
      * challenge() holds the sign-in that waits for its code (completeChallenge()).
      */
-    public function attempt(string $email, #[SensitiveParameter] string $password, ?string $ip = null, string $redirect = '/'): bool
-    {
+    public function attempt(
+        string $email,
+        #[SensitiveParameter]
+        string $password,
+        ?string $ip = null,
+        ?string $userAgent = null,
+        string $redirect = '/',
+    ): bool {
         $this->session->remove(self::PENDING);
-        $throttled = $this->throttled($ip, $email);
+        $scope = $this->throttleScope($ip, $email);
 
-        if ($throttled) {
+        if (null !== $scope) {
+            $this->reportLockout($email, $ip, $scope);
+
             return false;
         }
 
@@ -208,6 +235,7 @@ final class Auth
 
         if (null === $row || null !== $row['disabled_at'] || ! $valid) {
             $this->fail($ip, $email);
+            event(new SignInFailed(self::normalizeEmail($email), $ip));
 
             return false;
         }
@@ -235,7 +263,7 @@ final class Auth
             return false;
         }
 
-        $this->finish($user);
+        $this->finish($user, $ip, $userAgent);
 
         return true;
     }
@@ -298,7 +326,7 @@ final class Auth
      * A wrong one counts against the throttle (twoFactorThrottled() first).
      */
     // @mago-expect lint:no-boolean-flag-parameter which factor the code is: an authenticator's or a recovery code.
-    public function completeChallenge(#[SensitiveParameter] string $code, bool $recovery, ?string $ip = null): bool
+    public function completeChallenge(#[SensitiveParameter] string $code, bool $recovery, ?string $ip = null, ?string $userAgent = null): bool
     {
         $challenge = $this->challenge();
 
@@ -316,7 +344,7 @@ final class Auth
         }
 
         $this->db->run('DELETE FROM login_attempts WHERE ip = ? AND email = ?', [$ip ?? 'unknown', self::factorKey($challenge['email'])]);
-        $this->finish($user);
+        $this->finish($user, $ip, $userAgent);
 
         return true;
     }
@@ -365,11 +393,21 @@ final class Auth
     }
 
     /** Tempest's authenticator empties the whole session and gives it a new id. */
-    public function logout(): void
+    public function logout(?string $ip = null): void
     {
+        try {
+            $user = $this->user();
+        } catch (Throwable) {
+            $user = null;
+        }
+
         $this->authenticator->deauthenticate();
         $this->user = null;
         $this->resolved = true;
+
+        if (null !== $user) {
+            event(new SignedOut($user['id'], $user['email'], $ip));
+        }
     }
 
     /** Counts a failed attempt (the key is an e-mail address, or a factor's: factorKey()) and forgets old ones. */
@@ -386,11 +424,11 @@ final class Auth
     }
 
     /** Every step done: the user is signed in. */
-    private function finish(User $user): void
+    private function finish(User $user, ?string $ip = null, ?string $userAgent = null): void
     {
         $this->db->update('users', ['last_login_at' => Db::now()], 'id = ?', [$user->id->value]);
         $this->start($user);
-        event(new SignedIn((int) $user->id->value, $user->email));
+        event(new SignedIn((int) $user->id->value, $user->email, $ip, $userAgent));
     }
 
     /** A signed-in session: Tempest's authenticator, then what the editor needs. */

@@ -1504,7 +1504,7 @@ button { cursor: pointer; }
 .lp-log-list li { display: grid; grid-template-columns: 11em minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
 .lp-log-list time { color: var(--lp-muted, inherit); font-size: 13px; white-space: nowrap; }
 .lp-log-list a { color: inherit; }
-.lp-log-list small { display: block; margin-top: 2px; }
+.lp-log-list small { display: block; margin-top: 2px; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .lp-records li.lp-user { grid-template-columns: minmax(0, 1fr) auto auto; } .lp-user-who { grid-column: 1 / -1; } .lp-records li.lp-user > .lp-tag { justify-self: start; } .lp-log-list li { grid-template-columns: minmax(0, 1fr) auto; } .lp-log-list time { grid-column: 1 / -1; } }
 
 /* ---------- Accessibility & plugin data views ---------- */

@@ -16,9 +16,15 @@ use Lapis\Events\PageDeleted;
 use Lapis\Events\PageRestored;
 use Lapis\Events\PageTrashed;
 use Lapis\Events\PageUpdated;
+use Lapis\Events\PasswordResetCompleted;
+use Lapis\Events\PasswordResetRequested;
 use Lapis\Events\SettingsSaved;
 use Lapis\Events\SignedIn;
+use Lapis\Events\SignedOut;
+use Lapis\Events\SignInFailed;
+use Lapis\Events\SignInLockedOut;
 use Lapis\Events\UserChanged;
+use Lapis\Mail\NewSignInMail;
 use Lapis\Support\Value;
 use Tempest\EventBus\EventHandler;
 
@@ -29,18 +35,25 @@ use function array_keys;
 use function array_map;
 use function array_unique;
 use function implode;
+use function mb_scrub;
+use function mb_strlen;
+use function mb_substr;
+use function preg_replace;
 use function str_starts_with;
+use function strip_tags;
 use function substr;
 use function Tempest\Intl\translate;
+use function trim;
 
 /** Writes Lapis events into the audit log. Block drafts are not logged: publishing is. */
-// @mago-expect lint:too-many-methods one small handler per Lapis event, which is what an event subscriber is.
+// @mago-expect lint:too-many-methods,cyclomatic-complexity one small handler per Lapis event, which is what an event subscriber is.
 final readonly class AuditLogger
 {
-    /** The log written to, and the database the old page values are read from. */
+    /** The log written to, the database the old page values are read from, and the new-IP alert mailer. */
     public function __construct(
         private AuditLog $log,
         private Db $db,
+        private NewSignInMail $newSignInMail,
     ) {}
 
     /** Publishing: how many blocks, and on which pages. */
@@ -161,11 +174,116 @@ final readonly class AuditLogger
         $this->log->record("user.{$event->change}", $event->email, null, array_filter(['detail' => $event->detail]));
     }
 
-    /** A sign-in. */
+    /** A successful sign-in with client IP and sanitized user-agent summary; alerts on an unseen IP. */
     #[EventHandler]
     public function signedIn(SignedIn $event): void
     {
-        $this->log->record('signed_in', $event->email, null, [], $event->userId);
+        $ip = self::cleanIp($event->ip);
+        $userAgent = self::cleanUserAgent($event->userAgent);
+        $detail = array_filter(
+            ['ip' => $ip ?? 'unknown', 'user_agent' => $userAgent],
+            static fn (?string $v): bool => null !== $v && '' !== $v,
+        );
+
+        $isNewIp = null !== $ip && $this->newSignInMail->enabled() && $this->log->isNewSignInIp($event->userId, $ip);
+
+        $this->log->record('auth.login', self::cleanText($event->email), null, $detail, $event->userId);
+
+        if ($isNewIp) {
+            $this->newSignInMail->send($event->email, $ip, $userAgent);
+        }
+    }
+
+    /** A failed sign-in attempt (email and client IP only, never the password). */
+    #[EventHandler]
+    public function signInFailed(SignInFailed $event): void
+    {
+        $this->log->recordUnauthenticated('auth.login_failed', self::cleanText($event->email), [
+            'ip' => self::cleanIp($event->ip) ?? 'unknown',
+        ]);
+    }
+
+    /** A sign-in blocked by throttling (per account or per IP). */
+    #[EventHandler]
+    public function signInLockedOut(SignInLockedOut $event): void
+    {
+        $this->log->recordUnauthenticated('auth.lockout', self::cleanText($event->email), [
+            'ip' => self::cleanIp($event->ip) ?? 'unknown',
+            'scope' => $event->scope,
+        ]);
+    }
+
+    /** A sign-out. */
+    #[EventHandler]
+    public function signedOut(SignedOut $event): void
+    {
+        $this->log->record(
+            'auth.logout',
+            self::cleanText($event->email),
+            null,
+            ['ip' => self::cleanIp($event->ip) ?? 'unknown'],
+            $event->userId,
+        );
+    }
+
+    /** A password reset link request. */
+    #[EventHandler]
+    public function passwordResetRequested(PasswordResetRequested $event): void
+    {
+        $this->log->recordUnauthenticated('auth.password_reset_requested', self::cleanText($event->email), [
+            'ip' => self::cleanIp($event->ip) ?? 'unknown',
+        ]);
+    }
+
+    /** A completed password reset. */
+    #[EventHandler]
+    public function passwordResetCompleted(PasswordResetCompleted $event): void
+    {
+        $this->log->record(
+            'auth.password_reset',
+            self::cleanText($event->email),
+            null,
+            ['ip' => self::cleanIp($event->ip) ?? 'unknown'],
+            $event->userId,
+        );
+    }
+
+    /** Strips control characters from an audit subject (such as an e-mail address). */
+    private static function cleanText(string $value): string
+    {
+        $clean = mb_scrub($value, encoding: 'UTF-8');
+
+        return trim((string) preg_replace('/[\x00-\x1f\x7f]+/', replacement: ' ', subject: $clean));
+    }
+
+    /** Strips control characters and caps length of a client IP string. */
+    private static function cleanIp(?string $ip): ?string
+    {
+        if (null === $ip) {
+            return null;
+        }
+
+        $clean = trim((string) preg_replace('/[\x00-\x1f\x7f]+/', replacement: '', subject: mb_scrub($ip, encoding: 'UTF-8')));
+
+        return '' === $clean ? null : mb_substr($clean, start: 0, length: 45);
+    }
+
+    /** Sanitizes and truncates a User-Agent header to a compact summary. */
+    private static function cleanUserAgent(?string $userAgent): ?string
+    {
+        if (null === $userAgent) {
+            return null;
+        }
+
+        $clean = strip_tags(mb_scrub($userAgent, encoding: 'UTF-8'));
+        $clean = trim((string) preg_replace('/[\x00-\x1f\x7f]+/', replacement: ' ', subject: $clean));
+        $clean = (string) preg_replace('/\s{2,}/', replacement: ' ', subject: $clean);
+
+        if ('' === $clean) {
+            return null;
+        }
+
+        return mb_strlen($clean) > 160 ? mb_substr($clean, start: 0, length: 159) . '…' : $clean;
     }
 
     /**

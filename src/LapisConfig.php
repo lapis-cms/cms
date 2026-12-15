@@ -158,6 +158,9 @@ final class LapisConfig
 
         /** Markdown file (relative to the site root) with the agency's help for editors, shown under Help; null: help.md if it exists. */
         public ?string $editorHelp = null,
+
+        /** Send a security e-mail alert when a user signs in from a previously unseen IP address (when mail is configured). */
+        public bool $notifyNewSignInIp = true,
     ) {
         $this->editorAllowedIps ??= Http\IpAllowList::fromEnv();
 

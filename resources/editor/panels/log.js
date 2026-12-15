@@ -10,6 +10,8 @@ const LOG_ACTIONS = () => ({
     'settings.saved': t('lapis.editor.settings_saved'), 'media.uploaded': t('lapis.editor.file_uploaded'), 'media.replaced': t('lapis.editor.file_replaced'), 'media.deleted': t('lapis.editor.file_deleted'),
     'data.created': t('lapis.editor.record_created'), 'data.updated': t('lapis.editor.record_changed'), 'data.deleted': t('lapis.editor.record_deleted'), 'data.reordered': t('lapis.editor.records_reordered'),
     'user.created': t('lapis.editor.user_created'), 'user.role': t('lapis.editor.role_changed'), 'user.disabled': t('lapis.editor.account_disabled'), 'user.enabled': t('lapis.editor.account_enabled'), 'user.deleted': t('lapis.editor.user_deleted'), 'user.password': t('lapis.editor.password_changed'), 'user.sessions_revoked': t('lapis.editor.sessions_revoked'), 'user.two_factor_enabled': t('lapis.editor.two_factor_enabled_log'), 'user.two_factor_disabled': t('lapis.editor.two_factor_disabled_log'), 'user.two_factor_reset': t('lapis.editor.two_factor_reset_log'), 'user.two_factor_recovery': t('lapis.editor.two_factor_codes_changed'),
+    'auth.login': t('lapis.editor.signed_in'), 'auth.login_failed': t('lapis.editor.sign_in_failed'), 'auth.lockout': t('lapis.editor.sign_in_locked_out'),
+    'auth.password_reset_requested': t('lapis.editor.password_reset_requested'), 'auth.password_reset': t('lapis.editor.password_reset'), 'auth.logout': t('lapis.editor.signed_out'),
     signed_in: t('lapis.editor.signed_in'),
 });
 
@@ -20,7 +22,7 @@ export function logPanel() {
     const action = h('select', { class: 'lp-select', 'aria-label': t('lapis.editor.what') },
         h('option', { value: 'changes', selected: true }, t('lapis.editor.changes')),
         h('option', { value: '' }, t('lapis.editor.everything')),
-        ...[['published', t('lapis.editor.publishing')], ['page', t('lapis.editor.pages')], ['settings', t('lapis.editor.settings')], ['media', t('lapis.editor.media_library')], ['data', t('lapis.editor.data')], ['user', t('lapis.editor.users')], ['signed_in', t('lapis.editor.sign_ins')]].map(([v, l]) => h('option', { value: v }, l)));
+        ...[['published', t('lapis.editor.publishing')], ['page', t('lapis.editor.pages')], ['settings', t('lapis.editor.settings')], ['media', t('lapis.editor.media_library')], ['data', t('lapis.editor.data')], ['user', t('lapis.editor.users')], ['auth', t('lapis.editor.sign_ins_security')]].map(([v, l]) => h('option', { value: v }, l)));
     const user = h('select', { class: 'lp-select', 'aria-label': t('lapis.editor.who') }, h('option', { value: '' }, t('lapis.editor.everyone')));
     const list = h('ul', { class: 'lp-log-list lp-list' });
     const more = h('button', { class: 'lp-btn lp-btn-secondary', hidden: true }, t('lapis.editor.earlier_entries'));
@@ -46,6 +48,14 @@ export function logPanel() {
         }
         if ((item.action === 'page.deleted' || item.action === 'page.trashed' || item.action === 'page.restored') && item.detail?.path) return item.detail.path;
         if (item.action === 'user.role' && item.detail?.detail) return ({ admin: t('lapis.common.admin'), editor: t('lapis.common.editor') })[item.detail.detail] ?? item.detail.detail;
+        if (item.action.startsWith('auth.') && item.detail) {
+            const parts = [];
+            if (item.detail.scope === 'account') parts.push(t('lapis.editor.lockout_account'));
+            else if (item.detail.scope === 'ip') parts.push(t('lapis.editor.lockout_ip'));
+            if (item.detail.ip && item.detail.ip !== 'unknown') parts.push(t('lapis.editor.ip_address', { ip: item.detail.ip }));
+            if (item.detail.user_agent) parts.push(item.detail.user_agent);
+            return parts.join(' · ');
+        }
         if (item.detail?.blocks) return t('lapis.editor.count_changes', { count: item.detail.blocks });
         return '';
     };

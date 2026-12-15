@@ -72,7 +72,7 @@ final readonly class TwoFactorController
             );
         }
 
-        $right = $this->auth->completeChallenge((string) $request->get('code', ''), $recovery, $ip);
+        $right = $this->auth->completeChallenge((string) $request->get('code', ''), $recovery, $ip, $request->headers->get('user-agent'));
 
         if ($right) {
             return new Redirect(EditorController::safeRedirect($challenge['redirect']));

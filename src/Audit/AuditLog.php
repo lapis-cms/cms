@@ -8,6 +8,7 @@ use Lapis\Auth\Auth;
 use Lapis\Database\Db;
 use Lapis\LapisConfig;
 use Tempest\Container\Singleton;
+use Tempest\Support\Ip\IpAddress;
 use Throwable;
 
 use function array_push;
@@ -16,6 +17,8 @@ use function fputcsv;
 use function fwrite;
 use function gmdate;
 use function implode;
+use function is_array;
+use function is_string;
 use function json_decode;
 use function json_encode;
 use function max;
@@ -38,7 +41,7 @@ use const PHP_SAPI;
  * panel (admins). Kept for auditLogDays (lapis.config.php).
  */
 #[Singleton]
-// @mago-expect lint:cyclomatic-complexity the log's four operations: record, list with its filters, prune, and whose entry it is.
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods the audit log's operations: record, list with filters, CSV/JSON export, prune, new-IP check, and actor lookup.
 final readonly class AuditLog
 {
     /** The log's table, the configuration (how long it is kept) and who is signed in. */
@@ -55,7 +58,26 @@ final readonly class AuditLog
      */
     public function record(string $action, string $subject = '', ?string $url = null, array $detail = [], ?int $userId = null): void
     {
-        [$userId, $userName] = $this->who($userId);
+        $this->write($this->who($userId), $action, $subject, $url, $detail);
+    }
+
+    /**
+     * Records an unauthenticated event (failed sign-in, lockout, password reset request) without attributing a session or CLI actor.
+     *
+     * @param array<string, mixed> $detail
+     */
+    public function recordUnauthenticated(string $action, string $subject = '', array $detail = []): void
+    {
+        $this->write([null, ''], $action, $subject, url: null, detail: $detail);
+    }
+
+    /**
+     * @param array{0: ?int, 1: string} $actor
+     * @param array<string, mixed> $detail
+     */
+    private function write(array $actor, string $action, string $subject, ?string $url, array $detail): void
+    {
+        [$userId, $userName] = $actor;
 
         $this->db->insert('audit_log', [
             'user_id' => $userId,
@@ -180,8 +202,10 @@ final readonly class AuditLog
 
         $filter = match (true) {
             null === $action || '' === $action => null,
-            // Everything people changed, without the sign-ins.
-            'changes' === $action => ["action <> 'signed_in'", []],
+            // Everything people changed, without authentication events.
+            'changes' === $action => ["action <> 'signed_in' AND NOT ({$this->db->like('action')})", ['auth.%']],
+            // Sign-ins and security events, including legacy signed_in entries.
+            'auth' === $action => ["(action = 'signed_in' OR action = 'auth' OR {$this->db->like('action')})", ['auth.%']],
             // 'page' matches page.created, page.updated, …
             default => ["(action = ? OR {$this->db->like('action')})", [$action, Db::escapeLike($action) . '.%']],
         };
@@ -230,6 +254,46 @@ final readonly class AuditLog
         $formula = 1 === preg_match('/^[=+\-@\t\r]/', $value);
 
         return $formula ? "'{$value}" : $value;
+    }
+
+    /** Whether the user has prior `auth.login` entries and none of them used this IP. */
+    public function isNewSignInIp(int $userId, string $ip): bool
+    {
+        if ('' === $ip || 'unknown' === $ip) {
+            return false;
+        }
+
+        /** @var list<array{detail: ?string}> $rows */
+        $rows = $this->db->all("SELECT detail FROM audit_log WHERE user_id = ? AND action = 'auth.login'", [$userId]);
+
+        if ([] === $rows) {
+            return false;
+        }
+
+        $current = IpAddress::tryFrom($ip);
+
+        foreach ($rows as $row) {
+            if (null === $row['detail']) {
+                continue;
+            }
+
+            /** @var mixed $detail */
+            $detail = json_decode($row['detail'], associative: true);
+            /** @var mixed $seen */
+            $seen = is_array($detail) ? $detail['ip'] ?? null : null;
+
+            if (! is_string($seen) || '' === $seen || 'unknown' === $seen) {
+                continue;
+            }
+
+            $matches = $current instanceof IpAddress ? $current->equals($seen) : $seen === $ip;
+
+            if ($matches) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @return array{0: ?int, 1: string} */
