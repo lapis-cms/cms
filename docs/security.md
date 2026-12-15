@@ -45,6 +45,7 @@ Every write of the editor API needs an `X-Lapis-Token` header, and it must come 
 - Rich text blocks and data columns are cleaned on the server with Symfony's HTML sanitizer using an allow-list.
 - Uploaded SVGs are cleaned with an allow-list of drawing elements (no scripts, event handlers or external references). `./lapis media:clean-svg` runs the current sanitizer on existing files.
 - Processed images have all metadata (such as EXIF and GPS coordinates) stripped.
+- CSV exports of form submissions and the audit log neutralize leading formula characters (`=`, `+`, `-`, `@`, tab, CR) so spreadsheets do not execute untrusted cells.
 - Links, settings and page meta URLs are checked so schemes such as `javascript:` are refused.
 - Preview links and form time-trap tokens are signed with `SIGNING_KEY`.
 - Downloaded import map packages are verified against the `integrity` hashes recorded in `importmap.php`.

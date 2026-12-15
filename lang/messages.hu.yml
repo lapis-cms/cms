@@ -1,6 +1,13 @@
 # Lapis's texts, Hungarian. Keys: lapis.<module>.<text>; messages are MessageFormat 2 (Tempest\Intl).
 # A site overrides any of them in its own app/localization.hu.yml.
 lapis:
+  audit:
+    action: "Művelet"
+    detail: "Részletek"
+    subject: "Tárgy"
+    time_utc: "Időpont (UTC)"
+    url: "URL"
+    user: "Felhasználó"
   auth:
     afterwards_take_back_site_in: "Utána visszaviszünk az oldalra, szerkesztő módban."
     at_least_8_characters_after: "Legalább 8 karakter. Mentés után minden más eszközön kijelentkeztetünk."
@@ -215,6 +222,8 @@ lapis:
     everything: "Minden"
     exactly_one_main_heading_h1: "Pontosan egy főcím (h1)"
     expand_toolbar: "Eszköztár kinyitása"
+    export_csv: "CSV exportálása"
+    export_json: "JSON exportálása"
     file: "Fájl"
     file_deleted: "Fájl törölve"
     file_deleted_sentence: "Fájl törölve."

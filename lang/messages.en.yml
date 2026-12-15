@@ -1,6 +1,13 @@
 # Lapis's texts, English, the source. Keys: lapis.<module>.<text>; messages are MessageFormat 2 (Tempest\Intl).
 # A site overrides any of them in its own app/localization.en.yml.
 lapis:
+  audit:
+    action: "Action"
+    detail: "Details"
+    subject: "Subject"
+    time_utc: "Time (UTC)"
+    url: "URL"
+    user: "User"
   auth:
     afterwards_take_back_site_in: "Afterwards we take you back to the site, in editing mode."
     at_least_8_characters_after: "At least 8 characters. After saving, every other device is signed out."
@@ -279,6 +286,8 @@ lapis:
     everything: "Everything"
     exactly_one_main_heading_h1: "Exactly one main heading (h1)"
     expand_toolbar: "Expand toolbar"
+    export_csv: "Export CSV"
+    export_json: "Export JSON"
     file: "File"
     file_deleted: "File deleted"
     file_deleted_sentence: "File deleted."
