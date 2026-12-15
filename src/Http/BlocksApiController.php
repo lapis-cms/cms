@@ -93,13 +93,9 @@ final readonly class BlocksApiController
 
         /** @var mixed $value */
         $value = $kind->clean(EditorApi::input($request, 'value'));
-        // The version the save started from: no check when it is not sent, or with force: true.
-        $force = EditorApi::flag($request, 'force');
-        $sent = null !== EditorApi::input($request, 'expected_version');
-        $expected = $sent && ! $force ? EditorApi::int($request, 'expected_version') : null;
 
         try {
-            $version = $this->blocks->saveDraft($scope, $name, $kind->name(), $value, $this->auth->id(), $expected);
+            $version = $this->persistDraft($request, $scope, $name, $kind->name(), $value);
         } catch (BlockWasChanged $changed) {
             return self::conflict($changed, $kind, $scope);
         }
@@ -359,5 +355,20 @@ final readonly class BlocksApiController
         $global = BlockRepository::GLOBAL === $scope || str_starts_with($scope, 'global:') && $this->config->hasLocale(substr($scope, offset: 7));
 
         return $global || 1 === preg_match('/^page:\d+$/', $scope);
+    }
+
+    /**
+     * Persists a draft, checking expected_version unless omitted or forced.
+     *
+     * @throws BlockWasChanged
+     */
+    private function persistDraft(Request $request, string $scope, string $name, string $type, mixed $value): int
+    {
+        $force = EditorApi::flag($request, 'force');
+        $sent = null !== EditorApi::input($request, 'expected_version');
+
+        return $sent && ! $force
+            ? $this->blocks->saveDraftIfVersion($scope, $name, $type, $value, EditorApi::int($request, 'expected_version'), $this->auth->id())
+            : $this->blocks->saveDraft($scope, $name, $type, $value, $this->auth->id());
     }
 }

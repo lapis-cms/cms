@@ -40,7 +40,9 @@ test('a save over a newer version asks whose version stays', async ({ page, brow
     await dialog.getByRole('button', { name: 'Keep my version' }).click();
     await waitForSaved(page);
 
-    // Round two, the other way: their version comes in, mine is dropped.
+    // Round two, the other way: reload the other tab so it has the version we just forced, then save theirs.
+    await tab.reload();
+    await tab.locator('html[data-lapis-ready]').waitFor({ state: 'attached' });
     await typeInto(tab, block, 'Theirs, round two');
     await waitForSaved(tab);
     await typeInto(page, block, 'Mine, round two');

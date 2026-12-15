@@ -105,67 +105,106 @@ final class BlockRepository
 
     /**
      * Saves a block's draft; one equal to the published value is no draft.
-     * With $expectedVersion (the version the editor started from) a block saved
-     * by someone else since is not overwritten: BlockWasChanged is thrown.
      *
      * @return int the block's new version
-     *
-     * @throws BlockWasChanged when the stored version is not $expectedVersion
      */
-    // @mago-expect lint:excessive-parameter-list the block's key, type and value, who saves it, and the version the save started from.
-    public function saveDraft(string $scope, string $name, string $type, mixed $value, ?int $userId = null, ?int $expectedVersion = null): int
+    public function saveDraft(string $scope, string $name, string $type, mixed $value, ?int $userId = null): int
     {
-        $json = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $now = Db::now();
+        $json = (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $version = 0;
-        $key = 'WHERE scope = ? AND name = ?';
 
-        // The check and the write in one transaction, the row locked (SQLite: BEGIN IMMEDIATE locks the database).
-        // shortcut: two first-ever saves of the same block at the same instant both pass (no row to lock yet); rare enough.
-        $this->db->transaction(
-            /** @throws BlockWasChanged */
-            function () use ($scope, $name, $type, $json, $now, $userId, $expectedVersion, $key, &$version): void {
-                if (null !== $expectedVersion) {
-                    $lock = DatabaseDialect::SQLITE === $this->db->dialect() ? '' : ' FOR UPDATE';
-                    $current = (int) $this->db->value("SELECT version FROM blocks {$key}{$lock}", [$scope, $name]);
-
-                    if ($current !== $expectedVersion) {
-                        throw $this->changed($scope, $name);
-                    }
-                }
-
-                // A draft equal to the published value is no draft (has_draft 0).
-                $this->db->upsert(
-                    'blocks',
-                    [
-                        'scope' => $scope,
-                        'name' => $name,
-                        'type' => $type,
-                        'value' => null,
-                        'draft' => $json,
-                        'has_draft' => 1,
-                        'updated_at' => $now,
-                        'updated_by' => $userId,
-                        'version' => 1,
-                    ],
-                    ['scope', 'name'],
-                    [
-                        'type',
-                        'draft',
-                        'has_draft' => "CASE WHEN {$this->db->same('blocks.value', ':new.draft')} THEN 0 ELSE 1 END",
-                        'updated_at',
-                        'updated_by',
-                        'version' => ':old.version + 1',
-                    ],
-                );
-                $version = (int) $this->db->value("SELECT version FROM blocks {$key}", [$scope, $name]);
-            },
-        );
+        $this->db->transaction(function () use ($scope, $name, $type, $json, $userId, &$version): void {
+            $version = $this->upsertDraft($scope, $name, $type, $json, $userId);
+        });
 
         unset($this->loaded[$scope]);
         event(new BlockSaved($scope, $name, $type, $value, $userId));
 
         return $version;
+    }
+
+    /**
+     * Saves a block's draft only when the stored version matches $expectedVersion
+     * (or the stored value is already identical). Otherwise throws BlockWasChanged.
+     *
+     * @return int the block's new version
+     *
+     * @throws BlockWasChanged when someone else saved a newer, different version
+     */
+    // @mago-expect lint:excessive-parameter-list the block's key, type and value, expected version, and who saves it.
+    public function saveDraftIfVersion(string $scope, string $name, string $type, mixed $value, int $expectedVersion, ?int $userId = null): int
+    {
+        $json = (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $version = 0;
+        $changed = true;
+
+        // The check and the write in one transaction, the row locked (SQLite: BEGIN IMMEDIATE locks the database).
+        // shortcut: two first-ever saves of the same block at the same instant both pass (no row to lock yet); rare enough.
+        $this->db->transaction(
+            /** @throws BlockWasChanged */
+            function () use ($scope, $name, $type, $json, $userId, $expectedVersion, &$version, &$changed): void {
+                $lock = DatabaseDialect::SQLITE === $this->db->dialect() ? '' : ' FOR UPDATE';
+                $row = $this->db->first("SELECT version, draft, value, has_draft FROM blocks WHERE scope = ? AND name = ?{$lock}", [$scope, $name]);
+                $current = (int) ($row['version'] ?? 0);
+
+                if ($current !== $expectedVersion) {
+                    /** @var mixed $raw */
+                    $raw = 1 === (int) ($row['has_draft'] ?? 0) ? $row['draft'] ?? null : $row['value'] ?? null;
+
+                    // Same value already stored (e.g. session recovery from another tab): no conflict.
+                    if (is_string($raw) && $raw === $json) {
+                        $version = $current;
+                        $changed = false;
+
+                        return;
+                    }
+
+                    throw $this->changed($scope, $name);
+                }
+
+                $version = $this->upsertDraft($scope, $name, $type, $json, $userId);
+            },
+        );
+
+        if ($changed) {
+            unset($this->loaded[$scope]);
+            event(new BlockSaved($scope, $name, $type, $value, $userId));
+        }
+
+        return $version;
+    }
+
+    /** Upserts a block's draft row and returns its updated version. */
+    private function upsertDraft(string $scope, string $name, string $type, string $json, ?int $userId): int
+    {
+        $now = Db::now();
+
+        // A draft equal to the published value is no draft (has_draft 0).
+        $this->db->upsert(
+            'blocks',
+            [
+                'scope' => $scope,
+                'name' => $name,
+                'type' => $type,
+                'value' => null,
+                'draft' => $json,
+                'has_draft' => 1,
+                'updated_at' => $now,
+                'updated_by' => $userId,
+                'version' => 1,
+            ],
+            ['scope', 'name'],
+            [
+                'type',
+                'draft',
+                'has_draft' => "CASE WHEN {$this->db->same('blocks.value', ':new.draft')} THEN 0 ELSE 1 END",
+                'updated_at',
+                'updated_by',
+                'version' => ':old.version + 1',
+            ],
+        );
+
+        return (int) $this->db->value('SELECT version FROM blocks WHERE scope = ? AND name = ?', [$scope, $name]);
     }
 
     /** What is stored of a block now, for a refused save. */
