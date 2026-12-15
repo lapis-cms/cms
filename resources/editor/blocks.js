@@ -486,9 +486,10 @@ export async function showHistory(el) {
         paintDiff();
 
         const summaryBadge = isCurrent ? (hasPrev ? diffBadge(item.diff) : null) : diffBadge(item.restore_diff ?? item.diff);
+        const autoOpen = items.length <= 5 || i < 2;
 
         return h('li', { class: 'lp-rev-row' },
-            h('details', { class: 'lp-rev-details' },
+            h('details', { class: 'lp-rev-details', open: autoOpen },
                 h('summary', { class: 'lp-rev-summary' },
                     h('div', { class: 'lp-rev-meta' },
                         h('strong', {}, new Date(item.created_at.replace(' ', 'T') + 'Z').toLocaleString(state.locale)),
