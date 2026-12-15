@@ -1,6 +1,53 @@
 # Lapis's texts, English, the source. Keys: lapis.<module>.<text>; messages are MessageFormat 2 (Tempest\Intl).
 # A site overrides any of them in its own app/localization.en.yml.
 lapis:
+  a11y:
+    contrast_low: |
+      .match $count
+      one {{{$count} color pair below 4.5:1 contrast}}
+      * {{{$count} color pairs below 4.5:1 contrast}}
+    contrast_low_hint: "Darken the text or lighten the background to reach at least 4.5:1 (WCAG AA)."
+    contrast_ok: "Color contrast meets WCAG AA (4.5:1)"
+    empty_interactive: |
+      .match $count
+      one {{{$count} link or button without an accessible name}}
+      * {{{$count} links or buttons without an accessible name}}
+    empty_interactive_hint: "Add visible text, an aria-label, or a descriptive image alt inside every link and button."
+    form_labels_hint: "Connect each input, select and textarea to a <label>, or add an aria-label."
+    form_labels_missing: |
+      .match $count
+      one {{{$count} form field without a label}}
+      * {{{$count} form fields without a label}}
+    form_labels_ok: "Every form field has a label"
+    headings_empty: |
+      .match $count
+      one {{{$count} empty heading}}
+      * {{{$count} empty headings}}
+    headings_empty_hint: "Remove empty headings or give them descriptive text."
+    headings_ok: "Heading hierarchy is valid"
+    headings_skipped: |
+      .match $count
+      one {{{$count} skipped heading level}}
+      * {{{$count} skipped heading levels}}
+    headings_skipped_hint: "Use heading levels in order (h1, then h2, then h3) without jumping over levels."
+    html_lang_hint: "Set a non-empty lang attribute on the <html> element, such as lang=\"en\"."
+    html_lang_missing: "Document language (<html lang>) is missing"
+    html_lang_ok: "Document language is set ({$lang})"
+    images_filename_alt: |
+      .match $count
+      one {{{$count} image uses a filename as alt text}}
+      * {{{$count} images use a filename as alt text}}
+    images_filename_alt_hint: "Replace filename-like alt text with a short description of what the image shows."
+    images_missing_alt: |
+      .match $count
+      one {{{$count} image missing an alt attribute}}
+      * {{{$count} images missing an alt attribute}}
+    images_missing_alt_hint: "Add an alt attribute to every image (use alt=\"\" for purely decorative images)."
+    images_ok: "All images have valid alt attributes"
+    interactive_ok: "Every link and button has an accessible name"
+    main_landmark_hint: "Wrap the primary content of the page in a <main> element."
+    main_landmark_missing: "No <main> landmark found"
+    main_landmark_ok: "Page has a <main> landmark"
   audit:
     action: "Action"
     detail: "Details"
@@ -74,6 +121,7 @@ lapis:
     csv_no_known_columns: "The first row must name at least one column of the table."
   editor:
     about_us: "about-us"
+    accessibility: "Accessibility"
     account: "Account"
     account_created_email: "Account created: {$email}."
     account_disabled: "Account disabled"
@@ -512,6 +560,7 @@ lapis:
     seo_title: "SEO title"
     server_could_not_save_change: "The server could not save the change right now. I will retry soon."
     server_returned_error_status: "The server returned an error ({$status})."
+    seo_checks: "SEO"
     session_has_expired: "Your session has expired."
     session_has_expired_i_kept: "Your session has expired. I kept your changes: sign in again and I will save them."
     sessions_revoked: "Signed out everywhere"

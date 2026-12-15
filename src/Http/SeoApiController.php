@@ -7,8 +7,13 @@ namespace Lapis\Http;
 use InvalidArgumentException;
 use Lapis\Auth\Auth;
 use Lapis\Database\Db;
+use Lapis\Locale\LocaleContext;
+use Lapis\Routing\FileRouter;
+use Lapis\Routing\RouteFile;
+use Lapis\Seo\AccessibilityChecker;
 use Lapis\Seo\Redirects;
 use Lapis\Seo\Sitemap;
+use Lapis\View\PageRenderer;
 use Tempest\Http\Request;
 use Tempest\Http\Response;
 use Tempest\Http\Responses\Json;
@@ -17,8 +22,10 @@ use Tempest\Router\Post;
 
 use function array_column;
 use function array_map;
+use function is_string;
 
-/** Editor API of the SEO panel: redirects, 404 log, duplicate titles. */
+/** Editor API of the SEO panel: redirects, 404 log, duplicate titles and accessibility checks. */
+// @mago-expect lint:cyclomatic-complexity SEO overview, redirects, 404 log and page accessibility checks.
 final readonly class SeoApiController
 {
     /** The editor API's checks and the redirects, sitemap and database the SEO panel shows. */
@@ -30,6 +37,10 @@ final readonly class SeoApiController
         private Sitemap $sitemap,
         private Db $db,
         private PageCache $cache,
+        private AccessibilityChecker $accessibility,
+        private FileRouter $router,
+        private PageRenderer $pages,
+        private LocaleContext $locales,
     ) {}
 
     /**
@@ -66,7 +77,52 @@ final readonly class SeoApiController
                 "SELECT MIN(title) AS title, COUNT(*) AS count, {$this->db->groupConcat($this->db->concat("'/'", 'path'), ' ')} AS paths FROM pages
                  WHERE status = 'published' AND title != '' AND deleted_at IS NULL GROUP BY locale, LOWER(title) HAVING COUNT(*) > 1",
             ),
+            'accessibilityChecks' => $this->accessibilityChecks($request),
         ]);
+    }
+
+    /**
+     * Runs server-side accessibility checks on the requested page path (defaults to `/`).
+     *
+     * @return list<array{id: string, category: 'accessibility', status: 'ok'|'warn'|'bad', message: string, hint: ?string, details: list<string>}>
+     *
+     * @throws InvalidArgumentException never: stripPrefix only returns a configured locale
+     */
+    private function accessibilityChecks(Request $request): array
+    {
+        /** @var mixed $raw */
+        $raw = $request->query['path'] ?? null;
+        $rawPath = is_string($raw) && '' !== $raw ? $raw : '/';
+        ['locale' => $locale, 'path' => $innerPath] = $this->locales->stripPrefix($rawPath);
+
+        return $this->locales->runInLocale(
+            $locale,
+            /** @return list<array{id: string, category: 'accessibility', status: 'ok'|'warn'|'bad', message: string, hint: ?string, details: list<string>}> */
+            function () use ($innerPath): array {
+                $resolved = $this->router->resolve($innerPath);
+
+                if (null === $resolved) {
+                    return [];
+                }
+
+                $isRouteFile = RouteFile::is($resolved->template);
+
+                if ($isRouteFile) {
+                    return [];
+                }
+
+                $file = $this->pages->file($resolved);
+                $loader = $file->loader();
+
+                if (null !== $loader) {
+                    return [];
+                }
+
+                $html = $this->pages->render($resolved, prepared: $file->prepared);
+
+                return $this->accessibility->analyze($html);
+            },
+        );
     }
 
     /** Adds a redirect. */

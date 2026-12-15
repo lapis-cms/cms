@@ -1,6 +1,32 @@
 # Lapis's texts, Hungarian. Keys: lapis.<module>.<text>; messages are MessageFormat 2 (Tempest\Intl).
 # A site overrides any of them in its own app/localization.hu.yml.
 lapis:
+  a11y:
+    contrast_low: "{$count} színpár kontrasztja 4.5:1 alatt van"
+    contrast_low_hint: "Sötétítsd a szöveget vagy világosítsd a hátteret legalább 4.5:1 arányra (WCAG AA)."
+    contrast_ok: "A színkontraszt megfelel a WCAG AA (4.5:1) szintnek"
+    empty_interactive: "{$count} link vagy gomb hozzáférhető név nélkül"
+    empty_interactive_hint: "Adj látható szöveget, aria-label attribútumot vagy leíró alt szövegű képet minden linkbe és gombba."
+    form_labels_hint: "Kösd minden beviteli mezőt <label> elemhez, vagy adj meg aria-label attribútumot."
+    form_labels_missing: "{$count} űrlapmező címke nélkül"
+    form_labels_ok: "Minden űrlapmezőnek van címkéje"
+    headings_empty: "{$count} üres címsor"
+    headings_empty_hint: "Töröld az üres címsorokat, vagy adj nekik leíró szöveget."
+    headings_ok: "A címsorok hierarchiája rendben"
+    headings_skipped: "{$count} átugrott címsorszint"
+    headings_skipped_hint: "Használd sorban a címsorszinteket (h1, majd h2, majd h3) szintek átugrása nélkül."
+    html_lang_hint: "Adj meg nem üres lang attribútumot a <html> elemen, például lang=\"hu\"."
+    html_lang_missing: "Hiányzik a dokumentum nyelve (<html lang>)"
+    html_lang_ok: "A dokumentum nyelve be van állítva ({$lang})"
+    images_filename_alt: "{$count} kép fájlnevet használ alt szövegként"
+    images_filename_alt_hint: "Cseréld le a fájlnévszerű alt szöveget a kép rövid leírására."
+    images_missing_alt: "{$count} képről hiányzik az alt attribútum"
+    images_missing_alt_hint: "Adj alt attribútumot minden képhez (pusztán díszítő képeknél használj alt=\"\" értéket)."
+    images_ok: "Minden képnek érvényes alt attribútuma van"
+    interactive_ok: "Minden linknek és gombnak van hozzáférhető neve"
+    main_landmark_hint: "Foglald a lap fő tartalmát <main> elembe."
+    main_landmark_missing: "Nem található <main> tájékozódási pont"
+    main_landmark_ok: "Az oldalon van <main> tájékozódási pont"
   audit:
     action: "Művelet"
     detail: "Részletek"
@@ -74,6 +100,7 @@ lapis:
     csv_no_known_columns: "Az első sornak a tábla legalább egy oszlopát meg kell neveznie."
   editor:
     about_us: "rolunk"
+    accessibility: "Akadálymentesség"
     account: "Fiók"
     account_created_email: "Fiók létrehozva: {$email}."
     account_disabled: "Fiók letiltva"
@@ -433,6 +460,7 @@ lapis:
     section_named: "Szekció: {$name}"
     section_order: "szekciók sorrendje"
     select: "Kiválasztás"
+    seo_checks: "SEO"
     seo_title: "SEO cím"
     server_could_not_save_change: "A szerver most nem tudta menteni a módosítást. Hamarosan újrapróbálom."
     server_returned_error_status: "A szerver hibát adott ({$status})."

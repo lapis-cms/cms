@@ -38,7 +38,7 @@ function seoChecks(duplicateTitles) {
 export function seoPanel() {
     const body = h('div', { class: 'lp-seo' });
     const tabs = h('div', { class: 'lp-tabs', role: 'tablist' });
-    let data = { redirects: [], notFound: [], duplicateTitles: [] };
+    let data = { redirects: [], notFound: [], duplicateTitles: [], accessibilityChecks: [] };
     let tab = 'check';
 
     const show = (name) => {
@@ -51,15 +51,46 @@ export function seoPanel() {
     tabs.append(tabButton('check', t('lapis.editor.this_page')));
     if (state.can?.redirects) tabs.append(tabButton('redirects', t('lapis.editor.redirects')), tabButton('notfound', t('lapis.editor.n404s')));
 
+    const renderCheckItem = ({ status, text, hint = null, details = [], action = null }) => h('li', { class: 'lp-check-' + status },
+        h('span', { class: 'lp-check-mark', 'aria-hidden': 'true' }, status === 'ok' ? '✓' : status === 'warn' ? '!' : '✗'),
+        h('div', { class: 'lp-check-body' },
+            h('span', {}, h('span', { class: 'lp-sr-only' }, status === 'ok' ? 'OK: ' : status === 'warn' ? 'Warning: ' : 'Error: '), text),
+            hint ? h('span', { class: 'lp-check-hint' }, hint) : null,
+            details.length ? h('span', { class: 'lp-check-details' }, details.join(' · ')) : null,
+        ),
+        action,
+    );
+
     const renderCheck = () => {
         const preview = googlePreview(() => document.title, () => document.querySelector('meta[name="description"]')?.content ?? '', location.pathname);
+        const a11yChecks = Array.isArray(data.accessibilityChecks) ? data.accessibilityChecks : [];
+
         return [
             preview.element,
-            h('ul', { class: 'lp-checks' }, ...seoChecks(data.duplicateTitles).map(([status, text, images]) => h('li', { class: 'lp-check-' + status },
-                h('span', { class: 'lp-check-mark', 'aria-hidden': 'true' }, status === 'ok' ? '✓' : status === 'warn' ? '!' : '✗'),
-                h('span', {}, h('span', { class: 'lp-sr-only' }, status === 'ok' ? 'OK: ' : status === 'warn' ? 'Warning: ' : 'Error: '), text),
-                images ? h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', onclick: () => { images[0].scrollIntoView({ block: 'center' }); images.forEach((img) => img.classList.add('lapis-flash')); setTimeout(() => images.forEach((img) => img.classList.remove('lapis-flash')), 2000); } }, t('lapis.editor.show')) : null,
-            ))),
+            h('h3', { class: 'lp-check-group-title' }, t('lapis.editor.seo_checks')),
+            h('ul', { class: 'lp-checks' }, ...seoChecks(data.duplicateTitles).map(([status, text, images]) => renderCheckItem({
+                status,
+                text,
+                action: images ? h('button', {
+                    class: 'lp-btn lp-btn-secondary lp-btn-sm',
+                    onclick: () => {
+                        images[0].scrollIntoView({ block: 'center' });
+                        images.forEach((img) => img.classList.add('lapis-flash'));
+                        setTimeout(() => images.forEach((img) => img.classList.remove('lapis-flash')), 2000);
+                    },
+                }, t('lapis.editor.show')) : null,
+            }))),
+            a11yChecks.length
+                ? [
+                    h('h3', { class: 'lp-check-group-title' }, t('lapis.editor.accessibility')),
+                    h('ul', { class: 'lp-checks' }, ...a11yChecks.map((check) => renderCheckItem({
+                        status: check.status,
+                        text: check.message,
+                        hint: check.hint,
+                        details: Array.isArray(check.details) ? check.details : [],
+                    }))),
+                ]
+                : null,
             h('p', { class: 'lp-help' }, t('lapis.editor.search_sharing_settings_page_panel')),
         ];
     };
@@ -129,7 +160,7 @@ export function seoPanel() {
 
     const datalist = h('datalist', { id: 'lp-page-urls' });
     api('pages').then((d) => datalist.replaceChildren(...d.items.map((p) => h('option', { value: p.url }, p.title)))).catch(() => {});
-    api('seo').then((d) => { data = d; show(tab); }).catch((e) => toast(e.message, 'error'));
+    api('seo?path=' + encodeURIComponent(location.pathname)).then((d) => { data = d; show(tab); }).catch((e) => toast(e.message, 'error'));
 
     show('check');
 
