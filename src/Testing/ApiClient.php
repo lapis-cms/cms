@@ -21,10 +21,25 @@ final class ApiClient
         private readonly Auth $auth,
     ) {}
 
-    /** Scope: 'page:{id}', 'path:{path}' (static file page) or 'global'. */
-    public function saveBlock(string $scope, string $name, mixed $value, string $type = 'text'): TestResponseHelper
+    /**
+     * Scope: 'page:{id}', 'path:{path}' (static file page) or 'global'. With
+     * $expectedVersion, a block saved since that version is a 409 conflict.
+     */
+    public function saveBlock(string $scope, string $name, mixed $value, string $type = 'text', ?int $expectedVersion = null): TestResponseHelper
     {
-        return $this->post('block', ['scope' => $scope, 'name' => $name, 'type' => $type, 'value' => $value]);
+        return $this->post('block', ['scope' => $scope, 'name' => $name, 'type' => $type, 'value' => $value, 'expected_version' => $expectedVersion]);
+    }
+
+    /** A presence heartbeat of an editor tab on a page ('/about') in a language: its body's `editors` are the others there. */
+    public function presence(string $path, string $locale, string $tabId): TestResponseHelper
+    {
+        return $this->post('presence', ['path' => $path, 'locale' => $locale, 'tab_id' => $tabId]);
+    }
+
+    /** The tab leaves the page, as the editor does on pagehide. */
+    public function leavePresence(string $tabId): TestResponseHelper
+    {
+        return $this->http->delete("/_lapis/api/presence?tab_id={$tabId}", headers: ['X-Lapis-Token' => $this->auth->token()]);
     }
 
     /**

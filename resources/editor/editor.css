@@ -280,6 +280,11 @@ button { cursor: pointer; }
 
 .lp-badge-draft::before { background: var(--lp-draft); }
 
+/* Someone else has this page open: amber, the one color nothing else in the bar uses. */
+.lp-badge-presence::before { background: #f5b342; box-shadow: 0 0 0 3px rgb(245 179 66 / .25); }
+.lp-bar .lp-badge-presence { color: var(--lp-on-lapis); max-width: 28ch; }
+.lp-badge-presence > span { overflow: hidden; text-overflow: ellipsis; }
+
 .lp-bar:not(.lp-collapsed) .lp-brand .lp-count { display: none; }
 
 .lp-count {
@@ -672,6 +677,23 @@ button { cursor: pointer; }
 
 .lp-modal-sm { width: min(460px, 100%); }
 
+.lp-conflict-versions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.lp-conflict-version { margin: 0; min-width: 0; }
+.lp-conflict-version blockquote {
+    margin: 4px 0 0;
+    padding: 8px 10px;
+    max-height: 9em;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--lp-field);
+    border: 1px solid var(--lp-line);
+    border-radius: 8px;
+}
+.lp-conflict-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.lp-conflict-choice .lp-btn { width: 100%; justify-content: center; }
+.lp-conflict-choice .lp-help { margin: 4px 0 0; }
+
 .lp-drop {
     display: grid;
     place-items: center;
@@ -828,6 +850,8 @@ button { cursor: pointer; }
     .lp-bar { left: 0; right: 0; transform: none; max-width: none; border-radius: 12px 12px 0 0; overflow-x: auto; scrollbar-width: none; }
     .lp-bar.lp-collapsed { left: auto; right: 12px; }
     .lp-page, .lp-status, .lp-hide-sm, .lp-bar .lp-badge { display: none; }
+    .lp-bar .lp-badge-presence { display: inline-flex; } /* the dot alone: its label is aria-label and title */
+    .lp-conflict-versions, .lp-conflict-choices { grid-template-columns: 1fr; }
     .lp-panel { left: 0; right: 0; transform: none; width: auto; }
     .lp-panel.lp-panel-wide { top: 0; bottom: var(--lp-drawer); transform: none; width: auto; height: auto; border-radius: 0; }
     .lp-toasts { left: 12px; right: 12px; transform: none; }

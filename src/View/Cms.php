@@ -336,6 +336,7 @@ final class Cms
             hasDraft: $this->isEditor() && $this->blocks->hasDraft($scope, $name),
             attributes: $attrs,
             sources: BuiltInBlock::Image === $kind ? $this->imageSources(is_scalar($src) ? (string) $src : '', $attrs) : null,
+            version: $this->blocks->version($scope, $name),
         );
     }
 

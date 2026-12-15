@@ -32,6 +32,7 @@ final class SchemaSnapshot
         'audit_log',
         'blocks',
         'data_tables',
+        'editor_presence',
         'form_submissions',
         'lapis_meta',
         'login_attempts',

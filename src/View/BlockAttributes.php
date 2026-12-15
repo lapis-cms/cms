@@ -112,7 +112,7 @@ final class BlockAttributes
     }
 
     /**
-     * What the editor reads from the element: the block's name, type, scope, draft and options.
+     * What the editor reads from the element: the block's name, type, scope, draft, version and options.
      *
      * @param array<string, mixed> $attributes
      *
@@ -127,6 +127,8 @@ final class BlockAttributes
         $attributes['data-lapis-type'] = $view->type;
         $attributes['data-lapis-scope'] = $view->scope;
         $attributes['data-lapis-draft'] = $view->hasDraft;
+        // Sent back on save: a block someone else saved since is a conflict, not overwritten.
+        $attributes['data-lapis-version'] = (string) $view->version;
         $attributes['data-lapis-placeholder'] = $view->attribute('placeholder');
         $attributes['data-lapis-multiline'] = $view->has('multiline');
         $attributes['data-lapis-fixed-size'] = $image && ($view->has('width') || $view->has('height'));
