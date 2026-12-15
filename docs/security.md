@@ -36,6 +36,10 @@ A user who lost the phone and the recovery codes is let in again by an admin (Us
 
 The tables (`user_factors`, `user_recovery_codes`) keep a `type` per factor, so a passkey can be added later beside the authenticator app.
 
+## Restricting the editor by IP
+
+Set `EDITOR_ALLOWED_IPS=127.0.0.1,10.0.0.0/8,2001:db8::/32` (or `editorAllowedIps` in `lapis.config.php`) to allow only these IPv4/IPv6 addresses and CIDR ranges to reach `/_lapis/*`: login, password reset, the editor API and assets. Everyone else gets `403 Forbidden`. Public pages stay open to all, and outside the list nobody is treated as signed in, so no editor appears there. Empty (the default) allows everyone. Invalid entries stop the site at boot. Behind a proxy, declare it in Tempest's `TrustedProxiesConfig`, or every visitor looks like the proxy.
+
 ## The editor API
 
 Every write of the editor API needs an `X-Lapis-Token` header, and it must come from the same origin, which the browser's `Sec-Fetch-Site` header proves. Page functions get the same cross-site protection, see [Page functions](page-functions.md#security).

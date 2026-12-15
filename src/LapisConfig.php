@@ -141,7 +141,17 @@ final class LapisConfig
          * or false to disable.
          */
         public ErrorNotifications|false|null $errorNotifications = null,
+
+        /**
+         * IPv4/IPv6 addresses or CIDR ranges allowed to reach the editor and login (`/_lapis/*`).
+         * null (or empty): everyone. Default: the comma-separated EDITOR_ALLOWED_IPS.
+         *
+         * @var list<string>|null
+         */
+        public ?array $editorAllowedIps = null,
     ) {
+        $this->editorAllowedIps ??= Http\IpAllowList::fromEnv();
+
         // Checked: lapis.config.php is the site's code, not typed by anything.
         /** @var mixed $size */
         foreach ($imageSizes as $name => $size) {
@@ -152,6 +162,7 @@ final class LapisConfig
 
         $this->validateLocales();
         $this->trustedProxies();
+        Http\IpAllowList::validate($this->editorAllowedIps);
     }
 
     /**

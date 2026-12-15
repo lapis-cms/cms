@@ -64,3 +64,19 @@ it('reads the trusted proxies from TRUSTED_PROXIES, or from the config', functio
 it('refuses a trusted proxy that is no IP or range', function (string $entry) {
     new LapisConfig(trustedProxies: [$entry]);
 })->with(['name', '10.0.0.0/33', '10.0.0.0/x', '300.1.1.1', '::1/129'])->throws(Lapis\SiteCodeWasInvalid::class, 'TRUSTED_PROXIES');
+
+it('allows an editor client by address or CIDR', function () {
+    $list = ['127.0.0.1', '10.0.0.0/8', '2001:db8::/32'];
+    $ip = Tempest\Support\Ip\IpAddress::from(...);
+
+    expect(Lapis\Http\IpAllowList::allows($list, $ip('10.2.3.4')))
+        ->toBeTrue()
+        ->and(Lapis\Http\IpAllowList::allows($list, $ip('2001:db8::7')))
+        ->toBeTrue()
+        ->and(Lapis\Http\IpAllowList::allows($list, $ip('8.8.8.8')))
+        ->toBeFalse()
+        ->and(Lapis\Http\IpAllowList::allows($list, null))
+        ->toBeFalse()
+        ->and(Lapis\Http\IpAllowList::allows([], null))
+        ->toBeTrue();
+});
