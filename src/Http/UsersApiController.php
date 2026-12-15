@@ -183,6 +183,27 @@ final readonly class UsersApiController
         return new Json(['ok' => true, 'items' => $this->auth->users()]);
     }
 
+    /** Signs a user out on every device (the panel offers it for other accounts). */
+    #[Post('/_lapis/api/users/sign-out')]
+    public function signOut(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true, ability: 'users');
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $id = EditorApi::int($request, 'id');
+
+        try {
+            $this->auth->signOutEverywhere($id);
+        } catch (InvalidArgumentException $exception) {
+            return EditorApi::error($exception->getMessage());
+        }
+
+        return new Json(['ok' => true, 'items' => $this->auth->users()]);
+    }
+
     /** Deletes a user; never oneself or the last admin. */
     #[Post('/_lapis/api/users/delete')]
     public function delete(Request $request): Response

@@ -47,7 +47,7 @@ final class User implements Authenticatable
     // @mago-expect lint:property-name the users table's column, which Tempest's model maps by name.
     public ?string $disabled_at = null;
 
-    /** Unix time of the last password change: older sessions are signed out. */
+    /** Unix time of the last password change or "sign out everywhere": older sessions are signed out. */
     // @mago-expect lint:property-name the users table's column, which Tempest's model maps by name.
     public ?int $password_changed_at = null;
 

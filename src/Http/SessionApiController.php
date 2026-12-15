@@ -62,6 +62,25 @@ final readonly class SessionApiController
         return new Json(['ok' => true, 'editMode' => $this->auth->editMode()]);
     }
 
+    /** Signs the user out on every other device; this browser stays signed in, with a new token. */
+    #[Post('/_lapis/api/session/sign-out-everywhere')]
+    public function signOutEverywhere(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        try {
+            $this->auth->signOutEverywhere((int) $this->auth->id(), keepCurrent: true);
+        } catch (InvalidArgumentException $exception) {
+            return EditorApi::error($exception->getMessage());
+        }
+
+        return new Json(['ok' => true, 'token' => $this->auth->token()]);
+    }
+
     /**
      * Saves settings (admins only): the saved values.
      *

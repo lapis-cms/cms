@@ -22,7 +22,7 @@ use function trim;
 
 use const FILTER_VALIDATE_EMAIL;
 
-// @mago-expect lint:cyclomatic-complexity the user:* commands, each a prompt and one Auth call.
+// @mago-expect lint:cyclomatic-complexity,too-many-methods the user:* commands, each a prompt and one Auth call.
 final readonly class UserCommands
 {
     /** The console and authentication. */
@@ -154,6 +154,20 @@ final readonly class UserCommands
                 $twoFactor->disable($id, 'two_factor_reset');
             },
             "Two-factor sign-in is off for {$email}: it signs in with the password; set it up again in the editor's Account panel.",
+        );
+    }
+
+    /** Ends every session of an account (all devices); the password stays. */
+    #[ConsoleCommand(name: 'user:sign-out', description: 'Signs an account out everywhere: every session ends, the password stays')]
+    public function signOut(string $email): ExitCode
+    {
+        return $this->update(
+            $email,
+            /** @throws InvalidArgumentException */
+            static function (Auth $auth, int $id): void {
+                $auth->signOutEverywhere($id);
+            },
+            "Signed out everywhere: {$email}",
         );
     }
 
