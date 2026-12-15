@@ -102,3 +102,4 @@ Every argument of `LapisConfig` is optional and has a default:
 | `indexNow` | `true` | Ping search engines on publish in production ([SEO](seo.md#indexnow)) |
 | `captcha` | `null` | Captcha provider for forms ([Forms](forms.md#spam-protection)) |
 | `errorNotifications` | `null` | Error and failed backup alerts (`ErrorNotifications`, `null` reads `.env`, `false` disables them, [Deploying](deploy.md#error-notifications)) |
+| `notifyNewSignInIp` | `true` | Send a security alert e-mail on sign-in from an unseen IP address when e-mail is configured ([Security](security.md#signing-in)) |

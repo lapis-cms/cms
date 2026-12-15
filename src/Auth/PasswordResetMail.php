@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Auth;
 
+use Lapis\Events\PasswordResetRequested;
 use Lapis\Mail\MailStatus;
 use Lapis\Settings\Settings;
 use Lapis\View\EditorInjector;
@@ -14,10 +15,13 @@ use Throwable;
 
 use function htmlspecialchars;
 use function is_string;
+use function mb_strtolower;
 use function parse_url;
 use function rawurlencode;
 use function Tempest\Container\get;
+use function Tempest\EventBus\event;
 use function Tempest\Intl\translate;
+use function trim;
 
 use const ENT_QUOTES;
 use const PHP_URL_HOST;
@@ -36,6 +40,8 @@ final readonly class PasswordResetMail
     /** A link to set a new password. False when no link was made (unknown or disabled account, limits) or sending failed. */
     public function reset(string $email, string $ip): bool
     {
+        event(new PasswordResetRequested(mb_strtolower(trim($email)), $ip));
+
         return $this->send($email, $ip, 'lapis.http.password_reset_site', 'lapis.http.asked_password_reset_on_site');
     }
 

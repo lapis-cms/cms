@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lapis\Auth;
 
 use Lapis\Database\Db;
+use Lapis\Events\PasswordResetCompleted;
 use Lapis\Events\UserChanged;
 use SensitiveParameter;
 use Tempest\Container\Singleton;
@@ -102,7 +103,7 @@ final readonly class PasswordReset
     }
 
     /** Sets the new password and uses up every token of the user. */
-    public function reset(#[SensitiveParameter] string $token, #[SensitiveParameter] string $password): bool
+    public function reset(#[SensitiveParameter] string $token, #[SensitiveParameter] string $password, ?string $ip = null): bool
     {
         $user = $this->find($token);
 
@@ -115,6 +116,7 @@ final readonly class PasswordReset
             $this->db->run('DELETE FROM password_resets WHERE user_id = ?', [$user['id']]);
         });
         event(new UserChanged((int) $user['id'], $user['email'], 'password'));
+        event(new PasswordResetCompleted((int) $user['id'], $user['email'], $ip));
 
         return true;
     }

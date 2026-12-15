@@ -107,7 +107,7 @@ Everyone, editors too, finds **Account** in the toolbar's "more" menu (the `…`
 
 ### The audit log
 
-The Log panel shows who published, discarded, created, changed, trashed, restored or deleted pages, saved the settings, changed media, data records or users, and who signed in. Admins filter it by kind and by user. Saving a block draft is not logged, publishing it is.
+The Log panel shows who published, discarded, created, changed, trashed, restored or deleted pages, saved the settings, changed media, data records or users, and security events (sign-ins, failed attempts, lockouts, password resets and sign-outs). Admins filter it by kind and by user. Saving a block draft is not logged, publishing it is.
 
 Entries are kept for `auditLogDays` (365 by default), and `log:prune` removes older ones daily with `schedule:run`. Admins can export the log as CSV or JSON from the Log panel, or from the console with `./lapis log:export --format=csv --output=audit.csv`.
 

@@ -75,16 +75,17 @@ final readonly class EditorController
         $redirect = self::safeRedirect($request->get('redirect'));
 
         $ip = $request->ip?->toString();
+        $scope = $this->auth->throttleScope($ip, $email);
 
-        $throttled = $this->auth->throttled($ip, $email);
+        if (null !== $scope) {
+            $this->auth->reportLockout($email, $ip, $scope);
 
-        if ($throttled) {
             return PassThroughExceptionRenderer::mark(
                 $this->loginView($redirect, $email, translate('lapis.http.too_many_failed_attempts_wait'))->setStatus(Status::TOO_MANY_REQUESTS),
             );
         }
 
-        $attempted = $this->auth->attempt($email, (string) $request->get('password', ''), $ip, $redirect);
+        $attempted = $this->auth->attempt($email, (string) $request->get('password', ''), $ip, $request->headers->get('user-agent'), $redirect);
 
         if ($attempted) {
             return new Redirect($redirect);
@@ -106,7 +107,7 @@ final readonly class EditorController
     #[Post('/_lapis/logout')]
     public function logout(Request $request): Response
     {
-        $this->auth->logout();
+        $this->auth->logout($request->ip?->toString());
 
         return new Redirect(self::safeRedirect($request->get('redirect')));
     }
