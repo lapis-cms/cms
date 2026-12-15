@@ -134,6 +134,13 @@ final class LapisConfig
 
         /** The name authenticator apps list two-factor accounts under; null: the site's name setting, else "Lapis". */
         public ?string $twoFactorIssuer = null,
+
+        /**
+         * Error and failed backup notifications (e-mail / webhook): ErrorNotifications::fromEnv()
+         * when null (reads ERROR_NOTIFY_TO, ERROR_NOTIFY_WEBHOOK, ERROR_NOTIFY_COOLDOWN from .env),
+         * or false to disable.
+         */
+        public ErrorNotifications|false|null $errorNotifications = null,
     ) {
         // Checked: lapis.config.php is the site's code, not typed by anything.
         /** @var mixed $size */

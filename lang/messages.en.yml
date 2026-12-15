@@ -654,6 +654,17 @@ lapis:
     page_needs_password: "This page needs a password."
     site_under_maintenance: "The site is under maintenance."
     too_many_requests_please_try: "Too many requests. Please try again a little later."
+  notifications:
+    backup_failed_heading: "The scheduled daily backup failed on {$site}."
+    backup_failed_subject: "[{$site}] Daily backup failed"
+    check_logs: "Check storage/logs for the full stack trace."
+    error_heading: "An unhandled error occurred on {$site}."
+    error_subject: "[{$site}] Error: {$exception}"
+    exception: "Exception"
+    location: "Location"
+    message: "Message"
+    time_utc: "Time (UTC)"
+    url: "URL"
   pagination:
     label: "Pagination"
     next: "Next"

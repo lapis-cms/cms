@@ -52,6 +52,11 @@ MAIL_SMTP_USERNAME=…
 MAIL_SMTP_PASSWORD=…
 MAIL_SENDER_EMAIL=hello@example.com
 MAIL_SENDER_NAME="Example"
+
+# optional: alerts on 5xx errors, uncaught exceptions, and failed daily backups
+# ERROR_NOTIFY_TO=ops@example.com
+# ERROR_NOTIFY_WEBHOOK=https://hooks.slack.com/services/…
+# ERROR_NOTIFY_COOLDOWN=900
 ```
 
 Then:
@@ -185,11 +190,28 @@ The database schema updates itself on every boot. Before an update a manual back
 
 ## Backups
 
-- `./lapis backup` saves into a single `.tar.gz` under `storage/backups`: a consistent database snapshot (also while the site is running) and the uploads (`--uploads=false` backs up the database only). The snapshot is `database.sqlite` on SQLite and `database.json` (every table's rows) on MySQL and PostgreSQL. Cron makes one daily (`backup:daily`) and keeps the latest 14 (`backupKeep`). Named backups (`--name=…`) are never pruned automatically.
+- `./lapis backup` saves into a single `.tar.gz` under `storage/backups`: a consistent database snapshot (also while the site is running) and the uploads (`--uploads=false` backs up the database only). The snapshot is `database.sqlite` on SQLite and `database.json` (every table's rows) on MySQL and PostgreSQL. Cron makes one daily (`backup:daily`) and keeps the latest 14 (`backupKeep`). Named backups (`--name=…`) are never pruned automatically. When [error notifications](#error-notifications) are configured, a failed `backup:daily` run sends a `backup.failed` alert and still exits with an error.
 - Restore: `./lapis backup:list`, then `./lapis backup:restore <name>`.
 
 > [!WARNING]
 > Copy the backups off the server too, because if the server is lost, so are its backups. For example, daily from another machine: `rsync -a server:/var/www/site/storage/backups/ ./lapis-backups/`.
+
+## Error notifications
+
+By default, errors are only written to `storage/logs/lapis-*.log`. Set one or both variables in `.env` to receive alerts on uncaught exceptions, 5xx responses, and failed daily backups (`backup:daily`):
+
+```
+ERROR_NOTIFY_TO=ops@example.com,dev@example.com   # needs e-mail configured in .env
+ERROR_NOTIFY_WEBHOOK=https://hooks.slack.com/…    # http:// or https:// JSON webhook
+ERROR_NOTIFY_COOLDOWN=900                         # seconds per error fingerprint (0 = no throttling)
+```
+
+- **Throttling:** Repeated occurrences of the same error (`exception + file + line`, or `backup:failed`) are suppressed during the `ERROR_NOTIFY_COOLDOWN` window (15 minutes by default) so bursts do not flood inboxes or chat channels.
+- **Noise filtering:** 4xx client errors (404, validation, auth), intentional maintenance responses (`./lapis down`), and non-fatal PHP notices or deprecations are never sent.
+- **Webhook payload:** JSON POST with `event` (`error` or `backup.failed`), `site`, `url` (when handling an HTTP request, without query strings), `exception`, `message`, `file`, `line`, `timestamp`, and a `text` summary for Slack and generic webhooks.
+- **Safety:** Notification errors are logged and never affect the visitor's response or command exit code.
+
+You can also configure or disable alerts in `lapis.config.php` using `errorNotifications` (`ErrorNotifications` or `false`), see [Global settings](settings.md#all-options-in-lapisconfigphp).
 
 ## When something does not work
 

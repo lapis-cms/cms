@@ -99,3 +99,4 @@ Every argument of `LapisConfig` is optional and has a default:
 | `ogImage` | `new OgImageStyle()` | Automatic sharing image colours, or `false` to disable ([SEO](seo.md#sharing-image)) |
 | `indexNow` | `true` | Ping search engines on publish in production ([SEO](seo.md#indexnow)) |
 | `captcha` | `null` | Captcha provider for forms ([Forms](forms.md#spam-protection)) |
+| `errorNotifications` | `null` | Error and failed backup alerts (`ErrorNotifications`, `null` reads `.env`, `false` disables them, [Deploying](deploy.md#error-notifications)) |

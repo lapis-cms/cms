@@ -578,6 +578,17 @@ lapis:
     page_needs_password: "Ehhez az oldalhoz jelszó kell."
     site_under_maintenance: "Az oldalon karbantartás folyik."
     too_many_requests_please_try: "Túl sok kérés. Próbáld újra kicsit később."
+  notifications:
+    backup_failed_heading: "Az ütemezett napi biztonsági mentés sikertelen a(z) {$site} oldalon."
+    backup_failed_subject: "[{$site}] A napi biztonsági mentés sikertelen"
+    check_logs: "A teljes hívási lánc a storage/logs mappában található."
+    error_heading: "Kezeletlen hiba történt a(z) {$site} oldalon."
+    error_subject: "[{$site}] Hiba: {$exception}"
+    exception: "Kivétel"
+    location: "Hely"
+    message: "Üzenet"
+    time_utc: "Időpont (UTC)"
+    url: "URL"
   pagination:
     label: "Lapozás"
     next: "Következő"
