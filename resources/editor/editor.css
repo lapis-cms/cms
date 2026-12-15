@@ -931,6 +931,53 @@ button { cursor: pointer; }
 
 .lp-item-bar .lp-btn:disabled { opacity: .35; }
 
+/* A section's type, at the start of its bar. */
+.lp-item-badge { margin-right: 3px; padding: 0 9px 0 7px; border-right: 1px solid rgb(255 255 255 / .25); font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--lp-mark); }
+
+/* ---------- Section picker ---------- */
+
+.lp-section-picker .lp-panel-body { display: grid; gap: 12px; }
+
+.lp-section-list { display: grid; gap: 14px; }
+
+.lp-section-group { display: grid; gap: 4px; }
+
+.lp-section-group h3 { margin: 0 0 2px; font-size: 12px; font-weight: 700; color: var(--lp-muted); }
+
+.lp-section-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--lp-line);
+    border-radius: 10px;
+    background: var(--lp-field);
+    color: var(--lp-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.lp-section-option:hover, .lp-section-option:focus-visible { border-color: var(--lp-lapis); background: var(--lp-sheet-2); }
+
+.lp-section-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--lp-sheet-2);
+    color: var(--lp-lapis);
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.lp-section-text { display: grid; gap: 2px; min-width: 0; }
+
+.lp-section-text span { font-size: 12.5px; color: var(--lp-muted); }
+
 /* ---------- Drafts by page ---------- */
 
 .lp-changes { display: grid; gap: 12px; }

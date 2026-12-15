@@ -35,11 +35,11 @@ final readonly class BlockTypes
         return null === $definition ? null : new PluginBlock($type, $definition);
     }
 
-    /** What <x-block type="…"> renders as: unknown types (and repeat, which is <x-repeat>) as text. */
+    /** What <x-block type="…"> renders as: unknown types (and the lists, <x-repeat> and <x-sections>) as text. */
     public function forTemplate(string $type): BlockKind
     {
         $kind = $this->get($type);
 
-        return null === $kind || BuiltInBlock::Repeat === $kind ? BuiltInBlock::Text : $kind;
+        return null === $kind || BuiltInBlock::Repeat === $kind || BuiltInBlock::Sections === $kind ? BuiltInBlock::Text : $kind;
     }
 }

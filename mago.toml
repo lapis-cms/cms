@@ -21,6 +21,7 @@ excludes = [
     "tests/Fixtures/site/pages",
     "tests/Fixtures/plugin/pages",
     "tests/Fixtures/site/components",
+    "tests/Fixtures/site/sections",
     "tests/Fixtures/site/forms",
     "tests/Fixtures/site/data",
     "tests/Fixtures/site/lang",

@@ -2,13 +2,14 @@
  * Lapis inline editor entry point.
  *
  * Loaded only for signed-in editors. Renders the floating toolbar inside the
- * shadow shell, wires lazy-loaded panels, and initializes blocks and repeats.
+ * shadow shell, wires lazy-loaded panels, and initializes blocks, repeats and sections.
  */
 
 import { blocks, flushAll, initBlock, initRecoveryListeners, recovery, restoreUnsaved, saving, unsaved } from './blocks.js';
 import { api, debounce, h, icon, isMultilingual, localePrefix, state, store, t } from './core.js';
 import { hidePanelFormatBar } from './format-bar.js';
 import { initRepeat } from './repeat.js';
+import { initSections } from './sections.js';
 import { closePanel, els, getActivePanel, loadPluginScripts, pluginPanels, setBarRenderer, setFitBar, setOnClosePanel, setPanelLoaders, setStatus, toast, togglePanel, ui, updatePending } from './shell.js';
 import { openCreateTranslationModal } from './translate-modal.js';
 
@@ -364,6 +365,7 @@ if (state.editMode) {
     const live = (el) => !el.closest('template');
     document.querySelectorAll('[data-lapis-block]').forEach((el) => { if (live(el) && CORE_TYPES.includes(el.dataset.lapisType)) initBlock(el); });
     document.querySelectorAll('[data-lapis-repeat]').forEach(initRepeat);
+    document.querySelectorAll('[data-lapis-sections]').forEach(initSections);
 
     document.addEventListener('click', (e) => {
         const block = e.target.closest?.('[data-lapis-block]');

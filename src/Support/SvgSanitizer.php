@@ -8,6 +8,7 @@ use DOMAttr;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
+use DOMNodeList;
 use DOMXPath;
 use RuntimeException;
 
@@ -302,8 +303,10 @@ final class SvgSanitizer
 
         // Comments and processing instructions (e.g. xml-stylesheet), anywhere.
         // A copy of each node list: removing from a live list while walking it skips nodes.
+        // mixed: Mago 1.62 and 1.66 disagree on whether query() can return false.
+        /** @var mixed $found */
         $found = new DOMXPath($document)->query('//comment() | //processing-instruction()');
-        $nodes = false === $found ? [] : iterator_to_array($found);
+        $nodes = $found instanceof DOMNodeList ? iterator_to_array($found) : [];
 
         foreach ($nodes as $node) {
             if (! $node instanceof DOMNode) {

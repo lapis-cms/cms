@@ -15,6 +15,7 @@ use function array_column;
 use function array_fill;
 use function array_filter;
 use function array_key_exists;
+use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
@@ -178,7 +179,7 @@ final class BlockRepository
     }
 
     /**
-     * Fields of repeat items that are neither in the published nor in the
+     * Fields of repeat items and sections that are neither in the published nor in the
      * draft order any more ("prices.x1y2.title" after x1y2 was removed).
      *
      * @param list<string> $scopes
@@ -187,7 +188,7 @@ final class BlockRepository
     {
         foreach ($scopes as $scope) {
             /** @var list<array{name: string, value: ?string, draft: ?string}> $repeats */
-            $repeats = $this->db->all("SELECT name, value, draft FROM blocks WHERE scope = ? AND type = 'repeat'", [$scope]);
+            $repeats = $this->db->all("SELECT name, value, draft FROM blocks WHERE scope = ? AND type IN ('repeat', 'sections')", [$scope]);
 
             foreach ($repeats as $repeat) {
                 $published = self::ids($repeat['value']);
@@ -208,16 +209,17 @@ final class BlockRepository
     }
 
     /**
-     * The item ids of a repeat block's value.
+     * The item ids of a repeat block's value (ids) or a sections block's ({id, type} items).
      *
      * @return list<string>
      */
     private static function ids(?string $json): array
     {
-        /** @var mixed $ids */
-        $ids = null === $json ? null : json_decode($json, associative: true);
+        /** @var mixed $items */
+        $items = null === $json ? null : json_decode($json, associative: true);
+        $ids = array_map(static fn (mixed $item): mixed => is_array($item) ? $item['id'] ?? null : $item, is_array($items) ? $items : []);
 
-        return is_array($ids) ? array_values(array_filter($ids, is_string(...))) : [];
+        return array_values(array_filter($ids, is_string(...)));
     }
 
     /** @param list<string>|null $scopes */

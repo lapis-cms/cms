@@ -25,6 +25,20 @@ html.lapis-editing [data-lapis-block] {
 
 html.lapis-editing [data-lapis-repeat] > [data-lapis-item]:hover { outline: 1px dashed rgb(35 57 140 / .45); outline-offset: 4px; }
 
+/* <x-sections>: the section under the pointer or with the cursor, "+ Add section" under the list (the empty state with no sections), a section whose type is gone. */
+html.lapis-editing [data-lapis-sections] > [data-lapis-item]:hover,
+html.lapis-editing [data-lapis-sections] > [data-lapis-item]:focus-within { outline: 1.5px dashed rgb(35 57 140 / .55); outline-offset: -2px; }
+
+.lp-sections-add { display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: calc(100% - 32px); max-width: 1120px; margin: 16px auto; padding: 12px 16px; font: 600 14px/1.2 system-ui, sans-serif; color: #23398c; background: transparent; border: 1.5px dashed rgb(35 57 140 / .45); border-radius: 10px; cursor: pointer; }
+.lp-sections-add svg { width: 16px; height: 16px; }
+.lp-sections-add:hover, .lp-sections-add:focus-visible { background: #eef1fc; border-color: #23398c; outline: none; }
+.lp-sections-add[data-empty] { padding: 56px 16px; font-size: 16px; }
+.lp-sections-add:disabled { cursor: not-allowed; opacity: .5; background: transparent; }
+
+.lp-section-missing { box-sizing: border-box; margin: 12px 16px; padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font: 14px/1.4 system-ui, sans-serif; color: #5c1612; background: #fdf0ef; border: 1.5px dashed #b3261e; border-radius: 10px; }
+.lp-section-missing p { flex: 1 1 240px; margin: 0; }
+.lp-section-missing button { font: 600 13px/1 system-ui, sans-serif; padding: 9px 14px; border: 0; border-radius: 8px; color: #ffffff; background: #b3261e; cursor: pointer; }
+
 /* SEO check: "Show" highlights images without alt text. */
 .lapis-flash { outline: 3px solid #c5221f !important; outline-offset: 3px; transition: outline-color .3s; }
 

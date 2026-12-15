@@ -57,11 +57,33 @@ final readonly class PageTemplate
      */
     public function prepare(string $file, array $data): array
     {
+        /** @var mixed $returned */
+        [$template, $returned] = $this->run($file, $data);
+        $vars = Value::named($returned);
+
+        unset($vars['__file']);
+
+        foreach (array_keys($data) as $key) {
+            unset($vars[$key]);
+        }
+
+        return [$template, $vars];
+    }
+
+    /**
+     * Runs the setup block: the template without it, and what the block returned (null
+     * without one). Its variables, unless it returns a value of its own (a section's Section).
+     *
+     * @param array<string, mixed> $data
+     * @return array{0: string, 1: mixed}
+     */
+    public function run(string $file, array $data): array
+    {
         $source = (string) file_get_contents($file);
         $parsed = self::splitSetup($source);
 
         if (null === $parsed) {
-            return [$file, []];
+            return [$file, null];
         }
 
         [$code, $useLines, $blockEnd] = $parsed;
@@ -81,15 +103,7 @@ final readonly class PageTemplate
             Files::writeAtomic($template, ('' === $useLines ? '' : "<?php {$useLines} ?>") . str_repeat("\n", $setupLines) . $rest);
         }
 
-        $vars = Value::named(SiteFile::run($setup, $data));
-
-        unset($vars['__file']);
-
-        foreach (array_keys($data) as $key) {
-            unset($vars[$key]);
-        }
-
-        return [$template, $vars];
+        return [$template, SiteFile::run($setup, $data)];
     }
 
     /**

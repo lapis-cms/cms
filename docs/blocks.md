@@ -73,6 +73,55 @@ The order of the items is a block itself, with drafts, publishing and history li
 > [!WARNING]
 > Write closures such as `$colors` in the setup block. In an attribute, Tempest reads the `>` of `=>` as the end of the tag. For conditions inside a slot, use `<?php if (…): ?>`, because an `:if` there can get lost.
 
+## Page sections
+
+With page sections, editors build a page from the section types you write: a hero, a block of text, testimonials, a call to action. On the page they add sections from a picker, move them up and down, duplicate and delete them, and edit their content in place. You write the list with `<x-sections>`:
+
+```html
+<x-layout>
+    <x-sections name="body" :allow="['hero', 'text', 'testimonials', 'cta']" :max="12" :default="['hero', 'text']" />
+</x-layout>
+```
+
+Every section type is a template in the site's `sections/` folder, named after the type. It is written like a page file, and its setup block may return a `Section`, which the picker shows:
+
+```php
+<?php // sections/hero.php
+use Lapis\Sections\Section;
+
+return new Section(
+    label: 'Hero',
+    description: 'A big headline, a short text and a button.',
+    category: 'Intro',
+    icon: '★',
+);
+?>
+<section class="hero">
+    <x-block name="title" tag="h1">A headline that says it all</x-block>
+    <x-block name="lead" tag="p">One or two sentences under it.</x-block>
+    <x-block name="cta" type="link" class="button" href="/contact">Get in touch</x-block>
+</section>
+```
+
+A file without a `Section` is a section type too, labelled after its name, so `call-to-action.php` is "Call to action". The texts of a `Section` may be translation keys, and its `icon` is an emoji or a character. A setup block that returns no `Section` works as a page file's does: its variables reach the template. A section template gets `$cms`, `$page`, `$site` and `$params`, not the page's own variables.
+
+The `<x-block>`s in a section belong to that section, so every section has its own content, named after it, such as `body.{id}.title`. Every block type works there, and so does an `<x-repeat>`, such as the quotes of a testimonials section.
+
+| Attribute | |
+|---|---|
+| `name` | The list's name, required. With `global`, one list is shared by every page. |
+| `:allow` | The section types editors may add, in the picker's order. Without it, every type in `sections/` is allowed. |
+| `:max` | The most sections the list takes. When it is full, the picker cannot add more. |
+| `:default` | The sections of a page nobody has edited yet: `'hero'`, or `['type' => 'hero', 'title' => 'Welcome']` with the data its blocks show, as a repeat item's. |
+| `tag`, `item-tag`, `item-class` | The elements of the list and of each section (`div` by default). Other attributes, such as `class`, go on the list. |
+
+Visitors get the sections and nothing of the editor. Editors see a bar on the section under the pointer or the cursor, with its type, **Move up**, **Move down**, **New** (a section after this one), **Duplicate** and **Delete**, and an **Add section** button under the list, which is the empty state of a list without sections. The picker lists the allowed types by category, with a search: <kbd>Enter</kbd> adds the first type found and <kbd>Escape</kbd> closes it. A new section shows its blocks' default content, with the cursor in its first text.
+
+The order of the sections is a block itself, so drafts, publishing, discarding, history and scheduled publishing work as they do for any other block. Each language of a page has its own sections, and a new translation starts with a copy of them. Publishing removes the content of deleted sections.
+
+> [!NOTE]
+> A section whose template was deleted, or whose type the list no longer allows, is not shown to visitors. Editors see a card in its place that says so and removes it. Nothing is lost until it is removed: restoring the template brings the section back.
+
 ## Publishing, history, preview
 
 Changes stay drafts until an editor publishes them. The Drafts panel groups them by page, and you may publish or discard them page by page, or all at once.

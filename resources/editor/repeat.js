@@ -1,29 +1,61 @@
 /**
- * Repeatable lists (<x-repeat>): add, remove, duplicate, reorder, and item bar UI.
+ * Repeatable lists (<x-repeat>) and section lists (<x-sections>, see sections.js):
+ * add, remove, duplicate, reorder, and the item bar UI they share.
  */
 
 import { blocks, initBlock, recovery, saveBlock } from './blocks.js';
 import { api, h, state, t } from './core.js';
 import { setStatus, shadow, toast, ui, updatePending } from './shell.js';
 
-const repeatItems = (container) => [...container.children].filter((el) => el.hasAttribute('data-lapis-item'));
-const newItemId = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+export const repeatItems = (container) => [...container.children].filter((el) => el.hasAttribute('data-lapis-item'));
+export const newItemId = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+export const isSections = (container) => container?.dataset.lapisSections !== undefined;
+export const isFull = (container) => container?.dataset.lapisMax !== undefined && repeatItems(container).length >= Number(container.dataset.lapisMax);
+const listName = (container) => container.dataset.lapisRepeat ?? container.dataset.lapisSections;
 
+/** A list's value: the item ids, or for sections {id, type} in order. */
+const listValue = (container) => repeatItems(container).map((item) => (isSections(container)
+    ? { id: item.dataset.lapisItem, type: item.dataset.lapisSection }
+    : item.dataset.lapisItem));
+
+/** Gives a copied item its own id: its blocks, the lists inside it (a repeat in a section) and their templates. */
 export function renameItem(item, container, from, to) {
-    const repeat = container.dataset.lapisRepeat;
+    const [old, now] = [`${listName(container)}.${from}.`, `${listName(container)}.${to}.`];
+    const scope = container.dataset.lapisScope;
+    const rename = (root) => {
+        root.querySelectorAll('[data-lapis-block]').forEach((block) => {
+            if (block.dataset.lapisBlock.startsWith(old)) block.dataset.lapisBlock = now + block.dataset.lapisBlock.slice(old.length);
+            block.dataset.lapisScope = scope;
+        });
+        root.querySelectorAll('[data-lapis-repeat]').forEach((list) => {
+            if (list.dataset.lapisRepeat.startsWith(old)) list.dataset.lapisRepeat = now + list.dataset.lapisRepeat.slice(old.length);
+            list.dataset.lapisScope = scope;
+        });
+        root.querySelectorAll('template').forEach((template) => rename(template.content));
+    };
+
     item.setAttribute('data-lapis-item', to);
+    rename(item);
+}
+
+/** Makes a copied item's blocks and inner lists editable; a duplicate saves them, being new blocks. */
+export function initItem(item, duplicate = false) {
     item.querySelectorAll('[data-lapis-block]').forEach((block) => {
-        block.dataset.lapisBlock = block.dataset.lapisBlock.replace(`${repeat}.${from}.`, `${repeat}.${to}.`);
-        block.dataset.lapisScope = container.dataset.lapisScope;
+        initBlock(block);
+        if (duplicate) { block._lapisLast = null; saveBlock(block); }
+    });
+    item.querySelectorAll('[data-lapis-repeat]').forEach((list) => {
+        initRepeat(list);
+        if (duplicate) saveRepeat(list);
     });
 }
 
 export async function saveRepeat(container) {
-    const ids = repeatItems(container).map((item) => item.dataset.lapisItem);
+    const value = listValue(container);
     setStatus(t('lapis.editor.saving'));
 
     try {
-        const result = await api('block', { scope: container.dataset.lapisScope, name: container.dataset.lapisRepeat, type: 'repeat', value: ids });
+        const result = await api('block', { scope: container.dataset.lapisScope, name: listName(container), type: isSections(container) ? 'sections' : 'repeat', value });
 
         if (result.scope !== container.dataset.lapisScope) {
             const old = container.dataset.lapisScope;
@@ -33,7 +65,7 @@ export async function saveRepeat(container) {
             if (result.scope.startsWith('page:')) state.page.id = Number(result.scope.slice(5));
         }
 
-        container.dataset.lapisIds = JSON.stringify(ids);
+        if (!isSections(container)) container.dataset.lapisIds = JSON.stringify(value);
         container.setAttribute('data-lapis-draft', '');
         updatePending(result.pending);
         setStatus(t('lapis.editor.draft_saved'));
@@ -49,9 +81,24 @@ let hideItemBarTimer = null;
 
 function syncItemBarButtons(item) {
     if (!itemBar || !item?.parentElement) return;
-    const items = repeatItems(item.parentElement);
+    const container = item.parentElement;
+    const items = repeatItems(container);
+    const sections = isSections(container);
+    const label = (action, key) => {
+        const button = itemBar.querySelector(`[data-action="${action}"]`);
+        button.title = t(key);
+        button.setAttribute('aria-label', t(key));
+        return button;
+    };
+
     itemBar.querySelector('[data-action="up"]').disabled = items[0] === item;
     itemBar.querySelector('[data-action="down"]').disabled = items.at(-1) === item;
+    label('add', sections ? 'lapis.editor.add_section_below' : 'lapis.editor.new_item_after_one').disabled = isFull(container);
+    label('duplicate', sections ? 'lapis.editor.duplicate_section' : 'lapis.editor.duplicate_item').disabled = isFull(container) || item.hasAttribute('data-lapis-missing');
+    label('remove', sections ? 'lapis.editor.delete_section' : 'lapis.editor.delete_item');
+    itemBar.setAttribute('aria-label', sections ? t('lapis.editor.section_named', { name: item.dataset.lapisLabel ?? '' }) : t('lapis.editor.item'));
+    itemBar.querySelector('.lp-item-badge').hidden = !sections;
+    itemBar.querySelector('.lp-item-badge').textContent = item.dataset.lapisLabel ?? '';
 }
 
 function scheduleHideItemBar(container) {
@@ -71,11 +118,13 @@ export function itemAction(action) {
     if (action === 'up' && item.previousElementSibling?.hasAttribute('data-lapis-item')) {
         container.insertBefore(item, item.previousElementSibling);
         syncItemBarButtons(item);
+        if (isSections(container)) item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } else if (action === 'down' && item.nextElementSibling?.hasAttribute('data-lapis-item')) {
         container.insertBefore(item.nextElementSibling, item);
         syncItemBarButtons(item);
+        if (isSections(container)) item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } else if (action === 'remove') {
-        if (!confirm(t('lapis.editor.delete_item_until_publishing_discard'))) return;
+        if (!confirm(t(isSections(container) ? 'lapis.editor.delete_section_until_publishing_discard' : 'lapis.editor.delete_item_until_publishing_discard'))) return;
         item.querySelectorAll('[data-lapis-block]').forEach((block) => {
             blocks.get(block)?.save?.cancel?.();
             recovery.failed.delete(block);
@@ -85,7 +134,12 @@ export function itemAction(action) {
         itemBar.hidden = true;
         currentItem = null;
         ensureEmptyRepeatButton(container);
+    } else if (action === 'add' && isSections(container)) {
+        // A section's type is chosen first: sections.js opens the picker.
+        container.dispatchEvent(new CustomEvent('lapis:add-section', { detail: { after: item } }));
+        return;
     } else if (action === 'add' || action === 'duplicate') {
+        if (isFull(container)) return;
         const id = newItemId();
         const source = action === 'duplicate' ? item : container.querySelector(':scope > template[data-lapis-repeat-template]')?.content.firstElementChild;
         if (!source) return;
@@ -94,10 +148,7 @@ export function itemAction(action) {
         renameItem(clone, container, action === 'duplicate' ? item.dataset.lapisItem : '__new__', id);
         clone.querySelectorAll('[data-lapis-draft]').forEach((el) => el.removeAttribute('data-lapis-draft'));
         item.after(clone);
-        clone.querySelectorAll('[data-lapis-block]').forEach((block) => {
-            initBlock(block);
-            if (action === 'duplicate') { block._lapisLast = null; saveBlock(block); }
-        });
+        initItem(clone, action === 'duplicate');
         showItemBar(clone);
         (clone.querySelector('[data-lapis-type="text"], [data-lapis-type="richtext"]') ?? clone).focus?.();
     } else {
@@ -124,6 +175,7 @@ export function showItemBar(item) {
         }, label);
 
         itemBar = h('div', { class: 'lp-format lp-item-bar', role: 'toolbar', 'aria-label': t('lapis.editor.item') },
+            h('span', { class: 'lp-item-badge', hidden: true }),
             button('up', '↑', t('lapis.editor.move_up')),
             button('down', '↓', t('lapis.editor.move_down')),
             h('span', { class: 'lp-sep' }),
@@ -157,7 +209,7 @@ export function positionItemBar() {
 }
 
 export function ensureEmptyRepeatButton(container) {
-    if (repeatItems(container).length > 0 || container.querySelector(':scope > .lp-repeat-empty')) return;
+    if (isSections(container) || repeatItems(container).length > 0 || container.querySelector(':scope > .lp-repeat-empty')) return;
     const add = h('button', { class: 'lp-repeat-empty', type: 'button' }, t('lapis.editor.add_item'));
     add.addEventListener('click', () => {
         const template = container.querySelector(':scope > template[data-lapis-repeat-template]');
@@ -166,7 +218,7 @@ export function ensureEmptyRepeatButton(container) {
         const clone = first.cloneNode(true);
         renameItem(clone, container, '__new__', newItemId());
         template.before(clone);
-        clone.querySelectorAll('[data-lapis-block]').forEach(initBlock);
+        initItem(clone);
         add.remove();
         saveRepeat(container);
     });
@@ -174,6 +226,9 @@ export function ensureEmptyRepeatButton(container) {
 }
 
 export function initRepeat(container) {
+    if (container._lapisList) return;
+    container._lapisList = true;
+
     const onEnter = (e) => {
         const item = e.target.closest?.('[data-lapis-item]');
         if (item && item.parentElement === container) showItemBar(item);
