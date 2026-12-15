@@ -114,13 +114,21 @@ final readonly class PageController
         /** @var mixed $token */
         $token = $request->query['preview'] ?? null;
         $previewing = $this->preview->activate(is_string($token) ? $token : null, $innerPath);
+        /** @var mixed $rawEditorPreview */
+        $rawEditorPreview = $request->query['_lapis_preview'] ?? null;
+        $editorPreview = $this->auth->check() && in_array($rawEditorPreview, ['1', 1, 'true', true], strict: true);
+
+        if ($editorPreview) {
+            $this->preview->suppressEditor();
+        }
+
         $response = $this->middleware->run(
             $request,
             $innerPath,
             fn (Request $request): Response => $this->page($request, $path, $innerPath),
         );
 
-        return $previewing
+        return $previewing || $editorPreview
             ? $response->addHeader('X-Robots-Tag', 'noindex, nofollow')->addHeader('Cache-Control', 'private, no-store')
             : $response;
     }

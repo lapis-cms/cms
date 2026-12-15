@@ -9,6 +9,7 @@ import { blocks, flushAll, initBlock, initRecoveryListeners, recovery, restoreUn
 import { api, debounce, h, icon, isMultilingual, localePrefix, state, store, t } from './core.js';
 import { hidePanelFormatBar } from './format-bar.js';
 import { initPresence, presenceBadge } from './presence.js';
+import { isPreviewOpen, openResponsivePreview } from './preview.js';
 import { initRepeat } from './repeat.js';
 import { initSections } from './sections.js';
 import { closePanel, els, getActivePanel, loadPluginScripts, pluginPanels, setBarRenderer, setFitBar, setOnClosePanel, setPanelLoaders, setStatus, toast, togglePanel, ui, updatePending } from './shell.js';
@@ -23,13 +24,15 @@ function secondary(name, label, title, count = 0) {
     );
 }
 
-const PRIMARY = ['media', 'pages', 'page'];
+const PRIMARY = ['preview', 'media', 'pages', 'page'];
 
 function fitBar() {
     const bar = els.bar;
     if (!bar || bar.classList.contains('lp-collapsed')) return;
 
-    const primary = PRIMARY.map((name) => bar.querySelector(`:scope > [data-panel="${name}"]:not([data-secondary])`)).filter(Boolean);
+    const primary = PRIMARY
+        .map((name) => bar.querySelector(`:scope > [data-tool="${name}"], :scope > [data-panel="${name}"]:not([data-secondary])`))
+        .filter(Boolean);
     primary.forEach((tool) => { tool.hidden = false; });
 
     const overflowing = () => bar.scrollWidth > bar.clientWidth + 1;
@@ -129,7 +132,7 @@ function toggleMoreMenu(force) {
     if (!open) return;
     toggleLangMenu(false);
 
-    const hidden = [...els.bar.querySelectorAll(':scope > [data-panel][hidden]')];
+    const hidden = [...els.bar.querySelectorAll(':scope > :is([data-panel], [data-tool])[hidden]')];
     const primary = hidden.filter((tool) => !tool.hasAttribute('data-secondary'));
     const secondaryTools = hidden.filter((tool) => tool.hasAttribute('data-secondary'));
     const item = (tool) => h('button', {
@@ -302,6 +305,7 @@ function renderBar() {
             : h('button', { class: 'lp-btn', 'data-panel': 'page', onclick: () => togglePanel('page'), title: t('lapis.editor.page_properties'), 'aria-label': t('lapis.editor.page') }, icon('page'), h('span', { class: 'lp-hide-sm' }, t('lapis.editor.page'))),
         h('button', { class: 'lp-btn', 'data-panel': 'pages', onclick: () => togglePanel('pages'), title: t('lapis.editor.pages'), 'aria-label': t('lapis.editor.pages') }, icon('pages'), h('span', { class: 'lp-hide-sm' }, t('lapis.editor.pages'))),
         h('button', { class: 'lp-btn', 'data-panel': 'media', onclick: () => togglePanel('media'), title: t('lapis.editor.media_library'), 'aria-label': t('lapis.editor.media_library') }, icon('image'), h('span', { class: 'lp-hide-sm' }, t('lapis.editor.media_library'))),
+        h('button', { class: 'lp-btn', type: 'button', 'data-tool': 'preview', 'data-label': t('lapis.editor.preview'), onclick: () => openResponsivePreview({ onBeforeOpen: () => { toggleLangMenu(false); toggleMoreMenu(false); } }), title: t('lapis.editor.responsive_preview'), 'aria-label': t('lapis.editor.preview') }, icon('devices'), h('span', { class: 'lp-hide-sm' }, t('lapis.editor.preview'))),
         ...[...pluginPanels].map(([name, def]) => secondary(name, def.label, def.title ?? def.label)),
         ...(state.can?.settings ? state.panels ?? [] : []).filter((p) => !pluginPanels.has(p.name)).map((p) => secondary(p.name, p.label, p.title)),
         state.dataTables?.length ? secondary('data', t('lapis.editor.data'), t('lapis.editor.sites_own_data_tables')) : null,
@@ -413,6 +417,7 @@ loadPluginScripts().then(() => {
 });
 
 document.addEventListener('keydown', (e) => {
+    if (isPreviewOpen()) return;
     const mod = e.ctrlKey || e.metaKey;
 
     if (mod && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (state.pending > 0) publish(); return; }

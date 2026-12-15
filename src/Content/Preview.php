@@ -41,6 +41,9 @@ final class Preview
     /** The page path a valid preview token was given for in this request. */
     private ?string $path = null;
 
+    /** Whether a signed-in editor requested a clean preview without editor chrome. */
+    private bool $editorSuppressed = false;
+
     /** A link that shows the page's drafts to anyone who has it, for $hours. */
     public function link(string $path, int $hours = 72): string
     {
@@ -54,6 +57,7 @@ final class Preview
     public function activate(#[SensitiveParameter] ?string $token, string $path): bool
     {
         $this->path = null;
+        $this->editorSuppressed = false;
         $m = [];
         $keyed = (string) env('SIGNING_KEY', default: '') !== '';
         $matched = is_string($token) ? preg_match('/^([A-Za-z0-9_-]+)\.([0-9a-f]+)$/', $token, $m) : 0;
@@ -102,6 +106,22 @@ final class Preview
     public function allows(string $path): bool
     {
         return null !== $this->path && trim($path, characters: '/') === $this->path;
+    }
+
+    /** Hides the editor chrome and editing attributes for this request (responsive preview). */
+    public function suppressEditor(): void
+    {
+        $this->editorSuppressed = true;
+    }
+
+    /**
+     * Whether the editor toolbar and editing attributes are suppressed for this request.
+     *
+     * @mutation-free
+     */
+    public function editorSuppressed(): bool
+    {
+        return $this->editorSuppressed;
     }
 
     /** URL-safe base64 without padding. */
