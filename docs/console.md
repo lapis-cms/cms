@@ -26,12 +26,12 @@ These are the commands Lapis ships, by topic:
 | Backups | `backup [--name=…] [--uploads=false] [--offsite=false]`, `backup:daily`, `backup:list`, `backup:push <name>`, `backup:restore <name> [--force]` |
 | Maintenance | `down [--message=…] [--retry=600]`, `up` |
 | Media | `media:stats`, `media:prune [--orphans]`, `media:regenerate`, `media:clean-svg [--dry-run]` |
-| Going live | `deploy`, `doctor`, `publish:scheduled` |
+| Going live | `deploy`, `doctor`, `publish:scheduled`, `export [--output=dist] [--base-url=…] [--clean]` |
 | Data and forms | `data:status`, `data:migrate [--force]`, `data:export <table> [--output=…]`, `data:import <table> <file> [--dry-run]`, `make:table <name>`, `make:form <name>`, `make:page <path>`, `make:block <name>`, `make:plugin <name>`, `forms:prune` |
 | Migrations | `migrate:status`, `migrate:up`, `migrate:validate`, `migrate:rehash` |
 | Coding agents | `skill:install [--force]` |
 
-Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and page expiry (`publish:scheduled`) and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`). See [Deploying](deploy.md).
+Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and page expiry (`publish:scheduled`) and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`). See [Deploying](deploy.md). `export` writes the public site as static files, see [Static export](deploy.md#static-export).
 
 ## Doctor and update checks
 

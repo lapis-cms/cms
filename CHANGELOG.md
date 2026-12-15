@@ -9,6 +9,7 @@ All notable changes to Lapis. The project follows [semantic versioning](https://
 - `Auth::attempt()` returns `false` for an account with two-factor on until the code is given (`Auth::challenge()`, `Auth::completeChallenge()`); `Auth::users()` has a `two_factor` flag.
 - Offsite backups: `backupOffsite` in `lapis.config.php` uploads every backup to S3-compatible storage (`Lapis\Backup\S3Target`: AWS S3, Cloudflare R2, MinIO, Backblaze B2, …, signed with SigV4, no SDK) or over SFTP (`Lapis\Backup\SftpTarget`), keeping `backupKeep` automatic backups there too. `./lapis backup:push <name>`, `./lapis backup --offsite=false`, a `doctor` check, and the `Lapis\Backup\OffsiteTarget` interface for targets of your own.
 - `Lapis\Events\BackupCreated` is dispatched after every backup.
+- Static export: `./lapis export [--output=dist] [--base-url=https://example.com] [--clean]` renders the public site (pages in every language, `#[Paths]` pages, `feed.xml`-style routes, `sitemap.xml`, `robots.txt`, `404.html`) and copies `public/` and the uploads into a folder for any static host. See [Deploying](docs/deploy.md#static-export).
 
 ## 1.1.0 – 2026-12-14
 
