@@ -4,7 +4,7 @@
  */
 
 import { h, icon, state, store, t } from './core.js';
-import { tip, togglePanel, ui } from './shell.js';
+import { dismissTip, tip, togglePanel, ui } from './shell.js';
 
 const TYPING = 'input, textarea, select, [contenteditable], [role="textbox"]';
 
@@ -53,7 +53,10 @@ function showHint(e) {
 }
 
 if (state.editMode) {
-    document.addEventListener('focusin', showHint);
+    document.addEventListener('focusin', (e) => {
+        if (e.target.closest?.('[data-lapis-block], [data-lapis-repeat]')) dismissTip();
+        showHint(e);
+    });
     document.addEventListener('click', showHint);
     document.addEventListener('focusout', (e) => { if (!e.relatedTarget?.closest?.('[data-lapis-help]')) hideHint(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideHint(); });

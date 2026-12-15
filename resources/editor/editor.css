@@ -863,9 +863,9 @@ button { cursor: pointer; }
 
 .lp-tip {
     position: fixed;
-    top: 62px;
-    left: 50%;
-    transform: translateX(-50%);
+    bottom: 16px;
+    left: 16px;
+    max-width: min(360px, calc(100vw - 32px));
     z-index: 2147483002;
 }
 
