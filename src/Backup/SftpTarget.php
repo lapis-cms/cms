@@ -209,11 +209,21 @@ final readonly class SftpTarget implements OffsiteTarget
         $pipes = [];
         $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 
-        $stdin = $pipes[0] ?? null;
-        $stdout = $pipes[1] ?? null;
-        $stderr = $pipes[2] ?? null;
+        if (! is_resource($process)) {
+            throw new RuntimeException('Cannot run sftp: is OpenSSH installed?');
+        }
 
-        if (! is_resource($process) || null === $stdin || null === $stdout || null === $stderr) {
+        // Widened via array<int, mixed>: Mago 1.62 and 1.66 disagree on proc_open's $pipes keys.
+        /** @var array<int, mixed> $handles */
+        $handles = $pipes;
+        /** @var mixed $stdin */
+        $stdin = $handles[0] ?? null;
+        /** @var mixed $stdout */
+        $stdout = $handles[1] ?? null;
+        /** @var mixed $stderr */
+        $stderr = $handles[2] ?? null;
+
+        if (! is_resource($stdin) || ! is_resource($stdout) || ! is_resource($stderr)) {
             throw new RuntimeException('Cannot run sftp: is OpenSSH installed?');
         }
         fwrite($stdin, $input);
