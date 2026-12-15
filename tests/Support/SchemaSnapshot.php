@@ -45,6 +45,8 @@ final class SchemaSnapshot
         'settings',
         'setting_translations',
         'uploads',
+        'user_factors',
+        'user_recovery_codes',
         'users',
     ];
 

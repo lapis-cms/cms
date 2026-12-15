@@ -58,7 +58,11 @@ final readonly class EditorController
             return new Redirect(self::safeRedirect($request->get('redirect')));
         }
 
-        $notice = ($request->query['reset'] ?? null) === null ? null : translate('lapis.http.new_password_saved_sign_in');
+        $notice = match (true) {
+            ($request->query['reset'] ?? null) !== null => translate('lapis.http.new_password_saved_sign_in'),
+            ($request->query['expired'] ?? null) !== null => translate('lapis.http.sign_in_expired_start_again'),
+            default => null,
+        };
 
         return $this->loginView(redirect: self::safeRedirect($request->get('redirect')), notice: $notice);
     }
@@ -80,10 +84,17 @@ final readonly class EditorController
             );
         }
 
-        $attempted = $this->auth->attempt($email, (string) $request->get('password', ''), $ip);
+        $attempted = $this->auth->attempt($email, (string) $request->get('password', ''), $ip, $redirect);
 
         if ($attempted) {
             return new Redirect($redirect);
+        }
+
+        // The password was right, and the account asks for a code too.
+        $waiting = null !== $this->auth->challenge();
+
+        if ($waiting) {
+            return new Redirect(EditorInjector::PREFIX . '/login/2fa');
         }
 
         return PassThroughExceptionRenderer::mark(

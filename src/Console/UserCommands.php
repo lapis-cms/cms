@@ -8,6 +8,7 @@ use Closure;
 use InvalidArgumentException;
 use Lapis\Auth\Auth;
 use Lapis\Auth\Role;
+use Lapis\Auth\TwoFactor;
 use Lapis\Database\Db;
 use SensitiveParameter;
 use Tempest\Console\Console;
@@ -29,6 +30,7 @@ final readonly class UserCommands
         private Console $console,
         private Auth $auth,
         private Db $db,
+        private TwoFactor $twoFactor,
     ) {}
 
     /** Creates an account (--role=admin|editor, admin by default). */
@@ -142,6 +144,19 @@ final readonly class UserCommands
         );
     }
 
+    /** Turns two-factor sign-in off for an account that lost its authenticator and recovery codes. */
+    #[ConsoleCommand(name: 'user:reset-2fa', description: 'Turns two-factor sign-in off for an account that lost its authenticator and recovery codes')]
+    public function resetTwoFactor(string $email): ExitCode
+    {
+        return $this->update(
+            $email,
+            static function (Auth $_auth, int $id, TwoFactor $twoFactor): void {
+                $twoFactor->disable($id, 'two_factor_reset');
+            },
+            "Two-factor sign-in is off for {$email}: it signs in with the password; set it up again in the editor's Account panel.",
+        );
+    }
+
     /** Lists the accounts with their roles. */
     #[ConsoleCommand(name: 'user:list', description: 'Lists the accounts with their roles')]
     public function list(): void
@@ -152,6 +167,7 @@ final readonly class UserCommands
                 trim(
                     $user['role']
                     . ($user['disabled'] ? ' (disabled)' : '')
+                    . ($user['two_factor'] ? ' (2FA)' : '')
                     . ' · '
                     . ('' === $user['name'] ? '' : "{$user['name']} · ")
                     . 'last sign-in: '
@@ -161,7 +177,7 @@ final readonly class UserCommands
         }
     }
 
-    /** @param \Closure(Auth, int): void $change */
+    /** @param \Closure(Auth, int, TwoFactor): void $change */
     private function update(string $email, Closure $change, string $done): ExitCode
     {
         /** @var int|string|null $id */
@@ -174,7 +190,7 @@ final readonly class UserCommands
         }
 
         try {
-            $change($this->auth, (int) $id);
+            $change($this->auth, (int) $id, $this->twoFactor);
         } catch (InvalidArgumentException $exception) {
             $this->console->error($exception->getMessage());
 

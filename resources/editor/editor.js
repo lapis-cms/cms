@@ -168,6 +168,7 @@ function toggleMoreMenu(force) {
         primary.length && secondaryTools.length ? h('hr', { class: 'lp-menu-sep' }) : null,
         ...secondaryTools.map(item),
         h('hr', { class: 'lp-menu-sep' }),
+        h('button', { class: 'lp-btn', role: 'menuitem', type: 'button', 'aria-current': getActivePanel() === 'account' ? 'true' : null, onclick: () => { toggleMoreMenu(false); togglePanel('account'); } }, icon('cog'), t('lapis.editor.account')),
         h('button', { class: 'lp-btn', role: 'menuitem', type: 'button', title: state.user?.email ?? '', onclick: () => { toggleMoreMenu(false); logout(); } },
             icon('logout'), t('lapis.editor.sign_out'), state.user?.email ? h('small', { class: 'lp-menu-meta' }, state.user.email) : null),
         h('button', { class: 'lp-btn', role: 'menuitem', type: 'button', onclick: () => { toggleMoreMenu(false); toggleCollapsed(true); } }, icon('down'), t('lapis.editor.collapse_toolbar')),
@@ -347,6 +348,7 @@ setPanelLoaders({
     submissions: () => import('./panels/submissions.js').then((m) => { m.setSubmissionsBarUpdater(renderBar); return m.submissionsPanel; }),
     data: () => import('./panels/data.js').then((m) => m.dataPanel),
     users: () => import('./panels/users.js').then((m) => m.usersPanel),
+    account: () => import('./panels/account.js').then((m) => m.accountPanel),
     log: () => import('./panels/log.js').then((m) => m.logPanel),
 });
 

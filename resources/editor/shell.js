@@ -142,7 +142,7 @@ export const lapis = Object.freeze({
     toast,
     t,
     registerPanel(name, def) {
-        if (!/^[a-z][a-z0-9-]*$/.test(name) || ['page', 'pages', 'settings', 'changes', 'media', 'seo', 'submissions', 'data', 'users', 'log'].includes(name)) throw new Error(`Invalid panel name: ${name}`);
+        if (!/^[a-z][a-z0-9-]*$/.test(name) || ['page', 'pages', 'settings', 'changes', 'media', 'seo', 'submissions', 'data', 'users', 'log', 'account'].includes(name)) throw new Error(`Invalid panel name: ${name}`);
         pluginPanels.set(name, def);
         if (els.bar) barRenderer();
     },

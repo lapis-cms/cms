@@ -131,6 +131,9 @@ final class LapisConfig
          * @var list<string>|null
          */
         public ?array $trustedProxies = null,
+
+        /** The name authenticator apps list two-factor accounts under; null: the site's name setting, else "Lapis". */
+        public ?string $twoFactorIssuer = null,
     ) {
         // Checked: lapis.config.php is the site's code, not typed by anything.
         /** @var mixed $size */

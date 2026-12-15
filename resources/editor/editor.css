@@ -1389,8 +1389,21 @@ button { cursor: pointer; }
 
 .lp-more .lp-count-dot { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; font-size: 10.5px; }
 
+/* ---------- Account (two-factor sign-in) ---------- */
+.lp-account { display: grid; gap: 14px; }
+.lp-account-step { margin: 8px 0 0; font-size: 15px; font-weight: 600; }
+.lp-account-form { display: grid; gap: 12px; }
+.lp-account-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lp-account-key { display: grid; gap: 10px; }
+.lp-account-key > summary { cursor: pointer; color: var(--lp-muted); }
+.lp-account-link { justify-self: start; padding: 0; border: 0; background: none; color: var(--lp-muted); font: inherit; text-decoration: underline; cursor: pointer; }
+.lp-qr { width: 200px; max-width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid var(--lp-line); line-height: 0; }
+.lp-qr svg { width: 100%; height: auto; display: block; }
+.lp-code-input, .lp-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .08em; }
+.lp-recovery-codes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 0; padding: 12px 14px; list-style: none; border-radius: 8px; background: var(--lp-sheet-2); font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .06em; user-select: all; }
+
 /* ---------- Users and log ---------- */
-.lp-records li.lp-user { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px 12px; align-items: center; }
+.lp-records li.lp-user { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto; gap: 8px 12px; align-items: center; }
 .lp-user-who { display: grid; gap: 2px; min-width: 0; }
 .lp-user-who strong, .lp-user-who .lp-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp-user-disabled { opacity: .6; }

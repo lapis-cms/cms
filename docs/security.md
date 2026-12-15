@@ -16,6 +16,26 @@ Lapis is secure by default: you do not have to switch anything on. This page lis
 - Disabling an account or changing its password invalidates existing sessions on the very next request.
 - Failed sign-ins are limited in the database. Within 15 minutes, 5 failed attempts are allowed per IP address and e-mail pair, and 20 per IP address. While a limit holds, even the right password does not sign in. Behind a proxy, set `TRUSTED_PROXIES` so that the visitor's own address is used (see [Behind a proxy](deploy.md#behind-a-proxy)). Without it, a forged `X-Forwarded-For` is ignored.
 
+### Two-factor sign-in
+
+Every account can add an authenticator app (any TOTP app: Google Authenticator, 1Password, Authy, Aegis…). Open **Account** in the editor's "more" menu:
+
+1. Scan the QR code (or enter the key by hand: "Can't scan?").
+2. Enter the 6-digit code the app shows. Only now is it on.
+3. Save the ten recovery codes (`XXXX-XXXX`). They are shown once, with Copy and Download `.txt`, and you confirm that you saved them.
+
+From then on, the password alone signs in nobody:
+
+- The password step does not create a session. It starts a sign-in that waits at most 5 minutes for the code, and that session cannot open the editor or its API. Only the right code (or a recovery code, with "Use a recovery code instead") creates the real session, with a new session id.
+- A code works once: Lapis remembers the 30-second step of the last one used and refuses it again. One step either side of the current one is accepted, for a clock that is off by up to 30 seconds.
+- Wrong codes are throttled like wrong passwords: 5 per IP address and account in 15 minutes, 10 per account from all addresses together, and the shared 20 per IP address. The right code does not help while a limit holds.
+- Turning it off and making new recovery codes (the old ones stop working) ask for the password or a current code.
+- The secret is stored encrypted with `SIGNING_KEY` (changing the key breaks two-factor sign-in: reset the accounts afterwards), recovery codes only as keyed hashes. The QR code is made on your server: no library, no network request.
+
+A user who lost the phone and the recovery codes is let in again by an admin (Users panel → **Reset 2FA**) or with `./lapis user:reset-2fa <email>`. Setting up, new codes, turning off and resets are in the audit log. The authenticator's name is the `site_name` setting, and `twoFactorIssuer` in `lapis.config.php` overrides it.
+
+The tables (`user_factors`, `user_recovery_codes`) keep a `type` per factor, so a passkey can be added later beside the authenticator app.
+
 ## The editor API
 
 Every write of the editor API needs an `X-Lapis-Token` header, and it must come from the same origin, which the browser's `Sec-Fetch-Site` header proves. Page functions get the same cross-site protection, see [Page functions](page-functions.md#security).

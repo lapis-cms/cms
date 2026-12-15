@@ -834,6 +834,110 @@
             }
         ]
     },
+    "user_factors": {
+        "columns": [
+            {
+                "name": "confirmed_at",
+                "type": "TEXT",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "created_at",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "INTEGER",
+                "notnull": false,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "last_used_step",
+                "type": "INTEGER",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "secret",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "type",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "user_id",
+                "type": "INTEGER",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "user_id",
+                    "type"
+                ],
+                "unique": false
+            }
+        ]
+    },
+    "user_recovery_codes": {
+        "columns": [
+            {
+                "name": "code_hash",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "INTEGER",
+                "notnull": false,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "used_at",
+                "type": "TEXT",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "user_id",
+                "type": "INTEGER",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "user_id"
+                ],
+                "unique": false
+            }
+        ]
+    },
     "users": {
         "columns": [
             {
