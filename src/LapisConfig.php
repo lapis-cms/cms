@@ -63,6 +63,12 @@ final class LapisConfig
         /** How many automatic backups (`./lapis backup`, `backup:daily`) to keep. */
         public int $backupKeep = 14,
 
+        /**
+         * Where backups are copied off the server too (optional): S3Target::fromEnv() (S3, R2, MinIO, B2…),
+         * SftpTarget::fromEnv(), or an OffsiteTarget of your own. It keeps backupKeep automatic backups there too.
+         */
+        public ?Backup\OffsiteTarget $backupOffsite = null,
+
         /** Days the audit log (who published or changed what) is kept. */
         public int $auditLogDays = 365,
 

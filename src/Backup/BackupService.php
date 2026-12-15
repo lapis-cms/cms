@@ -8,6 +8,7 @@ use Lapis\Content\ScheduledPublishing;
 use Lapis\Database\Db;
 use Lapis\Database\Dump;
 use Lapis\Database\Migrations\LapisMigrations;
+use Lapis\Events\BackupCreated;
 use Lapis\Http\PageCache;
 use Lapis\LapisConfig;
 use Lapis\Paths;
@@ -28,6 +29,7 @@ use function basename;
 use function bin2hex;
 use function count;
 use function filemtime;
+use function filesize;
 use function gmdate;
 use function implode;
 use function in_array;
@@ -35,12 +37,15 @@ use function is_dir;
 use function is_file;
 use function is_string;
 use function max;
+use function preg_match;
 use function preg_replace;
 use function random_bytes;
 use function rename;
+use function rsort;
 use function str_ends_with;
 use function str_starts_with;
 use function Tempest\Clock\now;
+use function Tempest\EventBus\event;
 use function Tempest\Support\Filesystem\create_directory;
 use function Tempest\Support\Filesystem\delete_directory;
 use function unlink;
@@ -107,8 +112,37 @@ final readonly class BackupService
         }
 
         $pruned = $auto ? $this->prune() : [];
+        event(new BackupCreated($target, basename($target), (int) filesize($target), now()->getTimestamp()->getSeconds()));
 
         return ['path' => $target, 'pruned' => $pruned];
+    }
+
+    /**
+     * Uploads a backup to backupOffsite, then keeps the newest backupKeep automatic backups there.
+     *
+     * @return list<string> the deleted names
+     *
+     * @throws RuntimeException
+     */
+    public function pushOffsite(string $file): array
+    {
+        $target = $this->config->backupOffsite ?? throw new RuntimeException('No offsite target: set backupOffsite in lapis.config.php.');
+        $target->upload($file, basename($file));
+
+        // Only names Lapis made (lapis-20261215-030000.tar.gz), newest first: never a file of someone else's.
+        $auto = array_values(array_filter(
+            $target->list(),
+            static fn (string $name): bool => 1 === preg_match('/^' . self::AUTO_PREFIX . '\d{8}-\d{6}\.(tar\.gz|sqlite|json)$/', $name),
+        ));
+        rsort($auto);
+        $deleted = [];
+
+        foreach (array_slice($auto, max(1, $this->config->backupKeep)) as $old) {
+            $target->delete($old);
+            $deleted[] = $old;
+        }
+
+        return $deleted;
     }
 
     /**
