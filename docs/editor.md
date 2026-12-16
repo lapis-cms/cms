@@ -18,9 +18,17 @@ These keyboard shortcuts work everywhere on the page:
 | `Ctrl+S` | Save |
 | `Ctrl+Shift+S` | Publish |
 | `Ctrl+E` | Editing on or off |
+| `Ctrl+Z` | Undo |
+| `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |
 | `Esc` | Close the panel or responsive preview |
 
 On a Mac, `⌘` works in place of `Ctrl`.
+
+## Undo and redo
+
+Every change saved on the page while it is open is a step to undo: text, rich text, images, links, and adding, moving or deleting items and sections. Typing counts as one step per autosave. The arrows next to the status in the toolbar, or the shortcuts above, step back and forward through the last 50 steps. Each one is saved as a draft right away, with the same check against someone else's newer version as any other save, and a short message says which block it changed. A new edit clears what could be redone, and publishing clears the steps of what went live.
+
+Inside a text block, `Ctrl+Z` first undoes your typing there, as the browser does. Once the block is back to how it was when you clicked into it, the next `Ctrl+Z` undoes the page's previous step. In a field of a panel or a dialog, the shortcuts only ever undo the field's own typing.
 
 ## Reviewing changes and history
 

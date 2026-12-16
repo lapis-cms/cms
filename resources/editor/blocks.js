@@ -7,6 +7,7 @@ import { ApiError, api, cleanPastedHtml, debounce, fetchPages, field, h, htmlToT
 import { diffBadge, renderDiff } from './diff.js';
 import { showFormatBar } from './format-bar.js';
 import { clearNotice, els, lapis, notice, pluginBlockTypes, setStatus, shadow, toast, trapFocus, ui, updatePending, autofocus } from './shell.js';
+import { remember } from './undo.js';
 
 export const blocks = new Map(); // element -> { save: debounced fn }
 export const saving = new Set();
@@ -117,9 +118,10 @@ function setBlockValue(el, type, value) {
 /**
  * Saves the block's draft. It sends the version the page was loaded with: a
  * block someone else saved since comes back as 409, and the editor chooses
- * whose version stays (force: true saves over theirs).
+ * whose version stays (force: true saves over theirs). record: false keeps
+ * the save out of undo (undo and redo themselves).
  */
-export async function saveBlock(el, { force = false } = {}) {
+export async function saveBlock(el, { force = false, record = true } = {}) {
     const value = blockPayload(el);
     const serialized = JSON.stringify(value);
 
@@ -153,6 +155,8 @@ export async function saveBlock(el, { force = false } = {}) {
             sameBlock(el).forEach((other) => { other.dataset.lapisVersion = result.version; });
 
             if (seq === el._lapisSeq) {
+                // A new block (a duplicate's) has no earlier value to go back to.
+                if (record && el._lapisLast) remember(el, el._lapisLast, serialized);
                 el._lapisLast = serialized;
                 unsaved.drop(key);
                 if (typeof result.html === 'string') el.innerHTML = result.html;
@@ -321,8 +325,12 @@ export async function flushAll() {
 }
 
 export function initBlock(el) {
+    // Back on the page (undo of removing its item): its listeners are still there.
+    if (el._lapisSave) { blocks.set(el, { save: el._lapisSave }); return; }
+
     const type = el.dataset.lapisType;
     const save = debounce(() => { el._lapisDirty = false; return saveBlock(el); }, 900);
+    el._lapisSave = save;
     blocks.set(el, { save });
 
     const declared = state.blockTypes?.[type];

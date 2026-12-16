@@ -15,6 +15,7 @@ import { initRepeat } from './repeat.js';
 import { initSections } from './sections.js';
 import { closePanel, els, getActivePanel, loadPluginScripts, pluginPanels, setBarRenderer, setFitBar, setOnClosePanel, setPanelLoaders, setStatus, toast, togglePanel, ui, updatePending } from './shell.js';
 import { openCreateTranslationModal } from './translate-modal.js';
+import { forget, redo, syncUndo, undo } from './undo.js';
 
 const unreadSubmissions = () => (state.forms ?? []).reduce((sum, f) => sum + f.unread, 0);
 
@@ -218,6 +219,7 @@ async function publish(scopes = null) {
         await flushAll();
         const result = await api('publish', scopes ? { scopes } : {});
         updatePending(result.pending);
+        forget(scopes);
         const done = (el) => !scopes || scopes.includes(el.dataset.lapisScope);
         document.querySelectorAll('[data-lapis-draft]').forEach((el) => { if (done(el)) el.removeAttribute('data-lapis-draft'); });
         toast(t('lapis.editor.count_drafts_published', { count: result.published }));
@@ -284,6 +286,10 @@ function renderBar() {
         'aria-label': t('lapis.editor.language_current', { language: state.locales?.[state.locale] ?? state.locale.toUpperCase(), code: state.locale.toUpperCase() }),
         onclick: () => toggleLangMenu(),
     }, state.locale.toUpperCase(), icon('down')) : null;
+    const history = (name, label, title, keys, run) => h('button', { class: `lp-btn lp-icon-btn lp-${name}`, type: 'button', disabled: true, 'aria-label': label, 'aria-keyshortcuts': keys, title, onclick: run }, icon(name));
+    els.undo = state.editMode ? history('undo', t('lapis.editor.undo'), t('lapis.editor.undo_ctrl_z'), 'Control+Z Meta+Z', undo) : null;
+    els.redo = state.editMode ? history('redo', t('lapis.editor.redo'), t('lapis.editor.redo_ctrl_shift_z'), 'Control+Shift+Z Meta+Shift+Z Control+Y', redo) : null;
+    els.redo?.classList.add('lp-hide-sm');
 
     const bar = h('div', { class: 'lp-bar' + (collapsed ? ' lp-collapsed' : ''), role: 'toolbar', 'aria-label': t('lapis.editor.lapis_editor') },
         h('button', {
@@ -325,6 +331,8 @@ function renderBar() {
         state.can?.users ? secondary('users', t('lapis.editor.users'), t('lapis.editor.users_roles')) : null,
         state.can?.log ? secondary('log', t('lapis.editor.log'), t('lapis.editor.who_published_changed_what')) : null,
         h('span', { class: 'lp-sep' }),
+        els.undo,
+        els.redo,
         els.status,
         els.discard,
         els.publish,
@@ -341,6 +349,7 @@ function renderBar() {
     els.bar = bar;
     ui.prepend(bar);
     updatePending(state.pending);
+    syncUndo();
     fitBar();
     const active = getActivePanel();
     if (active) {
