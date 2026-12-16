@@ -18,6 +18,7 @@ use Lapis\Validation\ValueType;
 use Tempest\Container\Singleton;
 
 use function array_chunk;
+use function array_column;
 use function array_diff_key;
 use function array_fill;
 use function array_filter;
@@ -50,6 +51,7 @@ use function preg_replace;
 use function random_bytes;
 use function strip_tags;
 use function strtolower;
+use function strtotime;
 use function Tempest\Clock\now;
 use function Tempest\EventBus\event;
 use function Tempest\Intl\translate;
@@ -717,6 +719,67 @@ final class PageRepository
         }
 
         return $found;
+    }
+
+    /**
+     * Which translations are outdated: the default-language page of their group was published after them.
+     * A page's last change is its latest block publish, else its publish (or creation) time.
+     * Two queries for all groups (or one group), however many pages there are.
+     *
+     * @return array<int, array{stale: bool, sourceUpdatedAt: ?int}> by page id; the default-language page is never stale
+     */
+    public function staleness(?string $group = null): array
+    {
+        if (! $this->config->isMultilingual()) {
+            return [];
+        }
+
+        $where = 'translation_group IS NOT NULL AND deleted_at IS NULL' . (null === $group ? '' : ' AND translation_group = ?');
+
+        /** @var list<array{id: int|string, locale: string, status: string, at: ?string, translation_group: string}> $rows */
+        $rows = $this->db->all(
+            "SELECT id, translation_group, locale, status, COALESCE(published_at, created_at) AS at FROM pages WHERE {$where}",
+            null === $group ? [] : [$group],
+        );
+
+        if ([] === $rows) {
+            return [];
+        }
+
+        $scopes = [];
+
+        foreach ($rows as $row) {
+            $scopes[] = "page:{$row['id']}";
+        }
+
+        /** @var list<array{scope: string, at: string}> $revisions */
+        $revisions = $this->db->all(
+            'SELECT scope, MAX(created_at) AS at FROM revisions WHERE scope IN (' . implode(',', array_fill(0, count($scopes), value: '?')) . ') GROUP BY scope',
+            $scopes,
+        );
+        $published = array_column($revisions, 'at', 'scope');
+        $default = $this->config->locale;
+        $source = [];
+        $times = [];
+
+        foreach ($rows as $row) {
+            $at = max($row['at'] ?? '', $published["page:{$row['id']}"] ?? '');
+            $times[(int) $row['id']] = $at;
+
+            if ($row['locale'] === $default && 'published' === $row['status']) {
+                $source[$row['translation_group']] = $at;
+            }
+        }
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $from = $source[$row['translation_group']] ?? null;
+            $isStale = null !== $from && $row['locale'] !== $default && $from > ($times[(int) $row['id']] ?? '');
+            $result[(int) $row['id']] = ['stale' => $isStale, 'sourceUpdatedAt' => null === $from || $row['locale'] === $default ? null : (int) strtotime("{$from} UTC")];
+        }
+
+        return $result;
     }
 
     /**

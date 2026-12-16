@@ -68,8 +68,9 @@ function toggleLangMenu(force) {
                 : t('lapis.editor.translation_missing');
 
         const linking = Boolean(state.linkTranslations);
+        const stale = linking && Boolean(alt?.stale);
         const label = linking
-            ? `${name} (${code.toUpperCase()}) — ${statusText}`
+            ? `${name} (${code.toUpperCase()}) — ${stale ? t('lapis.editor.outdated_hint') : statusText}`
             : `${name} (${code.toUpperCase()})`;
 
         return h('button', {
@@ -78,6 +79,7 @@ function toggleLangMenu(force) {
             type: 'button',
             'aria-checked': String(isCurrent),
             'aria-label': label,
+            title: stale ? t('lapis.editor.outdated_hint') : null,
             onclick: async () => {
                 toggleLangMenu(false);
                 if (isCurrent) return;
@@ -94,7 +96,7 @@ function toggleLangMenu(force) {
                 openCreateTranslationModal({ targetLocale: code, sourcePage: state.page });
             },
         },
-            linking ? h('span', { class: `lp-lang-dot lp-lang-dot-${status}`, 'aria-hidden': 'true' }) : null,
+            linking ? h('span', { class: `lp-lang-dot lp-lang-dot-${status}${stale ? ' lp-lang-dot-stale' : ''}`, 'aria-hidden': 'true' }) : null,
             h('span', { class: 'lp-lang-item-name' }, name),
             h('span', { class: 'lp-lang-item-code' }, code.toUpperCase()),
             h('span', { class: 'lp-lang-item-mark', 'aria-hidden': 'true' },

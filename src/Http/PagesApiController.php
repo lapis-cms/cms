@@ -65,7 +65,7 @@ final readonly class PagesApiController
         private LocaleContext $locales,
     ) {}
 
-    /** Every page: the records and the page files without one, as a tree by path (or trashed pages with ?trash=1). */
+    /** Every page: the records and the page files without one, as a tree by path (or trashed pages with ?trash=1, outdated translations only with ?stale=1). */
     #[Get('/_lapis/api/pages')]
     public function listPages(Request $request): Response
     {
@@ -90,11 +90,20 @@ final readonly class PagesApiController
         $query = trim(EditorApi::string($request, 'q'));
         $rawStatus = trim(EditorApi::string($request, 'status'));
         $statusFilter = in_array($rawStatus, ['published', 'draft'], strict: true) ? $rawStatus : null;
+        $onlyStale = EditorApi::flag($request, 'stale');
         $groups = $this->config->isMultilingual() ? $this->groupStatuses() : [];
+        $staleness = $this->pages->staleness();
         $byPath = '' === $query
-            ? $this->allPagesByPath($locFilter, $statusFilter, $groups)
-            : $this->searchPagesByPath($locFilter, $query, $statusFilter, $groups);
+            ? $this->allPagesByPath($locFilter, $statusFilter, $groups, $staleness)
+            : $this->searchPagesByPath($locFilter, $query, $statusFilter, $groups, $staleness);
 
+        if ($onlyStale) {
+            $byPath = array_filter(
+                $byPath,
+                /** @param array<string, mixed> $row */
+                static fn (array $row): bool => true === ($row['stale'] ?? false),
+            );
+        }
         ksort($byPath);
 
         return new Json([
@@ -113,16 +122,20 @@ final readonly class PagesApiController
      * All active pages and virtual static routes keyed by locale and path.
      *
      * @param array<string, array<string, string>> $groups
+     * @param array<int, array{stale: bool, sourceUpdatedAt: ?string}> $staleness
      *
      * @return array<string, array<string, mixed>>
      */
-    private function allPagesByPath(string $locFilter, ?string $statusFilter, array $groups): array
+    private function allPagesByPath(string $locFilter, ?string $statusFilter, array $groups, array $staleness): array
     {
         $byPath = [];
 
         foreach ($this->pages->query(includeDrafts: true, order: 'path', locale: $locFilter) as $page) {
+            $stale = $staleness[$page->id ?? 0] ?? ['stale' => false, 'sourceUpdatedAt' => null];
             $row = $page->jsonSerialize();
             $row['exists'] = true;
+            $row['stale'] = $stale['stale'];
+            $row['source_updated_at'] = $stale['sourceUpdatedAt'];
             $row['translations'] = (object) (null === $page->translationGroup ? [] : $groups[$page->translationGroup] ?? []);
             $byPath["{$page->locale}\0{$page->path}"] = $row;
         }
@@ -144,10 +157,11 @@ final readonly class PagesApiController
      * Matching active pages and virtual static routes keyed by locale and path, each with its match snippet.
      *
      * @param array<string, array<string, string>> $groups
+     * @param array<int, array{stale: bool, sourceUpdatedAt: ?string}> $staleness
      *
      * @return array<string, array<string, mixed>>
      */
-    private function searchPagesByPath(string $locFilter, string $query, ?string $statusFilter, array $groups): array
+    private function searchPagesByPath(string $locFilter, string $query, ?string $statusFilter, array $groups, array $staleness): array
     {
         $storedKeys = [];
 
@@ -159,8 +173,11 @@ final readonly class PagesApiController
 
         foreach ($this->pages->search($query, locale: $locFilter, status: $statusFilter) as $hit) {
             $page = $hit['page'];
+            $stale = $staleness[$page->id ?? 0] ?? ['stale' => false, 'sourceUpdatedAt' => null];
             $row = $page->jsonSerialize();
             $row['exists'] = true;
+            $row['stale'] = $stale['stale'];
+            $row['source_updated_at'] = $stale['sourceUpdatedAt'];
             $row['translations'] = (object) (null === $page->translationGroup ? [] : $groups[$page->translationGroup] ?? []);
             $row['match'] = $hit['match'];
             $byPath["{$page->locale}\0{$page->path}"] = $row;
