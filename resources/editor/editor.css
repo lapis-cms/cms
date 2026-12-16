@@ -1040,11 +1040,19 @@ button { cursor: pointer; }
 
 .lp-tabs button[aria-selected="true"] { color: var(--lp-ink); border-bottom-color: var(--lp-lapis-ink, var(--lp-lapis)); font-weight: 600; }
 
-.lp-checks { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 8px; }
+.lp-check-group-title { margin: 16px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--lp-muted); }
 
-.lp-checks li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.lp-checks { list-style: none; margin: 8px 0 14px; padding: 0; display: grid; gap: 8px; }
 
-.lp-check-mark { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 12px; font-weight: 700; color: #fff; background: #188038; }
+.lp-checks li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+
+.lp-check-body { display: grid; gap: 2px; min-width: 0; }
+
+.lp-check-hint { font-size: 12px; color: var(--lp-muted); line-height: 1.4; }
+
+.lp-check-details { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--lp-muted); overflow-wrap: anywhere; }
+
+.lp-check-mark { display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; font-size: 12px; font-weight: 700; color: #fff; background: #188038; }
 
 .lp-check-warn .lp-check-mark { background: #b06000; }
 

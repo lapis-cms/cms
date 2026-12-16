@@ -127,4 +127,7 @@ On publishing, Lapis sends the changed pages to search engines with IndexNow. Th
 
 ### Checks
 
-The SEO panel's "This page" tab checks the length of the title and the description, a single `h1`, the order of the headings, images without alt text, the JSON-LD and duplicate titles.
+The SEO panel's "This page" tab groups page checks into two sections:
+
+- **SEO** checks the length of the title and the description, a single `h1`, the order of the headings, images without alt text, the JSON-LD and duplicate titles.
+- **Accessibility** analyzes the rendered page on the server for document language (`<html lang>`), missing or filename-like image `alt` attributes (`alt=""` is allowed on decorative images), skipped or empty headings, links and buttons without an accessible name, form fields without labels, color contrast below WCAG AA (4.5:1) on inline styles and site color settings, and the presence of a `<main>` landmark.
