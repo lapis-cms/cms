@@ -261,6 +261,32 @@ ERROR_NOTIFY_COOLDOWN=900                         # seconds per error fingerprin
 
 You can also configure or disable alerts in `lapis.config.php` using `errorNotifications` (`ErrorNotifications` or `false`), see [Global settings](settings.md#all-options-in-lapisconfigphp).
 
+## Static export
+
+A site that only shows content can go live as plain files, on any static host (Netlify, GitHub Pages, an S3 bucket, a CDN). `./lapis export` renders the public site, as a visitor sees it, into a folder:
+
+```bash
+./lapis assets:compile
+./lapis export --base-url=https://example.com --clean
+```
+
+| Option | Meaning |
+|---|---|
+| `--output=dist` | the folder to write, `dist` in the site's root by default |
+| `--base-url=https://example.com` | the address of the static host, used in canonical links, Open Graph tags and `sitemap.xml` instead of `BASE_URI` |
+| `--clean` | empties the folder first, so removed pages do not linger |
+
+The command exports:
+
+- the home page and every published page in every language (`/about` becomes `about/index.html`, `/en/about` becomes `en/about/index.html`), including the pages of `#[Paths]` functions
+- route files named like a file, such as `feed.xml`, plus `sitemap.xml`, `robots.txt` and `404.html` (from `pages/_404.php`)
+- the files of `public/` (not PHP files, dotfiles or `_lapis/`) and the media library under `uploads/`
+
+Drafts, trashed and expired pages, the editor (`/_lapis/*`) and pages behind sign-in or `NoIndex` are left out, and so are pages marked `noindex` or `sitemap_exclude`, because the export follows the sitemap. Anything that answers other than 200 is listed as skipped with the reason. Run `./lapis assets:compile` first, because only compiled assets in `public/assets` are copied. `robots.txt` follows `ENVIRONMENT`, so export with `ENVIRONMENT=production` for a robots file that allows crawling. The command refuses the site's root, a folder above it, the site's own folders (`pages`, `app` and so on) and any path containing `..`.
+
+> [!WARNING]
+> A static site has no server. Forms, search, anything that reads the query string or answers POST requests, and sign-in do not work, so point them at an external service. Pages with a `#[Get]` loader are rendered once, with the data of the moment of the export. Export again after every change.
+
 ## When something does not work
 
 | Symptom | Cause | Fix |
