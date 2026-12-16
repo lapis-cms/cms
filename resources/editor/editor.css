@@ -2012,3 +2012,38 @@ button { cursor: pointer; }
 }
 
 .lp-hint svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+
+/* Crop & rotate (crop.js) */
+.lp-crop { display: grid; gap: 12px; }
+.lp-crop-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lp-crop-tools .lp-btn svg { width: 16px; height: 16px; }
+.lp-crop-tools .lp-spacer { flex: 1; }
+.lp-flip-icon svg { transform: scaleX(-1); }
+.lp-crop-stage { position: relative; justify-self: center; overflow: hidden; touch-action: none; user-select: none; background: var(--lp-field); }
+.lp-crop-canvas { display: block; max-width: 100%; height: auto; }
+.lp-crop-box {
+    position: absolute;
+    cursor: move;
+    outline: 2px solid #fff;
+    box-shadow: 0 0 0 9999px rgb(10 16 46 / .55);
+}
+.lp-crop-box:focus-visible { outline: 3px solid var(--lp-lapis); outline-offset: 1px; }
+.lp-crop-handle {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    margin: -7px;
+    background: #fff;
+    border: 1px solid var(--lp-lapis);
+    border-radius: 3px;
+}
+.lp-crop-nw { left: 0; top: 0; cursor: nwse-resize; }
+.lp-crop-n { left: 50%; top: 0; cursor: ns-resize; }
+.lp-crop-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.lp-crop-e { left: 100%; top: 50%; cursor: ew-resize; }
+.lp-crop-se { left: 100%; top: 100%; cursor: nwse-resize; }
+.lp-crop-s { left: 50%; top: 100%; cursor: ns-resize; }
+.lp-crop-sw { left: 0; top: 100%; cursor: nesw-resize; }
+.lp-crop-w { left: 0; top: 50%; cursor: ew-resize; }
+.lp-crop-locked :is(.lp-crop-n, .lp-crop-e, .lp-crop-s, .lp-crop-w) { display: none; }
+@media (pointer: coarse) { .lp-crop-handle { width: 24px; height: 24px; margin: -12px; } }

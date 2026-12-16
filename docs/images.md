@@ -45,13 +45,38 @@ Outside a block, for example for an image from a [data table](data.md), ask for 
 $image = $cms->imageVariant($url, '800x450');   // ['src', 'srcset', 'width', 'height']
 ```
 
+## Crop and rotate one place
+
+An editor can turn and cut an image for one place without touching the upload. Click the image, then **Crop & rotate** in the image dialog:
+
+- **Rotate 90° left** and **Rotate 90° right** turn the preview at once.
+- The crop box moves by dragging and resizes by its corner and edge handles. With the box focused, the arrow keys move it and Shift with the arrow keys resizes it.
+- **Free**, **16:9**, **4:3** and **1:1** set the box's ratio. When the template gives the place a width and a height (`size="440x528"`), the ratio is fixed to it.
+- **Reset** brings back the whole upright image, and **Apply** saves the change as a draft. Undo and redo work as for any other change.
+
+The block's value keeps the change next to `src` and `alt`:
+
+```json
+{ "src": "/uploads/2026/12/photo.jpg", "alt": "Our team", "rotate": 90, "crop": { "x": 0.1, "y": 0.2, "w": 0.6, "h": 0.5 } }
+```
+
+`rotate` is clockwise, `90`, `180` or `270`. `crop` is a share of the turned image: `x` and `y` from the top left corner, `w` and `h` its size, each side at least `0.05`. The server cleans what it gets: other angles become `0`, a crop is clamped into the image, and the whole image (`0, 0, 1, 1`) is the same as no crop. Values without `rotate` and `crop` show as before.
+
+Lapis turns the image first, cuts the crop, and then makes the variant for the place, so `width` and `height` are those of the result. Each place gets its own variant file (its name holds the turn and the crop, like `-r90-c100-200-600-500`), and the same upload can show differently in two places. SVGs are shown whole and upright.
+
+From a template, pass the same values to `imageVariant()`:
+
+```php
+$image = $cms->imageVariant($url, '800x450', rotate: 90, crop: ['x' => 0.1, 'y' => 0.2, 'w' => 0.6, 'h' => 0.5]);
+```
+
 ## How variants work
 
 The original file is always kept, and the page always gets a variant made for the place. When the original is smaller than the place, nothing is upscaled: the variant stays smaller, and no 2x is made.
 
 Images without a size are encoded again too, so no EXIF or GPS data leaks from a phone photo. SVGs and the images under `/assets` stay unchanged.
 
-Variants are files under `storage/uploads/_variants`, made the first time a page shows them. When the template's size or the image's focus point changes, a new variant is made. `./lapis media:prune` removes the old ones.
+Variants are files under `storage/uploads/_variants`, made the first time a page shows them. When the template's size or the image's focus point changes, a new variant is made. `./lapis media:prune` removes the old ones. Variants of an old crop or turn stay until `./lapis media:regenerate`.
 
 Images go through [Intervention Image](https://image.intervention.io), with GD by default. With `IMAGE_DRIVER=Intervention\Image\Drivers\Imagick\Driver` in `.env`, Imagick does the work (its memory is outside PHP's `memory_limit`). What Lapis writes never has metadata (a phone photo's GPS position is dropped).
 

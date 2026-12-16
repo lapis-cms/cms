@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Content;
 
+use Lapis\Media\Placement;
 use Lapis\Sections\Section;
 use Lapis\Support\Html;
 use Lapis\Support\HtmlSanitizer;
@@ -35,7 +36,7 @@ enum BuiltInBlock: string implements BlockKind
     case Text = 'text';
     /** Sanitized HTML. */
     case RichText = 'richtext';
-    /** An image: src, alt and focus point. */
+    /** An image: src, alt, and the placement's rotation and crop. */
     case Image = 'image';
     /** A link: label and URL. */
     case Link = 'link';
@@ -58,11 +59,7 @@ enum BuiltInBlock: string implements BlockKind
         return match ($this) {
             self::Text => ValueType::Multiline->clean($value) ?? '',
             self::RichText => is_string($value) ? HtmlSanitizer::clean($value) : '',
-            self::Image => is_array($value)
-                ? [
-                    'src' => SafeUrl::normalize($value['src'] ?? '') ?? '',
-                    'alt' => is_scalar($value['alt'] ?? null) ? trim((string) $value['alt']) : '',
-                ] : null,
+            self::Image => is_array($value) ? self::image($value) : null,
             self::Link => is_array($value)
                 ? [
                     'href' => SafeUrl::normalize($value['href'] ?? '') ?? '',
@@ -78,6 +75,32 @@ enum BuiltInBlock: string implements BlockKind
                 : [],
             self::Sections => self::sections($value),
         };
+    }
+
+    /**
+     * An image value: src, alt, and this placement's rotation and crop when it has them.
+     *
+     * @param array<array-key, mixed> $value
+     * @return array{src: string, alt: string, rotate?: int, crop?: array{x: float, y: float, w: float, h: float}}
+     */
+    private static function image(array $value): array
+    {
+        $image = [
+            'src' => SafeUrl::normalize($value['src'] ?? '') ?? '',
+            'alt' => is_scalar($value['alt'] ?? null) ? trim((string) $value['alt']) : '',
+        ];
+        $rotate = Placement::rotation($value['rotate'] ?? 0);
+        $crop = Placement::crop($value['crop'] ?? null);
+
+        if (0 !== $rotate) {
+            $image['rotate'] = $rotate;
+        }
+
+        if (null !== $crop) {
+            $image['crop'] = $crop;
+        }
+
+        return $image;
     }
 
     /**

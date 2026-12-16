@@ -3,6 +3,7 @@
  */
 
 import { fieldsPanel, pickImage } from './controls.js';
+import { canCrop, cropImage, placeRatio } from './crop.js';
 import { ApiError, api, cleanPastedHtml, debounce, fetchPages, field, h, htmlToText, icon, isSafeHref, state, t } from './core.js';
 import { diffBadge, renderDiff } from './diff.js';
 import { showFormatBar } from './format-bar.js';
@@ -319,6 +320,15 @@ export function applyVariant(el, image) {
     if (!el.hasAttribute('data-lapis-fixed-size')) { el.width = image.width; el.height = image.height; }
 }
 
+/** Crop & rotate for this place only: saved like any change (undo included), the server answers with the new variant. */
+async function editCrop(el) {
+    const { src, alt } = el._lapisValue;
+    const result = await cropImage(el._lapisValue, placeRatio(el.dataset.lapisSize));
+    if (!result) return;
+    el._lapisValue = { src, alt, ...(result.rotate ? { rotate: result.rotate } : {}), ...(result.crop ? { crop: result.crop } : {}) };
+    saveBlock(el);
+}
+
 export async function flushAll() {
     for (const [el, entry] of blocks) if (el._lapisDirty) entry.save.flush();
     await Promise.all([...saving]);
@@ -396,7 +406,8 @@ export function initBlock(el) {
     }
 
     if (type === 'image') {
-        el._lapisValue = { src: el.getAttribute('src') ?? '', alt: el.getAttribute('alt') ?? '' };
+        // The stored value (the src of an upload, not of its variant, with its crop and rotation) when there is one.
+        el._lapisValue = el.dataset.lapisValue ? JSON.parse(el.dataset.lapisValue) : { src: el.getAttribute('src') ?? '', alt: el.getAttribute('alt') ?? '' };
         el._lapisLast = JSON.stringify(el._lapisValue);
         el.setAttribute('tabindex', '0');
         el.setAttribute('role', 'button');
@@ -405,9 +416,12 @@ export function initBlock(el) {
         const open = async (e) => {
             e?.preventDefault();
             e?.stopPropagation();
-            const picked = await pickImage(el._lapisValue, { history: () => showHistory(el) });
+            const current = el._lapisValue;
+            const picked = await pickImage(current, { history: () => showHistory(el), crop: canCrop(current?.src) ? () => editCrop(el) : null });
             if (!picked) return;
-            el._lapisValue = picked;
+            // The same image keeps this place's crop and rotation, a new one starts whole.
+            const same = picked.src === current?.src;
+            el._lapisValue = { src: picked.src, alt: picked.alt, ...(same ? { rotate: current.rotate, crop: current.crop } : {}) };
             if (picked.src) el.src = picked.src;
             else el.removeAttribute('src');
             el.alt = picked.alt;
