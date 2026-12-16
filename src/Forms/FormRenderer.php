@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Lapis\Forms;
 
+use Lapis\Forms\Fields\File;
 use Lapis\Http\CspNonce;
+use Lapis\LapisConfig;
 use Lapis\Locale\LocaleContext;
 use Lapis\Support\Html;
 use Lapis\View\Cms;
@@ -13,9 +15,12 @@ use Tempest\Container\Singleton;
 
 use function array_filter;
 use function array_key_exists;
+use function implode;
 use function in_array;
 use function is_scalar;
+use function min;
 use function preg_replace;
+use function strtoupper;
 use function Tempest\Intl\translate;
 use function trim;
 
@@ -30,12 +35,13 @@ use const ARRAY_FILTER_USE_BOTH;
 #[Singleton]
 final readonly class FormRenderer
 {
-    /** The view helper (the texts are blocks) and the spam traps. */
+    /** The view helper (the texts are blocks), the spam traps and upload limits. */
     public function __construct(
         private Cms $cms,
         private SpamGuard $spam,
         private LocaleContext $locales,
         private CspNonce $nonce,
+        private LapisConfig $config,
     ) {}
 
     /**
@@ -79,6 +85,11 @@ final readonly class FormRenderer
             'hx-swap' => 'innerHTML',
             'hx-select' => 'form > *',
         ];
+
+        if ($form->hasFiles()) {
+            $formAttributes['enctype'] = 'multipart/form-data';
+            $formAttributes['hx-encoding'] = 'multipart/form-data';
+        }
 
         $html = '<form' . Html::attributes($formAttributes) . '>';
 
@@ -183,9 +194,10 @@ final readonly class FormRenderer
     {
         $id = "form-{$form->name}-{$field->name}";
         $label = $this->text($form, "{$field->name}.label", $field->label, 'span', ['class' => 'form-label']);
-        $help = null === $field->help ? '' : "<small class=\"form-help\" id=\"{$id}-help\">{$this->text($form, "{$field->name}.help", $field->help, 'span')}</small>";
+        $helpInner = $this->helpContent($form, $field);
+        $help = '' === $helpInner ? '' : "<small class=\"form-help\" id=\"{$id}-help\">{$helpInner}</small>";
         $errorHtml = null === $error ? '' : "<small class=\"form-error\" id=\"{$id}-error\">" . Html::e($error) . '</small>';
-        $described = trim((null === $field->help ? '' : "{$id}-help ") . (null === $error ? '' : "{$id}-error"));
+        $described = trim(('' === $help ? '' : "{$id}-help ") . (null === $error ? '' : "{$id}-error"));
         $aria = ['aria-invalid' => null === $error ? null : 'true', 'aria-describedby' => '' === $described ? null : $described];
         $common = ['id' => $id, 'name' => $field->name, 'required' => $field->required, ...$aria];
 
@@ -198,6 +210,26 @@ final readonly class FormRenderer
                 . "</fieldset>{$help}{$errorHtml}",
             default => "<label>{$label}" . FormControls::control($field, $common, $value) . "</label>{$help}{$errorHtml}",
         };
+    }
+
+    /** Help text for a field: editable help plus accepted types and max size for File fields. */
+    private function helpContent(Form $form, FormField $field): string
+    {
+        $parts = [];
+
+        if (null !== $field->help) {
+            $parts[] = $this->text($form, "{$field->name}.help", $field->help, 'span');
+        }
+
+        if ($field instanceof File) {
+            $parts[] = Html::e(translate(
+                'lapis.forms.file_hint',
+                types: strtoupper(implode(', ', $field->accept)),
+                mb: min($field->maxMb, $this->config->maxUploadMb),
+            ));
+        }
+
+        return implode(' · ', $parts);
     }
 
     /** The message after sending: an editable title and text. */

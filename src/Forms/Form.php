@@ -148,4 +148,36 @@ final class Form
 
         return null;
     }
+
+    /**
+     * Whether the form has at least one File upload field.
+     *
+     * @mutation-free
+     */
+    public function hasFiles(): bool
+    {
+        return [] !== $this->fileFields();
+    }
+
+    /**
+     * All File upload fields of the form, keyed by field name.
+     *
+     * @return array<string, Fields\File>
+     *
+     * @mutation-free
+     */
+    public function fileFields(): array
+    {
+        $files = [];
+
+        foreach ($this->fields as $name => $field) {
+            if (! $field instanceof Fields\File) {
+                continue;
+            }
+
+            $files[$name] = $field;
+        }
+
+        return $files;
+    }
 }

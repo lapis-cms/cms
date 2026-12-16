@@ -42,7 +42,7 @@ return new Form(
 );
 ```
 
-These field types are available: `Text`, `Email`, `Tel`, `Url`, `Number`, `Date`, `Textarea`, `Select`, `Radio` and `Checkbox`. Webhook URLs must use `https://`. Notifications go to `notifySetting` (the address in a global setting), to any addresses listed in `notify`, or both.
+These field types are available: `Text`, `Email`, `Tel`, `Url`, `Number`, `Date`, `Textarea`, `Select`, `Radio`, `Checkbox` and `File`. Webhook URLs must use `https://`. Notifications go to `notifySetting` (the address in a global setting), to any addresses listed in `notify`, or both.
 
 ## On a page
 
@@ -55,6 +55,28 @@ Put the form into a template with `<x-form>` and the name of its file:
 Editors may change the labels, the help texts, the button and the success message on the page. The texts are the same on every page that shows the form.
 
 The form works without JavaScript: it sends a POST, and the visitor comes back to the same page. The `?form=` parameter of that answer keeps it out of the page cache. With htmx on the page, the form is swapped in place instead. Errors show next to their fields, and the typed data stays.
+
+## File uploads
+
+Add a `File` field to accept attachments such as resumes or photos:
+
+```php
+use Lapis\Forms\Fields\File;
+
+'cv' => new File(
+    label: 'Resume (PDF)',
+    required: true,
+    accept: ['pdf', 'docx'], // default: ['pdf', 'jpg', 'jpeg', 'png', 'webp']
+    maxMb: 5,                // default: 5, capped by lapis.config.php maxUploadMb
+    attach: true,            // attach to notification e-mails (default: true)
+),
+```
+
+When a form contains a `File` field, Lapis automatically adds `enctype="multipart/form-data"` to `<form>` and renders the `accept` attribute along with a hint showing the allowed types and size limit.
+
+Every uploaded file is checked against both the extension allow-list and its real MIME type (`finfo`), so executable scripts or HTML disguised as a PDF or image are rejected. Accepted files are stored privately under `storage/forms/` outside `public/`, with random filenames. They are never directly web-accessible.
+
+Signed-in editors download attached files from the Submissions panel through an authenticated endpoint (`/_lapis/api/forms/{form}/submissions/{id}/file/{field}`) that sends `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. When `attach: true` is set, Lapis also attaches the file to the notification e-mail. Deleting a submission or pruning expired ones with `./lapis forms:prune` automatically removes its stored files from disk.
 
 ## Spam protection
 

@@ -56,6 +56,7 @@ it('requires a session for every API endpoint', function (string $method, string
     ['post', 'forms/read'],
     ['post', 'forms/delete'],
     ['get',  'forms/export'],
+    ['get',  'forms/contact/submissions/1/file/cv'],
     ['get',  'data'],
     ['get',  'data/records'],
     ['post', 'data/save'],

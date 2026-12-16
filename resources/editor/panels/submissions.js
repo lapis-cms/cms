@@ -62,6 +62,22 @@ export function submissionsPanel() {
         els.bar.classList.add('lp-open');
     };
 
+    const formatSize = (bytes) => {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} kB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
+
+    const renderValue = (item, field, value) => {
+        if (typeof value === 'boolean') return h('dd', { class: 'lp-pre' }, value ? t('lapis.common.yes') : t('lapis.common.no'));
+        if (value && typeof value === 'object' && typeof value.original === 'string' && typeof value.stored === 'string') {
+            const href = `${state.prefix}/api/forms/${encodeURIComponent(item.form)}/submissions/${encodeURIComponent(item.id)}/file/${encodeURIComponent(field.name)}`;
+            const label = typeof value.size === 'number' ? `${value.original} (${formatSize(value.size)})` : value.original;
+            return h('dd', {}, h('a', { href, download: value.original }, label));
+        }
+        return h('dd', { class: 'lp-pre' }, value || '–');
+    };
+
     const renderItem = (item) => {
         const fields = fieldsOf(item.form);
         const dot = h('span', { class: 'lp-dot', 'aria-label': item.read ? t('lapis.editor.read') : t('lapis.editor.unread') });
@@ -76,16 +92,17 @@ export function submissionsPanel() {
             }
         } }, item.read ? t('lapis.editor.mark_as_unread') : t('lapis.editor.mark_as_read'));
 
+        const preview = Object.values(item.data).find((v) => typeof v === 'string' && v)
+            ?? Object.values(item.data).find((v) => v && typeof v === 'object' && typeof v.original === 'string')?.original
+            ?? t('lapis.editor.empty');
+
         const el = h('details', { class: 'lp-submission' + (item.read ? '' : ' lp-unread') },
             h('summary', {},
                 dot,
-                h('strong', {}, String(Object.values(item.data).find((v) => typeof v === 'string' && v) ?? t('lapis.editor.empty')).slice(0, 60)),
+                h('strong', {}, String(preview).slice(0, 60)),
                 h('span', { class: 'lp-type' }, new Date(item.created_at.replace(' ', 'T') + 'Z').toLocaleString(state.locale, { dateStyle: 'medium', timeStyle: 'short' })),
             ),
-            h('dl', { class: 'lp-facts' }, ...fields.flatMap((f) => {
-                const value = item.data[f.name];
-                return [h('dt', {}, f.label), h('dd', { class: 'lp-pre' }, typeof value === 'boolean' ? (value ? t('lapis.common.yes') : t('lapis.common.no')) : (value || '–'))];
-            })),
+            h('dl', { class: 'lp-facts' }, ...fields.flatMap((f) => [h('dt', {}, f.label), renderValue(item, f, item.data[f.name])])),
             h('div', { class: 'lp-actions' },
                 toggleReadBtn,
                 h('button', { class: 'lp-btn lp-btn-danger lp-btn-sm', type: 'button', onclick: async () => {
