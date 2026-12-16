@@ -9,6 +9,7 @@ use Lapis\Content\PageRepository;
 use Lapis\Database\Db;
 use Lapis\Events\DataChanged;
 use Lapis\Events\DataSaving;
+use Lapis\Http\PageCacheRules;
 use Lapis\Validation\ValueType;
 use Tempest\Support\Paginator\PaginatedData;
 use Tempest\Support\Paginator\Paginator;
@@ -51,6 +52,7 @@ use function strtolower;
 use function strtoupper;
 use function substr;
 use function substr_count;
+use function Tempest\Container\get;
 use function Tempest\EventBus\event;
 use function Tempest\Intl\translate;
 use function trim;
@@ -213,6 +215,7 @@ final class Records
     /** @return list<array<string, mixed>> */
     public function get(): array
     {
+        get(PageCacheRules::class)->tag("data:{$this->table->name}");
         [$where, $bindings] = $this->whereSql();
         $order = [] === $this->order ? [$this->table->sortable ? '"sort" ASC, "id" ASC' : '"id" DESC'] : $this->order;
         $sql = "SELECT * FROM {$this->from()}{$where} ORDER BY " . implode(', ', $order) . $this->db->limit($this->limit, $this->offset);
@@ -229,6 +232,7 @@ final class Records
     /** How many rows match. */
     public function count(): int
     {
+        get(PageCacheRules::class)->tag("data:{$this->table->name}");
         [$where, $bindings] = $this->whereSql();
 
         return (int) $this->db->value("SELECT COUNT(*) FROM {$this->from()}{$where}", $bindings);

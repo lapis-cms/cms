@@ -142,6 +142,7 @@ final readonly class PageRenderer
     private function viewData(ResolvedPage $resolved): array
     {
         $this->cms->page = $resolved->page;
+        $this->cms->cacheTag($resolved->page->scope());
         $this->cms->params = $resolved->params;
 
         return [

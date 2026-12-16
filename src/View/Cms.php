@@ -18,6 +18,7 @@ use Lapis\Data\DataRegistry;
 use Lapis\Data\Records;
 use Lapis\Database\Db;
 use Lapis\Http\CspNonce;
+use Lapis\Http\PageCacheRules;
 use Lapis\LapisConfig;
 use Lapis\Locale\LocaleContext;
 use Lapis\Media\ImageSize;
@@ -384,8 +385,18 @@ final class Cms
         $editor = $this->isEditor();
         $previewing = get(Preview::class)->active();
         $draft = $editor || $previewing && ($this->locales->globalScope() === $scope || $scope === $this->page?->scope());
+        $this->cacheTag($scope);
 
         return $this->blocks->value($scope, $name, draft: $draft);
+    }
+
+    /**
+     * Tags this page in the page cache, so PageCache::invalidateTag() forgets it:
+     * $cms->cacheTag('pricing'). Data tables, pages lists and blocks tag themselves.
+     */
+    public function cacheTag(string ...$tags): void
+    {
+        get(PageCacheRules::class)->tag(...$tags);
     }
 
     /** Value of a global block (`<x-block global>`) in the current language; no fallback to the default language's. */
@@ -397,6 +408,7 @@ final class Cms
     /** A setting's value. */
     public function setting(string $key, mixed $default = null): mixed
     {
+        $this->cacheTag($this->locales->globalScope());
         return $this->settings->get($key, $default);
     }
 
@@ -431,6 +443,7 @@ final class Cms
     // @mago-expect lint:excessive-parameter-list the filters of $cms->pages(), passed by name from templates.
     public function pages(?string $under = null, ?string $type = null, string $order = 'newest', int $limit = 0, int $offset = 0, ?string $locale = null): array
     {
+        $this->cacheTag('pages');
         return $this->pageRepository->query($under, $type, includeDrafts: $this->isEditor(), order: $order, limit: $limit, offset: $offset, locale: $locale);
     }
 
@@ -470,6 +483,7 @@ final class Cms
         int $maxLinks = 7,
         ?string $locale = null,
     ): PaginatedData {
+        $this->cacheTag('pages');
         $editors = $this->isEditor();
         $total = $this->pageRepository->count($under, $type, includeDrafts: $editors, locale: $locale);
         $current = $this->pageNumber($page, $param);
