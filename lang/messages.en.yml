@@ -232,6 +232,11 @@ lapis:
       .match $count
         one {{{$count} record}}
         * {{{$count} records}}
+    count_submissions: |
+      .input {$count :number}
+      .match $count
+        one {{{$count} submission}}
+        * {{{$count} submissions}}
     count_trashed: |
       .input {$count :number}
       .match $count
@@ -363,6 +368,29 @@ lapis:
     formatted_text: "formatted text"
     formatting: "Formatting"
     from_referrer: "From: {$referrer}"
+    gdpr: "GDPR"
+    gdpr_erase_all: "Erase all"
+    gdpr_erase_confirm_body: |
+      .input {$count :number}
+      .match $count
+        one {{Permanently delete {$count} submission for {$email} across all forms? This cannot be undone and is recorded in the audit log.}}
+        * {{Permanently delete {$count} submissions for {$email} across all forms? This cannot be undone and is recorded in the audit log.}}
+    gdpr_erase_confirm_title: "Erase form submissions"
+    gdpr_erased: "GDPR erasure"
+    gdpr_erased_toast: |
+      .input {$count :number}
+      .match $count
+        one {{{$count} submission erased.}}
+        * {{{$count} submissions erased.}}
+    gdpr_lookup: "GDPR lookup"
+    gdpr_lookup_help: "Enter an e-mail address to find, export or permanently erase matching submissions across all forms."
+    gdpr_matches_count: |
+      .input {$count :number}
+      .match $count
+        one {{{$count} submission found for {$email}.}}
+        * {{{$count} submissions found for {$email}.}}
+    gdpr_no_matches: "No submissions found for {$email}."
+    gdpr_search: "Search"
     get_password_pass_on_user: "You get a password to pass on; the user can change it later."
     global_settings: "Global settings"
     google_preview: "Google preview"
@@ -741,6 +769,7 @@ lapis:
     file_hint: "{$types}, max {$mb} MB"
     file_too_large: "This file is too large (max {$mb} MB)."
     file_type_not_allowed: "This file type is not allowed ({$types})."
+    form: "Form"
     form_new_submission_site: "{$form} – new submission ({$site})"
     have_received_message: "We have received your message."
     leave_field_empty: "Leave this field empty"

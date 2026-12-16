@@ -27,7 +27,7 @@ These are the commands Lapis ships, by topic:
 | Maintenance | `down [--message=…] [--retry=600]`, `up` |
 | Media | `media:stats`, `media:prune [--orphans]`, `media:regenerate`, `media:clean-svg [--dry-run]` |
 | Going live | `deploy`, `doctor`, `publish:scheduled`, `export [--output=dist] [--base-url=…] [--clean]` |
-| Data and forms | `data:status`, `data:migrate [--force]`, `data:export <table> [--output=…]`, `data:import <table> <file> [--dry-run]`, `make:table <name>`, `make:form <name>`, `make:page <path>`, `make:block <name>`, `make:plugin <name>`, `forms:prune` |
+| Data and forms | `data:status`, `data:migrate [--force]`, `data:export <table> [--output=…]`, `data:import <table> <file> [--dry-run]`, `make:table <name>`, `make:form <name>`, `make:page <path>`, `make:block <name>`, `make:plugin <name>`, `forms:prune`, `gdpr:find <email>`, `gdpr:export <email> [--format=json\|csv] [--output=path]`, `gdpr:delete <email> [--force]` |
 | Migrations | `migrate:status`, `migrate:up`, `migrate:validate`, `migrate:rehash` |
 | Coding agents | `skill:install [--force]` |
 

@@ -123,6 +123,23 @@ When [mail](email.md) is configured, Lapis sends a notification with the visitor
 
 Editors read the submissions in the toolbar's Submissions panel. They can mark them read or unread, delete them, and download them as CSV (separated by semicolons, in UTF-8, and protected against spreadsheet formulas).
 
+## GDPR lookup, export and erasure
+
+Admins can handle data subject requests for any e-mail address across every form at once.
+
+In the editor, open the **Submissions** panel and switch to the **GDPR lookup** tab. Enter an e-mail address to list all matching submissions across all forms (case-insensitive exact match on any stored field), then export them as JSON or CSV, or permanently erase all of them after confirming in the modal.
+
+From the command line:
+
+```bash
+./lapis gdpr:find alice@example.com
+./lapis gdpr:export alice@example.com --format=json --output=storage/alice.json
+./lapis gdpr:export alice@example.com --format=csv
+./lapis gdpr:delete alice@example.com --force
+```
+
+Every erasure records a single `gdpr.erased` entry in the audit log with a redacted address, its SHA-256 hash and the number of deleted submissions per form, so no erased personal data stays in the log.
+
 ## In tests
 
 `$this->formToken()` returns the hidden fields that a valid test submission needs.
