@@ -7,7 +7,7 @@ order: 10
 
 # The editor and users
 
-The editor is a floating toolbar at the bottom of the page, shown to signed-in users. From it, editors switch editing on and off, change the page's properties (title, path, type, description, sharing image, public or hidden, move to trash), open the page list and create new pages, restore or permanently delete trashed pages from the Pages panel's Trash tab, edit the global settings, and publish or discard the unpublished changes. The toolbar can be collapsed, and it remembers that.
+The editor is a floating toolbar at the bottom of the page, shown to signed-in users. From it, editors switch editing on and off, change the page's properties (title, path, type, description, sharing image, public or hidden, move to trash), open the page list and create new pages, search across page titles, paths, descriptions and block content (including unpublished drafts) with highlighted snippets, restore or permanently delete trashed pages from the Pages panel's Trash tab, edit the global settings, and publish or discard the unpublished changes. The toolbar can be collapsed, and it remembers that.
 
 Deleting a page moves it to the trash right away with an Undo toast, keeping its content and revision history intact until it is restored, deleted permanently, or cleaned up after 30 days by `pages:prune-trash`.
 

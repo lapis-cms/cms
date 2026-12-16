@@ -2,7 +2,7 @@
  * Pages list, trash & restore, menu ordering, and new page creation panel.
  */
 
-import { api, field, h, icon, isMultilingual, localePrefix, slugify, state, t, typeOptions } from '../core.js';
+import { api, debounce, field, h, icon, isMultilingual, localePrefix, slugify, state, t, typeOptions } from '../core.js';
 import { panelShell, toast } from '../shell.js';
 
 export function pagesPanel({ create = null } = {}) {
@@ -15,8 +15,16 @@ export function pagesPanel({ create = null } = {}) {
     const trashList = h('ul', { class: 'lp-list lp-trash-list' });
     const trashHint = h('p', { class: 'lp-help', hidden: true }, t('lapis.editor.trash_retention_hint'));
     const countMeta = h('span', {}, '');
-    const search = h('input', { class: 'lp-input', type: 'search', placeholder: t('lapis.editor.search_ellipsis'), 'aria-label': t('lapis.editor.search') });
+    const search = h('input', {
+        class: 'lp-input',
+        type: 'search',
+        placeholder: t('lapis.editor.search_pages_content'),
+        'aria-label': t('lapis.editor.search_pages_content'),
+    });
     let items = [];
+    let searchResults = null;
+    let activeQuery = '';
+    let searchSeq = 0;
     let trashed = [];
     let trashCount = 0;
 
@@ -26,7 +34,28 @@ export function pagesPanel({ create = null } = {}) {
         trashBadge.hidden = trashCount === 0;
     };
 
-    const scopedItems = () => (multi ? items.filter((p) => (p.locale || state.defaultLocale) === activeLocale) : items);
+    const scopedItems = (source = items) => (multi ? source.filter((p) => (p.locale || state.defaultLocale) === activeLocale) : source);
+
+    const highlightText = (text, query) => {
+        const frag = document.createDocumentFragment();
+        const raw = String(text ?? '');
+        if (!raw || !query) {
+            frag.append(document.createTextNode(raw));
+            return frag;
+        }
+        const lowerText = raw.toLowerCase();
+        const lowerQuery = query.toLowerCase();
+        let cursor = 0;
+        let idx = lowerText.indexOf(lowerQuery, cursor);
+        while (idx !== -1) {
+            if (idx > cursor) frag.append(document.createTextNode(raw.slice(cursor, idx)));
+            frag.append(h('mark', {}, raw.slice(idx, idx + query.length)));
+            cursor = idx + query.length;
+            idx = lowerText.indexOf(lowerQuery, cursor);
+        }
+        if (cursor < raw.length) frag.append(document.createTextNode(raw.slice(cursor)));
+        return frag;
+    };
 
     const transPills = (p) => {
         if (!multi || !state.linkTranslations || p.endpoint) return null;
@@ -60,10 +89,30 @@ export function pagesPanel({ create = null } = {}) {
     };
 
     const updateMeta = () => {
+        const visibleCount = searchResults !== null ? scopedItems(searchResults).length : scopedItems().length;
         countMeta.textContent = activeView === 'trash'
             ? t('lapis.editor.count_trashed', { count: trashCount })
-            : t('lapis.editor.count_pages', { count: scopedItems().length });
+            : t('lapis.editor.count_pages', { count: visibleCount });
     };
+
+    const fetchSearch = async (q) => {
+        const seq = ++searchSeq;
+        try {
+            const params = new URLSearchParams();
+            params.set('q', q);
+            if (multi) params.set('locale', 'all');
+            const data = await api(`pages?${params.toString()}`);
+            if (seq !== searchSeq) return;
+            activeQuery = q;
+            searchResults = data.items ?? [];
+            renderList();
+        } catch (error) {
+            if (seq !== searchSeq) return;
+            toast(error.message, 'error');
+        }
+    };
+
+    const runSearch = debounce(fetchSearch, 200);
 
     const loadPages = async () => {
         const data = await api(multi ? 'pages?locale=all' : 'pages');
@@ -72,7 +121,11 @@ export function pagesPanel({ create = null } = {}) {
             trashCount = data.trashCount;
             updateTrashBadge();
         }
-        renderList();
+        if (activeQuery) {
+            await fetchSearch(activeQuery);
+        } else {
+            renderList();
+        }
         renderMenu();
     };
 
@@ -124,6 +177,9 @@ export function pagesPanel({ create = null } = {}) {
             const result = await api('page/delete', { id: p.id });
             const trashedPage = result.page ?? p;
             items = items.filter((item) => item.id !== p.id);
+            if (searchResults !== null) {
+                searchResults = searchResults.filter((item) => item.id !== p.id);
+            }
             trashCount++;
             updateTrashBadge();
             renderList();
@@ -141,8 +197,19 @@ export function pagesPanel({ create = null } = {}) {
 
     const renderList = () => {
         const scoped = scopedItems();
-        const q = search.value.trim().toLowerCase();
-        const filtered = scoped.filter((p) => !q || p.title.toLowerCase().includes(q) || p.path.includes(q));
+        const q = activeQuery;
+        const filtered = searchResults !== null ? scopedItems(searchResults) : scoped;
+        const matchSnippet = (p) => {
+            if (!q || !p.match?.snippet) return null;
+            if (p.match.block === null && (p.match.snippet === p.title || p.match.snippet === p.path)) {
+                return null;
+            }
+            return h('span', { class: 'lp-page-snippet' },
+                p.match.block ? h('span', { class: 'lp-page-snippet-block' }, p.match.block) : null,
+                p.match.draft ? h('span', { class: 'lp-tag lp-page-snippet-draft' }, t('lapis.editor.draft')) : null,
+                h('span', { class: 'lp-page-snippet-text' }, highlightText(p.match.snippet, q)),
+            );
+        };
         const row = (p) => {
             const meta = h('span', { class: 'lp-meta' },
                 transPills(p),
@@ -150,6 +217,10 @@ export function pagesPanel({ create = null } = {}) {
                 p.endpoint ? null : h('span', { class: 'lp-badge ' + (p.status === 'published' ? 'lp-badge-published' : 'lp-badge-draft') }, p.status === 'published' ? t('lapis.editor.public') : t('lapis.editor.hidden')),
                 p.endpoint || p.status !== 'published' || !p.unpublishAt ? null : h('span', { class: 'lp-tag', title: t('lapis.editor.unpublish_at') }, t('lapis.editor.unpublish_scheduled_badge', { time: new Date(p.unpublishAt * 1000).toLocaleDateString(state.locale, { dateStyle: 'medium' }) })),
             );
+            const titleText = p.title || t('lapis.editor.untitled');
+            const titleEl = h('strong', {}, q ? highlightText(titleText, q) : titleText);
+            const urlEl = h('small', {}, q ? highlightText(p.url, q) : p.url);
+            const snippetEl = matchSnippet(p);
 
             if (p.exists && !p.static && !p.endpoint) {
                 const delBtn = h('button', {
@@ -165,9 +236,10 @@ export function pagesPanel({ create = null } = {}) {
                     'aria-current': p.url === location.pathname ? 'page' : null,
                 },
                     h('a', { class: 'lp-page-link', href: p.url },
-                        h('strong', {}, p.title || t('lapis.editor.untitled')),
+                        titleEl,
                         meta,
-                        h('small', {}, p.url),
+                        urlEl,
+                        snippetEl,
                     ),
                     delBtn,
                 );
@@ -178,16 +250,19 @@ export function pagesPanel({ create = null } = {}) {
                 href: p.url,
                 'aria-current': p.url === location.pathname ? 'page' : null,
             },
-                h('strong', {}, p.title || t('lapis.editor.untitled')),
+                titleEl,
                 meta,
-                h('small', {}, p.url),
+                urlEl,
+                snippetEl,
             );
         };
         const pages = filtered.filter((p) => !p.endpoint);
         const endpoints = filtered.filter((p) => p.endpoint);
-        const emptyText = multi && !scoped.length && !q
-            ? t('lapis.editor.no_pages_in_locale', { language: state.locales?.[activeLocale] ?? activeLocale })
-            : t('lapis.editor.no_results');
+        const emptyText = q
+            ? t('lapis.editor.no_pages_match', { query: q })
+            : multi && !scoped.length
+                ? t('lapis.editor.no_pages_in_locale', { language: state.locales?.[activeLocale] ?? activeLocale })
+                : t('lapis.editor.no_results');
         list.replaceChildren(...[
             ...pages.map(row),
             endpoints.length ? h('details', { class: 'lp-list-group', open: q !== '' || !pages.length },
@@ -247,7 +322,18 @@ export function pagesPanel({ create = null } = {}) {
         updateMeta();
     };
 
-    search.addEventListener('input', renderList);
+    search.addEventListener('input', () => {
+        const q = search.value.trim();
+        if (!q) {
+            runSearch.cancel();
+            searchSeq++;
+            activeQuery = '';
+            searchResults = null;
+            renderList();
+            return;
+        }
+        runSearch(q);
+    });
 
     const menuList = h('ol', { class: 'lp-menu-order' });
     const renderMenu = () => {

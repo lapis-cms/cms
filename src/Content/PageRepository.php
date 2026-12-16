@@ -14,25 +14,41 @@ use Lapis\Events\PageTrashed;
 use Lapis\Events\PageUpdated;
 use Lapis\LapisConfig;
 use Lapis\Locale\LocaleContext;
+use Lapis\Validation\ValueType;
 use Tempest\Container\Singleton;
 
+use function array_chunk;
 use function array_diff_key;
+use function array_fill;
 use function array_filter;
 use function array_flip;
 use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_unique;
 use function array_values;
 use function basename;
 use function bin2hex;
 use function count;
 use function explode;
 use function gmdate;
+use function html_entity_decode;
 use function implode;
+use function intdiv;
+use function is_array;
+use function is_string;
+use function json_decode;
 use function json_encode;
+use function max;
+use function mb_stripos;
+use function mb_strlen;
+use function mb_strpos;
+use function mb_strrpos;
+use function mb_substr;
 use function preg_replace;
 use function random_bytes;
+use function strip_tags;
 use function strtolower;
 use function Tempest\Clock\now;
 use function Tempest\EventBus\event;
@@ -41,10 +57,16 @@ use function transliterator_transliterate;
 use function trim;
 use function ucfirst;
 
+use const ENT_HTML5;
+use const ENT_QUOTES;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
 
-/** @phpstan-import-type PageRow from Page */
+/**
+ * @phpstan-import-type PageRow from Page
+ * @phpstan-type SearchMatch array{block: ?string, snippet: string, draft: bool}
+ * @phpstan-type SearchBlockRow array{scope: string, name: string, type: string, value: ?string, draft: ?string, has_draft: bool|int|string}
+ */
 #[Singleton]
 // @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods the pages table: queries, paths and copies of the same rows.
 final class PageRepository
@@ -800,5 +822,258 @@ final class PageRepository
     public function unlinkTranslation(Page $page): Page
     {
         return $this->update($page, ['translation_group' => null]);
+    }
+
+    /**
+     * Searches active (non-trashed) pages by title, path, description, and block content (published and draft).
+     *
+     * @param ?string $locale a language; null: the current one; 'all': every language
+     * @param ?string $status optional status filter ('published' or 'draft')
+     *
+     * @return list<array{page: Page, match: SearchMatch}>
+     */
+    public function search(string $query, ?string $locale = null, ?string $status = null): array
+    {
+        $query = trim($query);
+
+        if ('' === $query) {
+            return [];
+        }
+
+        $pages = $this->query(includeDrafts: true, order: 'path', locale: $locale);
+
+        if (null !== $status && '' !== $status) {
+            $pages = array_values(array_filter($pages, static fn (Page $page): bool => $page->status === $status));
+        }
+
+        if ([] === $pages) {
+            return [];
+        }
+
+        $scopes = array_map(static fn (Page $page): string => $page->scope(), $pages);
+        $blocksByScope = $this->blocksForScopes($scopes);
+        $results = [];
+
+        foreach ($pages as $page) {
+            $match = self::matchPage($page, $blocksByScope[$page->scope()] ?? [], $query);
+
+            if (null !== $match) {
+                $results[] = ['page' => $page, 'match' => $match];
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Loads block rows grouped by scope for the given scopes.
+     *
+     * @param list<string> $scopes
+     *
+     * @return array<string, list<SearchBlockRow>>
+     */
+    public function blocksForScopes(array $scopes): array
+    {
+        $unique = array_values(array_unique($scopes));
+
+        if ([] === $unique) {
+            return [];
+        }
+
+        $grouped = [];
+
+        foreach (array_chunk($unique, length: 200) as $chunk) {
+            $placeholders = implode(',', array_fill(0, count($chunk), value: '?'));
+
+            /** @var list<SearchBlockRow> $rows */
+            $rows = $this->db->all("SELECT scope, name, type, value, draft, has_draft FROM blocks WHERE scope IN ({$placeholders}) ORDER BY name ASC", $chunk);
+
+            foreach ($rows as $row) {
+                $grouped[$row['scope']][] = $row;
+            }
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * Matches a query against a page's metadata and blocks, returning the first match with a plain-text snippet.
+     *
+     * @param list<SearchBlockRow> $blocks
+     *
+     * @return ?SearchMatch
+     */
+    public static function matchPage(Page $page, array $blocks, string $query): ?array
+    {
+        foreach ([$page->title, $page->path, $page->description] as $field) {
+            if ('' !== $field && false !== mb_stripos($field, $query, encoding: 'UTF-8')) {
+                return [
+                    'block' => null,
+                    'snippet' => self::snippet($field, $query),
+                    'draft' => false,
+                ];
+            }
+        }
+
+        foreach ($blocks as $block) {
+            if (null !== $block['value']) {
+                $text = self::extractBlockText($block['value'], $block['type']);
+
+                if ('' !== $text && false !== mb_stripos($text, $query, encoding: 'UTF-8')) {
+                    return [
+                        'block' => $block['name'],
+                        'snippet' => self::snippet($text, $query),
+                        'draft' => false,
+                    ];
+                }
+            }
+
+            if (ValueType::yes($block['has_draft']) && null !== $block['draft']) {
+                $text = self::extractBlockText($block['draft'], $block['type']);
+
+                if ('' !== $text && false !== mb_stripos($text, $query, encoding: 'UTF-8')) {
+                    return [
+                        'block' => $block['name'],
+                        'snippet' => self::snippet($text, $query),
+                        'draft' => true,
+                    ];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** Extracts searchable plain text from a JSON-encoded block value. */
+    private static function extractBlockText(string $raw, string $type): string
+    {
+        /** @var mixed $decoded */
+        $decoded = json_decode($raw, associative: true);
+
+        if (null === $decoded && 'null' !== trim($raw)) {
+            $decoded = $raw;
+        }
+
+        if ('sections' === $type && is_array($decoded) && self::isSectionDescriptorList($decoded)) {
+            return '';
+        }
+
+        $parts = [];
+        self::collectText($decoded, $parts);
+
+        return trim(implode(' ', $parts));
+    }
+
+    /**
+     * Whether an array is purely a sections order list of {id, type} items whose content lives in child blocks.
+     *
+     * @param array<array-key, mixed> $items
+     *
+     * @pure
+     */
+    private static function isSectionDescriptorList(array $items): bool
+    {
+        foreach (array_keys($items) as $key) {
+            if (! is_array($items[$key] ?? null) || [] !== array_diff_key($items[$key], ['id' => true, 'type' => true])) {
+                return false;
+            }
+        }
+
+        return [] !== $items;
+    }
+
+    /**
+     * Recursively collects plain-text strings from a decoded block value.
+     *
+     * @param list<string> $parts
+     */
+    private static function collectText(mixed $value, array &$parts): void
+    {
+        if (is_string($value)) {
+            $clean = self::stripHtml($value);
+
+            if ('' !== $clean) {
+                $parts[] = $clean;
+            }
+
+            return;
+        }
+
+        if (! is_array($value)) {
+            return;
+        }
+
+        foreach (array_keys($value) as $key) {
+            self::collectText($value[$key] ?? null, $parts);
+        }
+    }
+
+    /** Strips HTML tags cleanly, preserving word boundaries across block elements and decoding entities. */
+    private static function stripHtml(string $value): string
+    {
+        $spaced = (string) preg_replace(
+            '/<(?:br|\/?(?:p|div|li|h[1-6]|tr|td|th|blockquote|hr|ul|ol|section|article))\b[^>]*>/i',
+            replacement: ' ',
+            subject: $value,
+        );
+        $plain = html_entity_decode(strip_tags($spaced), ENT_QUOTES | ENT_HTML5, encoding: 'UTF-8');
+
+        return trim((string) preg_replace('/\s+/u', replacement: ' ', subject: $plain));
+    }
+
+    /** Builds a ~100-character plain-text excerpt centered around the first match of $query. */
+    private static function snippet(string $text, string $query, int $maxLength = 100): string
+    {
+        $textLen = mb_strlen($text, encoding: 'UTF-8');
+
+        if ($textLen <= $maxLength) {
+            return $text;
+        }
+
+        $pos = mb_stripos($text, $query, encoding: 'UTF-8');
+
+        if (false === $pos) {
+            return trim(mb_substr($text, start: 0, length: $maxLength, encoding: 'UTF-8')) . '…';
+        }
+
+        $queryLen = mb_strlen($query, encoding: 'UTF-8');
+        $half = max(0, intdiv($maxLength - $queryLen, num2: 2));
+        $start = max(0, $pos - $half);
+
+        if (($start + $maxLength) > $textLen) {
+            $start = max(0, $textLen - $maxLength);
+        }
+
+        $slice = mb_substr($text, start: $start, length: $maxLength, encoding: 'UTF-8');
+        $hasLeading = $start > 0;
+        $hasTrailing = ($start + $maxLength) < $textLen;
+        $slice = self::trimSnippetEdges($slice, $pos - $start, $queryLen, $hasLeading, $hasTrailing);
+
+        return ($hasLeading ? '…' : '') . trim($slice) . ($hasTrailing ? '…' : '');
+    }
+
+    /** Trims partial words at the truncated edges of a snippet without cutting the matched term. */
+    // @mago-expect lint:no-boolean-flag-parameter edge truncation flags for the leading and trailing snippet bounds.
+    private static function trimSnippetEdges(string $slice, int $matchOffset, int $queryLen, bool $hasLeading, bool $hasTrailing): string
+    {
+        if ($hasLeading) {
+            $space = mb_strpos($slice, needle: ' ', encoding: 'UTF-8');
+
+            if (false !== $space && $space <= 15 && $space < $matchOffset) {
+                $slice = mb_substr($slice, start: $space + 1, encoding: 'UTF-8');
+                $matchOffset -= $space + 1;
+            }
+        }
+
+        if ($hasTrailing) {
+            $sliceLen = mb_strlen($slice, encoding: 'UTF-8');
+            $lastSpace = mb_strrpos($slice, needle: ' ', encoding: 'UTF-8');
+
+            if (false !== $lastSpace && $lastSpace >= ($sliceLen - 15) && $lastSpace >= ($matchOffset + $queryLen)) {
+                $slice = mb_substr($slice, start: 0, length: $lastSpace, encoding: 'UTF-8');
+            }
+        }
+
+        return $slice;
     }
 }
