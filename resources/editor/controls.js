@@ -22,6 +22,10 @@ export function settingControl(def, value) {
             const el = h('select', { class: 'lp-select' }, Object.entries(def.options).map(([v, l]) => h('option', { value: v, selected: String(v) === selected }, l)));
             return { element: el, get value() { return el.value; } };
         }
+        case 'multiselect':
+            return multiSelectInput(def, Array.isArray(value) ? value : []);
+        case 'tags':
+            return tagsInput(def, Array.isArray(value) ? value : []);
         case 'color': {
             const picker = h('input', { type: 'color', value: value || '#000000' });
             const text = h('input', { class: 'lp-input', value: value || '' });
@@ -31,6 +35,10 @@ export function settingControl(def, value) {
         }
         case 'image':
             return imageInput(value ?? '');
+        case 'gallery':
+            return galleryInput(def, Array.isArray(value) ? value : []);
+        case 'file':
+            return fileInput(def, value ?? '');
         case 'integer':
         case 'decimal': {
             const el = h('input', { class: 'lp-input', type: 'number', step: def.type === 'integer' ? '1' : 'any', value: value ?? '' });
@@ -85,6 +93,176 @@ export function imageInput(value) {
                 if (picked) { current = picked.src; render(); }
             } }, icon('image'), t('lapis.editor.select')),
             h('button', { class: 'lp-btn', type: 'button', onclick: () => { current = ''; render(); } }, t('lapis.editor.remove')),
+        ),
+    );
+
+    return { element, get value() { return current; } };
+}
+
+export function multiSelectInput(def, value) {
+    const max = typeof def.max === 'number' ? def.max : null;
+    const selected = [];
+    for (const item of value) {
+        const key = String(item);
+        if (!selected.includes(key)) selected.push(key);
+    }
+
+    const inputs = [];
+    const syncDisabled = () => {
+        const atLimit = max !== null && selected.length >= max;
+        for (const input of inputs) {
+            input.disabled = atLimit && !input.checked;
+        }
+    };
+
+    const element = h('div', { class: 'lp-multiselect', role: 'group', 'aria-label': def.label },
+        ...Object.entries(def.options ?? {}).map(([optVal, optLabel]) => {
+            const key = String(optVal);
+            const input = h('input', {
+                type: 'checkbox',
+                value: key,
+                checked: selected.includes(key),
+                onchange: () => {
+                    const idx = selected.indexOf(key);
+                    if (input.checked && idx === -1) selected.push(key);
+                    else if (!input.checked && idx !== -1) selected.splice(idx, 1);
+                    syncDisabled();
+                },
+            });
+            inputs.push(input);
+            return h('label', { class: 'lp-check' }, input, optLabel);
+        }),
+    );
+    syncDisabled();
+
+    return { element, get value() { return [...selected]; } };
+}
+
+export function tagsInput(def, value) {
+    const max = typeof def.max === 'number' ? def.max : null;
+    const maxLength = typeof def.maxLength === 'number' ? def.maxLength : null;
+    let items = [...new Set(value.map((v) => String(v).trim()).filter(Boolean))];
+    const chips = h('div', { class: 'lp-tags-list' });
+    const input = h('input', {
+        class: 'lp-input lp-tags-input',
+        type: 'text',
+        placeholder: t('lapis.editor.add_tag_placeholder'),
+        ...(maxLength ? { maxlength: String(maxLength) } : {}),
+    });
+
+    const render = () => {
+        chips.replaceChildren(...items.map((tag, idx) => h('span', { class: 'lp-chip' },
+            tag,
+            h('button', {
+                class: 'lp-chip-remove',
+                type: 'button',
+                'aria-label': t('lapis.editor.remove_tag', { tag }),
+                onclick: () => { items.splice(idx, 1); render(); input.focus(); },
+            }, '×'),
+        )));
+        input.disabled = max !== null && items.length >= max;
+    };
+
+    const commit = () => {
+        const parts = input.value.split(',').map((s) => s.trim()).filter(Boolean);
+        input.value = '';
+        if (!parts.length) return;
+        for (const part of parts) {
+            if (max !== null && items.length >= max) break;
+            if (!items.includes(part)) items.push(part);
+        }
+        render();
+    };
+
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ',') {
+            e.preventDefault();
+            commit();
+        } else if (e.key === 'Backspace' && input.value === '' && items.length > 0) {
+            items.pop();
+            render();
+        }
+    });
+    input.addEventListener('blur', commit);
+    render();
+
+    const element = h('div', { class: 'lp-tags' }, chips, input);
+    return { element, get value() { commit(); return [...items]; } };
+}
+
+export function galleryInput(def, value) {
+    const max = typeof def.max === 'number' ? def.max : null;
+    let items = [...new Set(value.map((v) => String(v).trim()).filter(Boolean))];
+    const strip = h('div', { class: 'lp-gallery-strip' });
+    const addBtn = h('button', {
+        class: 'lp-btn lp-btn-secondary',
+        type: 'button',
+        onclick: async () => {
+            const picked = await pickImage({ src: '', alt: '' }, { withAlt: false, kind: 'image' });
+            if (picked?.src && !items.includes(picked.src)) {
+                items.push(picked.src);
+                render();
+            }
+        },
+    }, icon('image'), t('lapis.editor.add_image'));
+
+    const move = (idx, delta) => {
+        const target = idx + delta;
+        if (target < 0 || target >= items.length) return;
+        [items[idx], items[target]] = [items[target], items[idx]];
+        render();
+    };
+
+    const render = () => {
+        strip.replaceChildren(...(items.length ? items.map((src, idx) => h('div', { class: 'lp-gallery-item' },
+            h('img', { src, alt: '', loading: 'lazy' }),
+            h('div', { class: 'lp-gallery-actions' },
+                h('button', { class: 'lp-btn lp-icon-btn', type: 'button', title: t('lapis.editor.move_left'), 'aria-label': t('lapis.editor.move_left'), disabled: idx === 0, onclick: () => move(idx, -1) }, h('span', { 'aria-hidden': 'true' }, '←')),
+                h('button', { class: 'lp-btn lp-icon-btn', type: 'button', title: t('lapis.editor.move_right'), 'aria-label': t('lapis.editor.move_right'), disabled: idx === items.length - 1, onclick: () => move(idx, 1) }, h('span', { 'aria-hidden': 'true' }, '→')),
+                h('button', { class: 'lp-btn lp-icon-btn', type: 'button', title: t('lapis.editor.remove'), 'aria-label': t('lapis.editor.remove'), onclick: () => { items.splice(idx, 1); render(); } }, icon('x')),
+            ),
+        )) : [h('span', { class: 'lp-help lp-gallery-empty' }, t('lapis.editor.no_images'))]));
+        addBtn.disabled = max !== null && items.length >= max;
+    };
+    render();
+
+    const element = h('div', { class: 'lp-gallery' }, strip, h('div', { class: 'lp-gallery-bar' }, addBtn));
+    return { element, get value() { return [...items]; } };
+}
+
+export function fileInput(def, value) {
+    let current = typeof value === 'string' ? value : '';
+    const nameEl = h('span', { class: 'lp-file-name' });
+    const removeBtn = h('button', { class: 'lp-btn', type: 'button', onclick: () => { current = ''; render(); } }, t('lapis.editor.remove'));
+
+    const filenameOf = (url) => {
+        const raw = url.split('/').pop() ?? '';
+        try { return decodeURIComponent(raw); } catch { return raw; }
+    };
+
+    const render = () => {
+        if (current) {
+            nameEl.replaceChildren(h('a', { href: current, target: '_blank', rel: 'noopener noreferrer' }, filenameOf(current)));
+            removeBtn.hidden = false;
+        } else {
+            nameEl.replaceChildren(h('span', { class: 'lp-help' }, t('lapis.editor.no_file')));
+            removeBtn.hidden = true;
+        }
+    };
+    render();
+
+    const element = h('div', { class: 'lp-file-field' },
+        nameEl,
+        h('div', { class: 'lp-file-actions' },
+            h('button', {
+                class: 'lp-btn lp-btn-secondary',
+                type: 'button',
+                onclick: async () => {
+                    const picked = await pickImage({ src: current, alt: '' }, { withAlt: false, kind: 'all', title: t('lapis.editor.choose_file') });
+                    if (picked) { current = picked.src; render(); }
+                },
+            }, icon('page'), t('lapis.editor.choose_file')),
+            removeBtn,
         ),
     );
 
@@ -301,7 +479,7 @@ export function pickImage(current = { src: '', alt: '' }, { withAlt = true, kind
             ),
             h('div', { class: 'lp-panel-body' }, drop, fileInput, grid, withAlt ? field(t('lapis.editor.alternative_text'), alt) : null),
             h('footer', { class: 'lp-panel-foot' },
-                current.src ? h('button', { class: 'lp-btn lp-btn-danger', type: 'button', onclick: () => close({ src: '', alt: '' }) }, t('lapis.editor.remove_image')) : null,
+                current.src ? h('button', { class: 'lp-btn lp-btn-danger', type: 'button', onclick: () => close({ src: '', alt: '' }) }, isImageKind ? t('lapis.editor.remove_image') : t('lapis.editor.remove')) : null,
                 history ? h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', onclick: () => { close(null); history(); } }, t('lapis.editor.earlier_versions')) : null,
                 h('span', { class: 'lp-spacer' }),
                 h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', onclick: () => close(null) }, t('lapis.editor.cancel')),

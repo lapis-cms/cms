@@ -114,10 +114,12 @@ lapis:
     enter_valid_address: "Enter a valid address."
     enter_valid_date_time: "Enter a valid date and time."
     enter_whole_number: "Enter a whole number."
+    file_extension_not_allowed: "Allowed file types: {$extensions}."
     invalid_value: "Invalid value."
     no_such_record: "No such record."
     no_such_referenced_record: "Choose an existing record."
     too_long: "Too long."
+    too_many_items: "Choose at most {$max} items."
     value_already_taken: "This value is already taken."
     csv_no_known_columns: "The first row must name at least one column of the table."
   editor:
@@ -132,9 +134,11 @@ lapis:
     add: "Add"
     add_a_section: "Add a section"
     add_first_section: "Add the first section"
+    add_image: "Add image"
     add_item: "+ Add item"
     add_section: "Add section"
     add_section_below: "New section after this one"
+    add_tag_placeholder: "Add a tag and press Enter…"
     admins_can_everything_editors_work: "Admins can do everything. Editors work on the content: pages, publishing, media, data and submissions; not on settings, users, redirects and the log."
     all: "All"
     all_changes_saved: "All changes saved."
@@ -211,6 +215,11 @@ lapis:
       .match $count
         one {{{$count} hit}}
         * {{{$count} hits}}
+    count_images: |
+      .input {$count :number}
+      .match $count
+        one {{{$count} image}}
+        * {{{$count} images}}
     count_images_without_alt_text: |
       .input {$count :number}
       .match $count
@@ -470,6 +479,8 @@ lapis:
     mobile: "Mobile"
     more_tools: "More tools"
     move_down: "Move down"
+    move_left: "Move left"
+    move_right: "Move right"
     move_to_trash: "Move to trash"
     move_up: "Move up"
     moved_to_trash: "Moved “{$title}” to the trash."
@@ -498,9 +509,11 @@ lapis:
     no_description_page_description: "No description. Page → Description."
     no_documents_uploaded_yet: "No documents uploaded yet."
     no_drafts_everything_published: "No drafts, everything is published."
+    no_file: "No file"
     no_files_uploaded_yet_drop: "No files uploaded yet. Drop one here."
     no_image: "No image"
     no_image_placeholder: "(no image)"
+    no_images: "No images"
     no_images_uploaded_yet: "No images uploaded yet."
     no_main_heading_h1: "No main heading (h1)"
     no_pages_in_locale: "No pages in {$language} yet."
@@ -578,6 +591,7 @@ lapis:
     remove: "Remove"
     remove_image: "Remove image"
     remove_link: "Remove link"
+    remove_tag: "Remove tag {$tag}"
     replace: "Replace…"
     resize_viewport: "Resize viewport"
     restore: "Restore"

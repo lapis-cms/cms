@@ -6,7 +6,7 @@ import { settingControl } from '../controls.js';
 import { api, debounce, field, h, htmlToText, icon, state, t } from '../core.js';
 import { autofocus, panelShell, toast } from '../shell.js';
 
-const FILTER_TYPES = new Set(['select', 'toggle', 'date', 'reference']);
+const FILTER_TYPES = new Set(['select', 'multiselect', 'toggle', 'date', 'reference']);
 
 // A reference's choices (id => title) sorted by title: number-like keys would otherwise come in id order.
 const optionEntries = (column) => {
@@ -43,6 +43,22 @@ export function dataPanel() {
         if (column?.type === 'toggle') return value ? t('lapis.common.yes') : t('lapis.common.no');
         if (column?.type === 'select') return column.options?.[value] ?? value;
         if (column?.type === 'reference') return column.options?.[value] ?? `#${value}`;
+        if (column?.type === 'multiselect') {
+            if (!Array.isArray(value) || !value.length) return '–';
+            return value.map((v) => column.options?.[v] ?? v).join(', ').slice(0, 80);
+        }
+        if (column?.type === 'tags') {
+            if (!Array.isArray(value) || !value.length) return '–';
+            return value.join(', ').slice(0, 80);
+        }
+        if (column?.type === 'gallery') {
+            if (!Array.isArray(value) || !value.length) return '–';
+            return t('lapis.editor.count_images', { count: value.length });
+        }
+        if (column?.type === 'file') {
+            const name = String(value).split('/').pop() ?? '';
+            try { return decodeURIComponent(name).slice(0, 80) || '–'; } catch { return name.slice(0, 80) || '–'; }
+        }
         if (column?.type === 'richtext') return htmlToText(value).slice(0, 80);
         return String(value).slice(0, 80);
     };
@@ -64,7 +80,7 @@ export function dataPanel() {
         const more = h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', hidden: true }, t('lapis.editor.earlier_entries'));
 
         const renderRows = () => {
-            const second = table.columns.find((c) => c.name !== table.title && ['text', 'integer', 'decimal', 'select', 'reference', 'date'].includes(c.type));
+            const second = table.columns.find((c) => c.name !== table.title && ['text', 'integer', 'decimal', 'select', 'multiselect', 'tags', 'reference', 'date', 'gallery', 'file'].includes(c.type));
             const filtered = hasActiveFilters();
             const canReorder = table.sortable && !query && !filtered && !hasNext;
             const emptyText = filtered
@@ -117,7 +133,7 @@ export function dataPanel() {
         };
 
         const filterControls = filterable.map((col) => {
-            if (col.type === 'select' || col.type === 'reference') {
+            if (col.type === 'select' || col.type === 'multiselect' || col.type === 'reference') {
                 const current = typeof filters[col.name] === 'string' ? filters[col.name] : '';
                 const select = h('select', {
                     class: 'lp-select',
