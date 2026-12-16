@@ -96,7 +96,7 @@ final readonly class FormController
         }
 
         [$values, $errors] = $form->validate($input);
-        [$staged, $fileErrors] = $this->files->stage($form, $request->files);
+        [$staged, $fileErrors] = $this->files->stage($form, $request->files, $values);
         $errors = [...$errors, ...$fileErrors];
 
         if ([] !== $errors) {
