@@ -14,6 +14,7 @@ use Lapis\Validation\ValueType;
 use Tempest\Support\Paginator\PaginatedData;
 use Tempest\Support\Paginator\Paginator;
 
+use function array_column;
 use function array_diff;
 use function array_fill;
 use function array_filter;
@@ -23,6 +24,7 @@ use function array_keys;
 use function array_map;
 use function array_push;
 use function array_reverse;
+use function array_unique;
 use function array_values;
 use function count;
 use function fgetcsv;
@@ -45,6 +47,7 @@ use function max;
 use function preg_match;
 use function preg_replace;
 use function rewind;
+use function str_ends_with;
 use function str_starts_with;
 use function stream_get_contents;
 use function strpos;
@@ -84,6 +87,9 @@ final class Records
     private ?int $limit = null;
     /** Rows skipped before the first. */
     private int $offset = 0;
+
+    /** @var array<string, Column> key => reference column whose records get() loads */
+    private array $with = [];
 
     /** The table definition and its database. */
     public function __construct(
@@ -153,7 +159,7 @@ final class Records
     }
 
     /**
-     * Filters by declared filterable columns (select, toggle, date).
+     * Filters by declared filterable columns (select, toggle, date, reference).
      * Unknown, non-filterable, non-array or empty inputs are ignored, so
      * `$cms->query('filter')` can be passed straight in.
      */
@@ -179,6 +185,36 @@ final class Records
 
             foreach ($this->filterConditions($column, $value) as $condition) {
                 $copy->where[] = $condition;
+            }
+        }
+
+        return $copy;
+    }
+
+    /**
+     * Loads the records reference columns point at, one query per column (no N+1):
+     * ->with('category_id') puts the category under 'category' (the name without
+     * _id), or under 'category_id_record' when the name has no _id or the shorter
+     * name is a column; ->with(['cat' => 'category_id']) names the key. A missing
+     * record is null.
+     *
+     * @param string|array<array-key, string> ...$columns
+     *
+     * @throws InvalidArgumentException not a reference column
+     */
+    public function with(string|array ...$columns): self
+    {
+        $copy = clone $this;
+
+        foreach ($columns as $column) {
+            foreach (is_array($column) ? $column : [$column] as $key => $name) {
+                $reference = $this->table->column($name);
+
+                if ('reference' !== $reference?->type) {
+                    throw new InvalidArgumentException("{$name} is not a reference column of data table {$this->table->name}");
+                }
+
+                $copy->with[is_string($key) ? $key : $this->relationKey($name)] = $reference;
             }
         }
 
@@ -220,7 +256,19 @@ final class Records
         $order = [] === $this->order ? [$this->table->sortable ? '"sort" ASC, "id" ASC' : '"id" DESC'] : $this->order;
         $sql = "SELECT * FROM {$this->from()}{$where} ORDER BY " . implode(', ', $order) . $this->db->limit($this->limit, $this->offset);
 
-        return array_map($this->hydrate(...), $this->db->all($sql, $bindings));
+        $rows = array_map($this->hydrate(...), $this->db->all($sql, $bindings));
+
+        foreach ($this->with as $key => $column) {
+            $related = $this->related($column, array_column($rows, $column->name));
+
+            foreach ($rows as $i => $row) {
+                /** @var mixed $id */
+                $id = $row[$column->name] ?? null;
+                $rows[$i][$key] = is_int($id) ? $related[$id] ?? null : null;
+            }
+        }
+
+        return $rows;
     }
 
     /** @return array<string, mixed>|null */
@@ -300,6 +348,14 @@ final class Records
 
             if (null !== $error) {
                 $errors[$name] = $error;
+
+                continue;
+            }
+
+            $missing = 'reference' === $column->type && is_int($value) && null === $this->target($column)?->find($value);
+
+            if ($missing) {
+                $errors[$name] = translate('lapis.data.no_such_referenced_record');
 
                 continue;
             }
@@ -583,6 +639,46 @@ final class Records
         return $this->expression($name);
     }
 
+    /** The records of the table a reference column points at, null when there is no such table. */
+    private function target(Column $column): ?self
+    {
+        $table = get(DataRegistry::class)->get((string) $column->table);
+
+        return null === $table ? null : new self($table, $this->db);
+    }
+
+    /**
+     * The records a reference column's values point at, in one query.
+     *
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, mixed> id => record
+     */
+    private function related(Column $column, array $values): array
+    {
+        $ids = [...array_unique(array_filter($values, is_int(...)))];
+        $target = $this->target($column);
+
+        if (null === $target || [] === $ids) {
+            return [];
+        }
+
+        $target->where[] = ['"id" IN (' . implode(',', array_fill(0, count($ids), value: '?')) . ')', $ids];
+
+        return array_column($target->get(), null, 'id');
+    }
+
+    /**
+     * The key ->with() puts a reference column's record under: category_id → category, else author → author_record.
+     *
+     * @mutation-free
+     */
+    private function relationKey(string $column): string
+    {
+        $short = str_ends_with($column, '_id') ? substr($column, offset: 0, length: -3) : '';
+
+        return '' !== $short && ! $this->table->hasColumn($short) ? $short : "{$column}_record";
+    }
+
     /** The SQL of a column that is there (checked by column(), or one of the table's own). */
     private function expression(string $name): string
     {
@@ -710,6 +806,13 @@ final class Records
 
         if ('date' === $column->type) {
             return $this->dateFilter($expr, $value);
+        }
+
+        if ('reference' === $column->type) {
+            /** @var mixed $id */
+            $id = ValueType::Integer->clean($value);
+
+            return is_int($id) ? [["{$expr} = ?", [$id]]] : [];
         }
 
         return [];

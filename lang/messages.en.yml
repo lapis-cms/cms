@@ -116,6 +116,7 @@ lapis:
     enter_whole_number: "Enter a whole number."
     invalid_value: "Invalid value."
     no_such_record: "No such record."
+    no_such_referenced_record: "Choose an existing record."
     too_long: "Too long."
     value_already_taken: "This value is already taken."
     csv_no_known_columns: "The first row must name at least one column of the table."

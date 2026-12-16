@@ -31,7 +31,7 @@ use function trim;
 abstract class Column
 {
     /** The column types a data table can have. */
-    public const array TYPES = ['text', 'textarea', 'richtext', 'slug', 'integer', 'decimal', 'toggle', 'date', 'datetime', 'select', 'image', 'url', 'email'];
+    public const array TYPES = ['text', 'textarea', 'richtext', 'slug', 'integer', 'decimal', 'toggle', 'date', 'datetime', 'select', 'image', 'url', 'email', 'reference'];
 
     /** Set by the table from the column's key. */
     public string $name = '';
@@ -51,13 +51,17 @@ abstract class Column
         /** slug: the column it is made from */
         public readonly ?string $from = null,
         public readonly ?string $help = null,
+        /** reference: the data table it points at */
+        public readonly ?string $table = null,
+        /** reference: the column of the target table shown in pickers (its title column when null) */
+        public readonly ?string $display = null,
     ) {}
 
     /** The column's SQL type. */
     public function sqlType(): string
     {
         return match ($this->type) {
-            'integer', 'toggle' => 'INTEGER',
+            'integer', 'toggle', 'reference' => 'INTEGER',
             'decimal' => 'REAL',
             default => 'TEXT',
         };
@@ -72,7 +76,7 @@ abstract class Column
 
         return match ($this->type) {
             'toggle' => ValueType::yes($stored),
-            'integer' => is_scalar($stored) ? (int) $stored : null,
+            'integer', 'reference' => is_scalar($stored) ? (int) $stored : null,
             'decimal' => is_scalar($stored) ? (float) $stored : null,
             default => $stored,
         };
@@ -97,7 +101,7 @@ abstract class Column
      */
     public function isFilterable(): bool
     {
-        return in_array($this->type, ['select', 'toggle', 'date'], strict: true);
+        return in_array($this->type, ['select', 'toggle', 'date', 'reference'], strict: true);
     }
 
     /** @return array{0: mixed, 1: ?string} [clean value, error] */
@@ -123,7 +127,7 @@ abstract class Column
 
         return match ($this->type) {
             // The rules are ValueType's; the messages are for the editor.
-            'integer' => self::checked(ValueType::Integer, $value, translate('lapis.data.enter_whole_number')),
+            'integer', 'reference' => self::checked(ValueType::Integer, $value, translate('lapis.data.enter_whole_number')),
             'decimal' => self::checked(ValueType::Decimal, $value, translate('lapis.common.enter_number')),
             'date' => self::checked(ValueType::Date, $value, translate('lapis.data.enter_date_yyyy_mm_dd')),
             'datetime' => self::checked(ValueType::DateTime, $value, translate('lapis.data.enter_valid_date_time')),
@@ -163,6 +167,7 @@ abstract class Column
                 'options' => [] === $this->options ? null : $this->options,
                 'help' => null === $this->help ? null : translate($this->help),
                 'from' => $this->from,
+                'table' => $this->table,
             ],
             static fn (mixed $v): bool => null !== $v && false !== $v,
         );

@@ -95,6 +95,7 @@ lapis:
     enter_whole_number: "Egész számot adj meg."
     invalid_value: "Érvénytelen érték."
     no_such_record: "Nincs ilyen rekord."
+    no_such_referenced_record: "Létező rekordot válassz."
     too_long: "Túl hosszú."
     value_already_taken: "Már van ilyen érték."
     csv_no_known_columns: "Az első sornak a tábla legalább egy oszlopát meg kell neveznie."
