@@ -367,8 +367,26 @@ lapis:
     made_public: "made public"
     mark_as_read: "Mark as read"
     mark_as_unread: "Mark as unread"
+    media_bulk_deleted: |
+      .input {$count :number}
+      .match $count
+        one {{{$count} file deleted.}}
+        * {{{$count} files deleted.}}
+    media_bulk_deleted_skipped: "{$deleted} deleted, {$skipped} left because they are in use."
+    media_bulk_message: "{$used} in use, {$unused} unused. A file that is in use leaves an empty place wherever it is shown."
+    media_bulk_title: "Delete the selected files?"
+    media_clear_selection: "Clear selection"
+    media_delete_all_anyway: "Delete all {$count} anyway"
+    media_delete_selected: "Delete selected ({$count})"
+    media_delete_unused_only: "Delete only the {$count} unused"
+    media_filter: "Show"
     media_library: "Media library"
     media_library_lower: "media library"
+    media_no_unused: "No unused files."
+    media_select_all_visible: "Select all visible"
+    media_select_file: "Select {$name}"
+    media_selected_count: "{$count} selected"
+    media_unused: "Unused ({$count})"
     menu_label: "Menu label"
     menu_order: "Menu order"
     messages_sent_through_forms: "Messages sent through forms"
@@ -690,6 +708,7 @@ lapis:
     have_been_invited_edit_site: "You have been invited to edit {$site}."
     if_did_not_ask_ignore: "If you did not ask for it, ignore this e-mail; your password does not change."
     invalid_block: "Invalid block."
+    invalid_file_path: "Invalid file path."
     invalid_page: "Invalid page."
     invalid_status: "Invalid status."
     invalid_token_please_reload_page: "Invalid token, please reload the page."
@@ -698,6 +717,7 @@ lapis:
     link_valid_one_hour_can: "The link is valid for one hour and can be used once."
     new_password_saved_sign_in: "Your new password is saved. Sign in with it."
     no_file_was_uploaded: "No file was uploaded."
+    no_files_selected: "No files selected."
     no_such_data_table: "No such data table."
     no_such_form: "No such form."
     no_template_path_path_create: "There is no template for this path: /{$path}. Create e.g. pages/[slug].php or pages/_types/{$type}.php."

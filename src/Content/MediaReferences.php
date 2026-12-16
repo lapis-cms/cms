@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lapis\Content;
 
+use Generator;
 use Lapis\Data\Column;
 use Lapis\Data\DataRegistry;
 use Lapis\Data\Table;
@@ -11,12 +12,15 @@ use Lapis\Database\Db;
 use Lapis\Validation\ValueType;
 
 use function array_fill;
+use function array_fill_keys;
 use function array_filter;
 use function array_keys;
 use function array_map;
 use function count;
 use function implode;
 use function in_array;
+use function is_scalar;
+use function str_contains;
 use function str_replace;
 use function str_starts_with;
 use function substr;
@@ -40,6 +44,84 @@ final readonly class MediaReferences
         private Db $db,
         private DataRegistry $data,
     ) {}
+
+    /**
+     * How many places show each address, in one pass over every place instead of one search per file.
+     * Counts the same places as of() (trashed pages leave out their blocks).
+     *
+     * shortcut: reads each place's values into memory one table at a time, fine for a site's content, page it if a table gets huge.
+     *
+     * @param list<string> $urls
+     * @return array<string, int> by address
+     */
+    public function counts(array $urls): array
+    {
+        $counts = array_fill_keys($urls, value: 0);
+        $needles = [];
+
+        foreach ($urls as $url) {
+            $needles[$url] = [$url, self::escapedSlashes($url)];
+        }
+
+        foreach ($this->texts() as $text) {
+            if (! str_contains($text, 'uploads/')) {
+                continue;
+            }
+
+            foreach ($needles as $url => [$plain, $escaped]) {
+                $found = str_contains($text, $plain) || str_contains($text, $escaped);
+
+                if (! $found) {
+                    continue;
+                }
+
+                $counts[$url] = ($counts[$url] ?? 0) + 1;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * One text per place a file can be used (a block, a setting, a page's properties, a record).
+     *
+     * @return Generator<int, string>
+     */
+    private function texts(): Generator
+    {
+        $trashed = array_map(
+            /** @param array<string, mixed> $page */
+            static fn (array $page): string => 'page:' . (string) ($page['id'] ?? ''),
+            $this->db->all('SELECT id FROM pages WHERE deleted_at IS NOT NULL'),
+        );
+
+        foreach ($this->db->all('SELECT scope, value, draft FROM blocks') as $block) {
+            if (in_array((string) ($block['scope'] ?? ''), $trashed, strict: true)) {
+                continue;
+            }
+
+            yield (string) ($block['value'] ?? '') . ' ' . (string) ($block['draft'] ?? '');
+        }
+
+        foreach ($this->db->all('SELECT value FROM settings') as $setting) {
+            yield (string) ($setting['value'] ?? '');
+        }
+
+        foreach ($this->db->all('SELECT meta FROM pages WHERE deleted_at IS NULL') as $page) {
+            yield (string) ($page['meta'] ?? '');
+        }
+
+        foreach ($this->tables() as [$table, $columns]) {
+            $name = $table->sqlName();
+            $select = $table->documents
+                ? "\"data\" FROM \"{$name}\" WHERE \"collection\" = ?"
+                : implode(', ', array_map(static fn (string $column): string => "\"{$column}\"", $columns)) . " FROM \"{$name}\"";
+
+            foreach ($this->db->all("SELECT {$select}", $table->documents ? [$table->name] : []) as $record) {
+                yield implode(' ', array_map(static fn (mixed $value): string => is_scalar($value) ? (string) $value : '', $record));
+            }
+        }
+    }
 
     /** @return list<array{kind: string, label: string, url: ?string, draft?: bool}> */
     public function of(string $url): array

@@ -940,6 +940,38 @@ button { cursor: pointer; }
 
 .lp-media-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 12px; }
 
+.lp-media-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+
+.lp-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.lp-chip {
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--lp-line);
+    border-radius: 14px;
+    background: var(--lp-sheet-2);
+    color: var(--lp-ink);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.lp-chip[aria-pressed="true"] { background: var(--lp-lapis-ink, var(--lp-lapis)); border-color: transparent; color: #fff; }
+
+.lp-bulkbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding: 8px 10px; border-radius: 8px; background: var(--lp-sheet-2); }
+
+.lp-bulkbar[hidden] { display: none; }
+
+.lp-bulk-count { margin-right: auto; font-size: 13px; font-weight: 600; }
+
+.lp-thumb-pick { position: relative; display: block; cursor: pointer; }
+
+.lp-thumb-check { position: absolute; top: 6px; left: 6px; z-index: 1; width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--lp-lapis-ink, var(--lp-lapis)); }
+
+.lp-thumb-selected { box-shadow: 0 0 0 3px var(--lp-lapis-ink, var(--lp-lapis)); }
+
+.lp-thumb-pick:focus-within { outline: 2px solid var(--lp-lapis-ink, var(--lp-lapis)); outline-offset: 2px; }
+
 .lp-media-list.lp-over { outline: 2px dashed var(--lp-lapis-ink, var(--lp-lapis)); outline-offset: 6px; border-radius: 8px; }
 
 .lp-thumb-doc { display: grid; place-content: center; gap: 4px; padding: 8px; font-weight: 700; color: var(--lp-lapis-ink, var(--lp-lapis)); text-align: center; }
