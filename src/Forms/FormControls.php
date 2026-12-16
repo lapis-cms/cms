@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Lapis\Forms;
 
+use Lapis\Forms\Fields\File;
 use Lapis\Support\Html;
 use Lapis\Validation\ValueType;
 
+use function array_map;
+use function implode;
 use function in_array;
 use function is_scalar;
 use function Tempest\Intl\translate;
@@ -60,6 +63,16 @@ final class FormControls
                 . Html::e($text ?? '')
                 . '</textarea>',
             'select' => '<select' . Html::attributes($common) . '>' . self::options($field, $text) . '</select>',
+            'file' => '<input'
+                . Html::attributes([
+                    ...$common,
+                    'type' => 'file',
+                    'accept' =>
+                        $field instanceof File && [] !== $field->accept
+                            ? implode(',', array_map(static fn (string $ext): string => ".{$ext}", $field->accept))
+                            : null,
+                ])
+                . '>',
             default => '<input'
                 . Html::attributes([
                     ...$common,

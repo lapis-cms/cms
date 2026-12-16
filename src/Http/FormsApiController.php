@@ -7,6 +7,7 @@ namespace Lapis\Http;
 use Lapis\Forms\Form;
 use Lapis\Forms\FormField;
 use Lapis\Forms\FormRegistry;
+use Lapis\Forms\SubmissionFiles;
 use Lapis\Forms\Submissions;
 use Tempest\Http\Request;
 use Tempest\Http\Response;
@@ -18,18 +19,23 @@ use Tempest\Router\Post;
 
 use function array_map;
 use function array_values;
+use function ctype_digit;
+use function file_get_contents;
 use function gmdate;
+use function preg_match;
 use function Tempest\Clock\now;
 use function Tempest\Intl\translate;
 
 /** Editor API of the "Submissions" panel. */
+// @mago-expect lint:cyclomatic-complexity the editor's submissions panel endpoints, one short action per route.
 final readonly class FormsApiController
 {
-    /** The editor API's checks, the forms and their submissions. */
+    /** The editor API's checks, the forms, their submissions and private uploaded files. */
     public function __construct(
         private EditorApi $api,
         private FormRegistry $forms,
         private Submissions $submissions,
+        private SubmissionFiles $files,
     ) {}
 
     /** The site's forms, with how many submissions each has (and how many unread). */
@@ -127,5 +133,36 @@ final readonly class FormsApiController
             ->addHeader('Content-Type', 'text/csv; charset=utf-8')
             ->addHeader('Content-Disposition', 'attachment; filename="' . $form->name . '-' . gmdate('Y-m-d', now()->getTimestamp()->getSeconds()) . '.csv"')
             ->addHeader('Cache-Control', 'no-store');
+    }
+
+    /** Downloads a private file uploaded with a form submission (editors only). */
+    #[Get('/_lapis/api/forms/{form}/submissions/{id}/file/{field}')]
+    public function file(Request $request, string $form, string $id, string $field): Response
+    {
+        $denied = $this->api->deny($request);
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $validParams = 1 === preg_match('/^[a-z0-9][a-z0-9_-]*$/', $form) && ctype_digit($id) && 1 === preg_match('/^[a-z][a-z0-9_]*$/', $field);
+
+        if (! $validParams) {
+            return EditorApi::error(translate('lapis.common.no_such_file'), Status::NOT_FOUND);
+        }
+
+        $submission = $this->submissions->find($form, (int) $id);
+        $meta = null === $submission ? null : SubmissionFiles::metadata($submission['data'][$field] ?? null);
+        $path = null === $meta ? null : $this->files->resolve($meta['stored']);
+
+        if (null === $meta || null === $path) {
+            return EditorApi::error(translate('lapis.common.no_such_file'), Status::NOT_FOUND);
+        }
+
+        return new Ok((string) file_get_contents($path))
+            ->addHeader('Content-Type', $meta['mime'])
+            ->addHeader('Content-Disposition', 'attachment; filename="' . SubmissionFiles::safeDownloadName($meta['original']) . '"')
+            ->addHeader('X-Content-Type-Options', 'nosniff')
+            ->addHeader('Cache-Control', 'private, no-store');
     }
 }

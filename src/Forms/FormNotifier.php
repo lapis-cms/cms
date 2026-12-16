@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Lapis\Forms;
 
 use Lapis\Assets\HttpFetcher;
+use Lapis\Forms\Fields\File;
 use Lapis\Mail\MailStatus;
 use Lapis\Settings\Settings;
 use Tempest\Container\Singleton;
 use Tempest\Log\Logger;
+use Tempest\Mail\Attachment;
 use Tempest\Mail\GenericEmail;
 use Tempest\Mail\Mailer;
 use Throwable;
@@ -42,11 +44,12 @@ use const PHP_URL_HOST;
 // @mago-expect lint:cyclomatic-complexity the e-mail and the webhook of a submission, built from the same values.
 final readonly class FormNotifier
 {
-    /** The mail status, the settings (who is notified) and the HTTP client (webhooks). */
+    /** The mail status, the settings (who is notified), the HTTP client (webhooks) and private submission files. */
     public function __construct(
         private MailStatus $mail,
         private Settings $settings,
         private HttpFetcher $http,
+        private SubmissionFiles $files,
     ) {}
 
     /** @param array<string, mixed> $values the cleaned submission */
@@ -113,6 +116,7 @@ final readonly class FormNotifier
         /** @var mixed $visitor */
         $visitor = null === $emailField ? null : $values[$emailField] ?? null;
         $replyTo = is_string($visitor) && false !== filter_var($visitor, FILTER_VALIDATE_EMAIL) ? $visitor : null;
+        $attachments = $this->attachments($form, $values);
 
         try {
             get(Mailer::class)->send(new GenericEmail(
@@ -130,10 +134,42 @@ final readonly class FormNotifier
                 . '</p></body></html>',
                 text: translate('lapis.forms.new_submission_form', form: $form->title) . "\n\n" . implode("\n", $lines),
                 replyTo: $replyTo,
+                attachments: $attachments,
             ));
         } catch (Throwable $exception) {
             get(Logger::class)->error("Form {$form->name}: notification e-mail failed: " . $exception->getMessage());
         }
+    }
+
+    /**
+     * Attachments for File fields with attach: true.
+     *
+     * @param array<string, mixed> $values
+     * @return list<Attachment>
+     */
+    private function attachments(Form $form, array $values): array
+    {
+        $attachments = [];
+
+        foreach ($form->fields as $name => $field) {
+            if (! $field instanceof File || ! $field->attach) {
+                continue;
+            }
+
+            $meta = SubmissionFiles::metadata($values[$name] ?? null);
+
+            if (null === $meta) {
+                continue;
+            }
+
+            $path = $this->files->resolve($meta['stored']);
+
+            if (null !== $path) {
+                $attachments[] = Attachment::fromFilesystem($path, name: $meta['original'], contentType: $meta['mime']);
+            }
+        }
+
+        return $attachments;
     }
 
     /** A submitted value as the e-mail shows it. */
@@ -141,6 +177,12 @@ final readonly class FormNotifier
     {
         if (is_bool($value)) {
             return $value ? translate('lapis.common.yes') : translate('lapis.common.no');
+        }
+
+        $meta = SubmissionFiles::metadata($value);
+
+        if (null !== $meta) {
+            return $meta['original'] . ' (' . SubmissionFiles::formatSize($meta['size']) . ')';
         }
 
         return is_scalar($value) ? (string) $value : '';

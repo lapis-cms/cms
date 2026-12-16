@@ -103,6 +103,12 @@ final readonly class Paths
         return $this->storage('uploads', ...$parts);
     }
 
+    /** A path in storage/forms (private form uploads, outside public/). */
+    public function formFiles(string ...$parts): string
+    {
+        return $this->storage('forms', ...$parts);
+    }
+
     /** A path in storage/logs. */
     public function logs(string ...$parts): string
     {

@@ -7,11 +7,13 @@ namespace Lapis\Http;
 use InvalidArgumentException;
 use Lapis\Events\FormSubmitted;
 use Lapis\Events\FormSubmitting;
+use Lapis\Forms\Fields\File;
 use Lapis\Forms\Form;
 use Lapis\Forms\FormNotifier;
 use Lapis\Forms\FormRegistry;
 use Lapis\Forms\FormRenderer;
 use Lapis\Forms\SpamGuard;
+use Lapis\Forms\SubmissionFiles;
 use Lapis\Forms\Submissions;
 use Lapis\Locale\LocaleContext;
 use Lapis\Mail\MailStatus;
@@ -22,10 +24,10 @@ use Tempest\Http\Responses\Ok;
 use Tempest\Http\Responses\Redirect;
 use Tempest\Http\Session\Session;
 use Tempest\Router\Post;
+use Throwable;
 
 use function array_filter;
 use function array_key_exists;
-use function array_keys;
 use function in_array;
 use function is_string;
 use function json_encode;
@@ -54,6 +56,7 @@ final readonly class FormController
         private FormRegistry $forms,
         private SpamGuard $spam,
         private Submissions $submissions,
+        private SubmissionFiles $files,
         private FormNotifier $notifier,
         private FormRenderer $renderer,
         private Session $session,
@@ -64,6 +67,7 @@ final readonly class FormController
     /** A form submission: checked for spam and validated, saved and mailed, then a redirect or the errors.
      *
      * @throws InvalidArgumentException
+     * @throws Throwable
      */
     #[Post('/_lapis/forms/{name}')]
     public function submit(Request $request, string $name): Response
@@ -92,8 +96,12 @@ final readonly class FormController
         }
 
         [$values, $errors] = $form->validate($input);
+        [$staged, $fileErrors] = $this->files->stage($form, $request->files);
+        $errors = [...$errors, ...$fileErrors];
 
         if ([] !== $errors) {
+            $this->files->cleanup($staged);
+
             return $this->answer($request, $form, ['errors' => $errors, 'old' => $this->old($form, $input)]);
         }
 
@@ -101,6 +109,7 @@ final readonly class FormController
         event($submitting);
 
         if ([] !== $submitting->failures) {
+            $this->files->cleanup($staged);
             $errors = $submitting->failures;
             $message = $errors[''] ?? null;
             unset($errors['']);
@@ -112,11 +121,34 @@ final readonly class FormController
             ]));
         }
 
-        $id = $this->submissions->store($form->name, $values);
-        event(new FormSubmitted($form->name, $id, $values));
-        $this->notifier->notify($form, $id, $values);
+        $this->persistSubmission($form, $values, $staged);
 
         return $this->answer($request, $form, ['success' => true, 'submitted' => true]);
+    }
+
+    /**
+     * Commits staged files, stores the submission, dispatches FormSubmitted and sends notifications.
+     *
+     * @param array<string, mixed> $values
+     * @param array<string, array{tmp: string, extension: string, original: string, size: int, mime: string}> $staged
+     *
+     * @throws Throwable
+     */
+    private function persistSubmission(Form $form, array $values, array $staged): void
+    {
+        $committed = $this->files->commit($form->name, $staged);
+        $values = [...$values, ...$committed];
+
+        try {
+            $id = $this->submissions->store($form->name, $values);
+        } catch (Throwable $exception) {
+            $this->files->deleteForSubmissionData($committed);
+
+            throw $exception;
+        }
+
+        event(new FormSubmitted($form->name, $id, $values));
+        $this->notifier->notify($form, $id, $values);
     }
 
     /**
@@ -201,7 +233,11 @@ final readonly class FormController
     {
         $old = [];
 
-        foreach (array_keys($form->fields) as $name) {
+        foreach ($form->fields as $name => $field) {
+            if ($field instanceof File) {
+                continue;
+            }
+
             /** @var mixed $value */
             $value = $input[$name] ?? null;
 

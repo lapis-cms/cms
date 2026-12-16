@@ -8,6 +8,7 @@ use Lapis\Database\Db;
 use Tempest\Container\Singleton;
 
 use function array_map;
+use function count;
 use function fopen;
 use function fputcsv;
 use function fwrite;
@@ -32,9 +33,10 @@ use const JSON_UNESCAPED_UNICODE;
 // @mago-expect lint:too-many-methods the form_submissions table: store, list, read, delete, prune and CSV export of the same rows.
 final readonly class Submissions
 {
-    /** The database. */
+    /** The database and private submission file storage. */
     public function __construct(
         private Db $db,
+        private SubmissionFiles $files,
     ) {}
 
     /** @param array<string, mixed> $values */
@@ -81,20 +83,43 @@ final readonly class Submissions
         $this->db->run('UPDATE form_submissions SET read_at = ? WHERE id = ?', [$read ? Db::now() : null, $id]);
     }
 
-    /** Deletes a submission. */
-    public function delete(int $id): void
+    /** @return array{id: int, form: string, data: array<array-key, mixed>, created_at: string, read: bool}|null */
+    public function find(string $form, int $id): ?array
     {
-        $this->db->run('DELETE FROM form_submissions WHERE id = ?', [$id]);
+        /** @var array{id: int|string, form: string, data: string, created_at: string, read_at: ?string}|null $row */
+        $row = $this->db->first(
+            'SELECT id, form, data, created_at, read_at FROM form_submissions WHERE form = ? AND id = ?',
+            [$form, $id],
+        );
+
+        return null === $row ? null : self::row($row);
     }
 
-    /** Deletes submissions older than $days. */
+    /** Deletes a submission and any private files uploaded with it. */
+    public function delete(int $id): void
+    {
+        /** @var array{data: string}|null $row */
+        $row = $this->db->first('SELECT data FROM form_submissions WHERE id = ?', [$id]);
+        $this->db->run('DELETE FROM form_submissions WHERE id = ?', [$id]);
+
+        if (null !== $row) {
+            $this->files->deleteForSubmissionData(self::data($row['data']));
+        }
+    }
+
+    /** Deletes submissions older than $days and any private files uploaded with them. */
     public function prune(string $form, int $days): int
     {
         $before = gmdate('Y-m-d H:i:s', now()->getTimestamp()->getSeconds() - ($days * 86_400));
-        $count = (int) $this->db->value('SELECT COUNT(*) FROM form_submissions WHERE form = ? AND created_at < ?', [$form, $before]);
+        /** @var list<array{data: string}> $rows */
+        $rows = $this->db->all('SELECT data FROM form_submissions WHERE form = ? AND created_at < ?', [$form, $before]);
         $this->db->run('DELETE FROM form_submissions WHERE form = ? AND created_at < ?', [$form, $before]);
 
-        return $count;
+        foreach ($rows as $row) {
+            $this->files->deleteForSubmissionData(self::data($row['data']));
+        }
+
+        return count($rows);
     }
 
     /** CSV for spreadsheets: UTF-8 with BOM, semicolons (what Excel expects in Hungarian locale). */
@@ -139,6 +164,12 @@ final readonly class Submissions
     {
         if (is_bool($value)) {
             return $value ? translate('lapis.common.yes') : translate('lapis.common.no');
+        }
+
+        $meta = SubmissionFiles::metadata($value);
+
+        if (null !== $meta) {
+            return $meta['original'];
         }
 
         return is_scalar($value) ? (string) $value : '';
