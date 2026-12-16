@@ -34,7 +34,20 @@ return new Table(
 );
 ```
 
-These column types are available in `Lapis\Data\Columns`: `Text`, `Textarea`, `RichText`, `Slug`, `Integer`, `Decimal`, `Toggle`, `Date`, `DateTime`, `Select`, `Image`, `Url` and `Email`. Columns accept common options such as `required:`, `default:`, `index:`, `unique:`, `max:` and `help:`. Every table also gets `id`, `sort`, `created_at` and `updated_at` automatically.
+These column types are available in `Lapis\Data\Columns`: `Text`, `Textarea`, `RichText`, `Slug`, `Integer`, `Decimal`, `Toggle`, `Date`, `DateTime`, `Select`, `Image`, `Url`, `Email` and `Reference`. Columns accept common options such as `required:`, `default:`, `index:`, `unique:`, `max:` and `help:`. Every table also gets `id`, `sort`, `created_at` and `updated_at` automatically.
+
+### References to other tables
+
+A `Reference` column stores the `id` of a record in another data table:
+
+```php
+use Lapis\Data\Columns\Reference;
+
+'category_id' => new Reference('Category', table: 'categories', required: true, index: true),
+'venue_id' => new Reference('Venue', table: 'venues', label: 'title', nullable: true),
+```
+
+The first argument is the column's label in the editor. `table:` names the target table, and `label:` names the target's column shown in the editor (its title column when left out). The column is optional unless `required: true` (or `nullable: false`). Every write, from PHP, the editor or a CSV import, checks that the target table exists and has a record with that id, so an unknown id fails with a validation error. An empty value is fine when the column is optional. Editors pick the record by its title, and the list and the filter bar show titles instead of ids.
 
 To start a new definition, let the console write the file:
 
@@ -63,13 +76,27 @@ $products = $cms->data('products')
     ->get();
 ```
 
-It also has `->whereIn($column, $values)`, `->search($q)`, `->filter($filters)`, `->limit($n)`, `->offset($n)`, `->first()`, `->count()`, `->paginate(page: 2, perPage: 12)`, `->find($id)` and `->findBy('slug', $slug)`. `->where()` accepts `=`, `!=`, `<`, `>`, `<=`, `>=` and `like`, and `null` checks `IS NULL` or `IS NOT NULL`. `->filter($filters)` filters by `Select`, `Toggle` and `Date` columns (accepting values such as `['category' => 'yoga', 'available' => true]` or date ranges `['day' => ['from' => '2026-01-01', 'to' => '2026-12-31']]`) and ignores unknown or non-filterable columns, so `$cms->query('filter')` can be passed straight in. To write from PHP, use `->create([...])`, `->update($id, [...])`, `->delete($id)` and `->reorder($ids)`. Only the columns of the definition are accepted, so it is safe to pass user input to it. Every call returns a new query, so one can be the base of several:
+It also has `->whereIn($column, $values)`, `->search($q)`, `->filter($filters)`, `->limit($n)`, `->offset($n)`, `->first()`, `->count()`, `->paginate(page: 2, perPage: 12)`, `->find($id)` and `->findBy('slug', $slug)`. `->where()` accepts `=`, `!=`, `<`, `>`, `<=`, `>=` and `like`, and `null` checks `IS NULL` or `IS NOT NULL`. `->filter($filters)` filters by `Select`, `Toggle`, `Date` and `Reference` columns (accepting values such as `['category' => 'yoga', 'available' => true, 'venue_id' => 3]` or date ranges `['day' => ['from' => '2026-01-01', 'to' => '2026-12-31']]`) and ignores unknown or non-filterable columns, so `$cms->query('filter')` can be passed straight in. To write from PHP, use `->create([...])`, `->update($id, [...])`, `->delete($id)` and `->reorder($ids)`. Only the columns of the definition are accepted, so it is safe to pass user input to it. Every call returns a new query, so one can be the base of several:
 
 ```php
 $available = $cms->data('products')->where('available', true);
 $cheap = $available->where('price', '<', 200)->get();   // $available is unchanged
 $count = $available->count();
 ```
+
+### Loading referenced records
+
+`->with()` loads the records that `Reference` columns point at, with one `WHERE id IN (...)` query per column instead of one query per record. It works with `->get()`, `->first()`, `->find()`, `->findBy()` and `->paginate()`, on normal tables and on schemaless collections alike:
+
+```php
+$products = $cms->data('products')->with('category_id')->get();
+$products[0]['category']['name'];   // the category record, or null
+
+$product = $cms->data('products')->with(['cat' => 'category_id'])->find($id);
+$product['cat'];
+```
+
+The key of the loaded record follows one rule. A column named `something_id` puts it under `something`, unless `something` is itself a column of the table. In every other case the key is the column name with `_record` added, so `author` gives `author_record`. Pass an array (`['cat' => 'category_id']`) to choose the key yourself. When the referenced record does not exist (it was deleted, or the column is empty), the key holds `null`. The column itself keeps the integer id.
 
 `->paginate()` gives Tempest's `PaginatedData`: the records in `data`, and `currentPage`, `totalPages`, `totalItems`, `hasNext`, `nextPage`, `hasPrevious`, `previousPage` and `pageRange` (the page numbers to link). A page past the last one gives the last one. Pass it to `<x-pagination :pages="$products" />` for accessible previous, page number and next links (or `$cms->paginate($items, perPage: 12)` and `$cms->paginatePages(under: 'blog', perPage: 10)` for arrays and pages).
 
@@ -90,9 +117,9 @@ To build a page for every record, use a [loader](page-functions.md#loaders-and-d
 
 ## Editing and keeping the data
 
-Editors find the tables in the toolbar under Data. They can list, search, filter and order the records, and edit them in a form made from the definition, with errors shown per field. Tables with `Select`, `Toggle` or `Date` columns automatically show filter controls above the list (option dropdowns, All/Yes/No toggles and date ranges), with ordering paused while search or filters are active.
+Editors find the tables in the toolbar under Data. They can list, search, filter and order the records, and edit them in a form made from the definition, with errors shown per field. Tables with `Select`, `Toggle`, `Date` or `Reference` columns automatically show filter controls above the list (option dropdowns, All/Yes/No toggles and date ranges), with ordering paused while search or filters are active.
 
-- **CSV**: the Data panel has Export CSV and Import CSV buttons for the open table, and the console has `./lapis data:export <table> [--output=file.csv]` and `./lapis data:import <table> <file.csv> [--dry-run]`. The file is UTF-8 (a BOM is fine) with `;` or `,` between the cells, and its first row names the columns as in the definition (unknown ones are ignored). Every row goes through the column validation, so an import is all or nothing: if a row is invalid, nothing is stored and the errors come with their row numbers (`--dry-run` only checks). An import adds rows, it never changes or deletes existing ones, and the web upload takes 5 MB at most. In an export, text that starts like a spreadsheet formula (`=`, `+`, `-`, `@`) gets a leading `'`, which the import takes off again.
+- **CSV**: the Data panel has Export CSV and Import CSV buttons for the open table, and the console has `./lapis data:export <table> [--output=file.csv]` and `./lapis data:import <table> <file.csv> [--dry-run]`. The file is UTF-8 (a BOM is fine) with `;` or `,` between the cells, and its first row names the columns as in the definition (unknown ones are ignored). Every row goes through the column validation, so an import is all or nothing: if a row is invalid, nothing is stored and the errors come with their row numbers (`--dry-run` only checks). An import adds rows, it never changes or deletes existing ones, and the web upload takes 5 MB at most. `Reference` columns export the integer id, and an import checks that each id exists in the target table. In an export, text that starts like a spreadsheet formula (`=`, `+`, `-`, `@`) gets a leading `'`, which the import takes off again.
 - `./lapis backup` includes the tables.
 - A change to a record empties the page cache, so pages show the new data at once.
 - In tests, `$this->table('products')->create([...])` adds records.

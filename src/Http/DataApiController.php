@@ -20,10 +20,13 @@ use Tempest\Http\Upload;
 use Tempest\Router\Get;
 use Tempest\Router\Post;
 
+use function array_column;
 use function array_filter;
 use function array_map;
 use function array_values;
 use function gmdate;
+use function is_scalar;
+use function natcasesort;
 use function strlen;
 use function Tempest\Clock\now;
 use function Tempest\Intl\translate;
@@ -61,7 +64,7 @@ final readonly class DataApiController
                 'sortable' => $table->sortable,
                 'columns' => array_values(array_map(
                     /** @return array<string, mixed> */
-                    static fn (Column $c): array => $c->toArray(),
+                    fn (Column $c): array => 'reference' === $c->type ? [...$c->toArray(), 'options' => $this->referenceOptions($c)] : $c->toArray(),
                     $table->columns,
                 )),
                 'count' => new Records($table, $this->db)->count(),
@@ -226,6 +229,35 @@ final readonly class DataApiController
         }
 
         return new Json(['ok' => true, ...$result]);
+    }
+
+    /**
+     * The picker's choices of a reference column: the target's ids and titles.
+     *
+     * @return array<int, string> id => title
+     */
+    private function referenceOptions(Column $column): array
+    {
+        $target = $this->registry->get((string) $column->table);
+
+        if (null === $target) {
+            return [];
+        }
+
+        $display = $column->display ?? $target->titleColumn();
+        $options = [];
+
+        // shortcut: the first 1000 records, fine for editor-sized tables; add a search endpoint for bigger ones.
+        /** @var array<string, mixed> $record */
+        foreach (array_column(new Records($target, $this->db)->limit(1000)->get(), null, 'id') as $id => $record) {
+            /** @var mixed $title */
+            $title = $record[$display] ?? null;
+            $options[(int) $id] = is_scalar($title) && '' !== (string) $title ? (string) $title : "#{$id}";
+        }
+
+        natcasesort($options);
+
+        return $options;
     }
 
     /** The rows of a table, null for an unknown table. */

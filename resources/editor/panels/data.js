@@ -6,7 +6,23 @@ import { settingControl } from '../controls.js';
 import { api, debounce, field, h, htmlToText, icon, state, t } from '../core.js';
 import { autofocus, panelShell, toast } from '../shell.js';
 
-const FILTER_TYPES = new Set(['select', 'toggle', 'date']);
+const FILTER_TYPES = new Set(['select', 'toggle', 'date', 'reference']);
+
+// A reference's choices (id => title) sorted by title: number-like keys would otherwise come in id order.
+const optionEntries = (column) => {
+    const entries = Object.entries(column.options ?? {});
+    return column.type === 'reference' ? entries.sort(([, a], [, b]) => String(a).localeCompare(String(b))) : entries;
+};
+
+// A picker of the target table's records, with an empty choice unless required.
+const referenceControl = (column, value) => {
+    const selected = value === null || value === undefined ? '' : String(value);
+    const el = h('select', { class: 'lp-select' },
+        column.required ? null : h('option', { value: '' }, '–'),
+        ...optionEntries(column).map(([v, l]) => h('option', { value: v, selected: v === selected }, l)),
+    );
+    return { element: el, get value() { return el.value; } };
+};
 
 export function dataPanel() {
     const body = h('div', { class: 'lp-data' });
@@ -26,6 +42,7 @@ export function dataPanel() {
         if (value === null || value === undefined || value === '') return '–';
         if (column?.type === 'toggle') return value ? t('lapis.common.yes') : t('lapis.common.no');
         if (column?.type === 'select') return column.options?.[value] ?? value;
+        if (column?.type === 'reference') return column.options?.[value] ?? `#${value}`;
         if (column?.type === 'richtext') return htmlToText(value).slice(0, 80);
         return String(value).slice(0, 80);
     };
@@ -47,7 +64,7 @@ export function dataPanel() {
         const more = h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', hidden: true }, t('lapis.editor.earlier_entries'));
 
         const renderRows = () => {
-            const second = table.columns.find((c) => c.name !== table.title && ['text', 'integer', 'decimal', 'select', 'date'].includes(c.type));
+            const second = table.columns.find((c) => c.name !== table.title && ['text', 'integer', 'decimal', 'select', 'reference', 'date'].includes(c.type));
             const filtered = hasActiveFilters();
             const canReorder = table.sortable && !query && !filtered && !hasNext;
             const emptyText = filtered
@@ -100,7 +117,7 @@ export function dataPanel() {
         };
 
         const filterControls = filterable.map((col) => {
-            if (col.type === 'select') {
+            if (col.type === 'select' || col.type === 'reference') {
                 const current = typeof filters[col.name] === 'string' ? filters[col.name] : '';
                 const select = h('select', {
                     class: 'lp-select',
@@ -112,7 +129,7 @@ export function dataPanel() {
                     },
                 },
                     h('option', { value: '' }, t('lapis.editor.all')),
-                    ...Object.entries(col.options ?? {}).map(([v, l]) => h('option', { value: v, selected: String(v) === current }, l)),
+                    ...optionEntries(col).map(([v, l]) => h('option', { value: v, selected: String(v) === current }, l)),
                 );
                 resetControls.push(() => { select.value = ''; });
                 return h('label', { class: 'lp-data-filter' }, h('span', { class: 'lp-label' }, col.label), select);
@@ -222,7 +239,8 @@ export function dataPanel() {
         const controls = {};
         const errors = {};
         const fields = table.columns.map((column) => {
-            const control = settingControl({ ...column, options: column.options ?? {} }, record ? record[column.name] : column.default);
+            const value = record ? record[column.name] : column.default;
+            const control = column.type === 'reference' ? referenceControl(column, value) : settingControl({ ...column, options: column.options ?? {} }, value);
             controls[column.name] = control;
             const errId = `lp-data-err-${column.name}`;
             errors[column.name] = h('small', { class: 'lp-field-error', id: errId, hidden: true });
