@@ -110,7 +110,7 @@ final readonly class BlocksApiController
 
         if (is_string($src) && '' !== $src) {
             [$size, $fit] = array_pad(explode(' ', trim(EditorApi::string($request, 'size'))), length: 2, value: null);
-            $image = $this->cms->imageVariant($src, $size, $fit);
+            $image = $this->cms->imageVariant($src, $size, $fit, $value['rotate'] ?? 0, $value['crop'] ?? null);
         }
 
         return new Json(array_filter(

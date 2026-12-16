@@ -364,7 +364,7 @@ export function fieldsPanel({ title, fields, value }) {
     });
 }
 
-export function pickImage(current = { src: '', alt: '' }, { withAlt = true, kind = 'image', title = t('lapis.editor.choose_image'), history = null } = {}) {
+export function pickImage(current = { src: '', alt: '' }, { withAlt = true, kind = 'image', title = t('lapis.editor.choose_image'), history = null, crop = null } = {}) {
     const isImageKind = kind === 'image';
     const dropPrompt = isImageKind ? t('lapis.editor.drop_image_here_click_browse') : t('lapis.editor.drop_file_here_click_browse');
     const prev = shadow.activeElement ?? document.activeElement;
@@ -481,6 +481,7 @@ export function pickImage(current = { src: '', alt: '' }, { withAlt = true, kind
             h('footer', { class: 'lp-panel-foot' },
                 current.src ? h('button', { class: 'lp-btn lp-btn-danger', type: 'button', onclick: () => close({ src: '', alt: '' }) }, isImageKind ? t('lapis.editor.remove_image') : t('lapis.editor.remove')) : null,
                 history ? h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', onclick: () => { close(null); history(); } }, t('lapis.editor.earlier_versions')) : null,
+                crop ? h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', onclick: () => { close(null); crop(); } }, t('lapis.editor.crop_rotate')) : null,
                 h('span', { class: 'lp-spacer' }),
                 h('button', { class: 'lp-btn lp-btn-secondary', type: 'button', onclick: () => close(null) }, t('lapis.editor.cancel')),
                 selectBtn,

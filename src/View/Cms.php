@@ -22,6 +22,7 @@ use Lapis\Http\PageCacheRules;
 use Lapis\LapisConfig;
 use Lapis\Locale\LocaleContext;
 use Lapis\Media\ImageSize;
+use Lapis\Media\Placement;
 use Lapis\Media\Variants;
 use Lapis\Routing\FileRouter;
 use Lapis\Sections\SectionRegistry;
@@ -342,7 +343,7 @@ final class Cms
             editing: $this->isEditing(),
             hasDraft: $this->isEditor() && $this->blocks->hasDraft($scope, $name),
             attributes: $attrs,
-            sources: BuiltInBlock::Image === $kind ? $this->imageSources(is_scalar($src) ? (string) $src : '', $attrs) : null,
+            sources: BuiltInBlock::Image === $kind ? $this->imageSources(is_scalar($src) ? (string) $src : '', $attrs, is_array($value) ? $value : []) : null,
             version: $this->blocks->version($scope, $name),
         );
     }
@@ -352,20 +353,22 @@ final class Cms
      *
      * @param string $src the cleaned block's address, or the template's default
      * @param array<string, mixed> $attributes
+     * @param array<array-key, mixed> $value the cleaned value: its rotation and crop
      * @return array{src: string, srcset: ?string, width: int, height: int}|null
      */
-    private function imageSources(string $src, array $attributes): ?array
+    private function imageSources(string $src, array $attributes, array $value): ?array
     {
-        return '' === $src ? null : $this->imageVariant($src, $attributes['size'] ?? null, $attributes['fit'] ?? null);
+        return '' === $src ? null : $this->imageVariant($src, $attributes['size'] ?? null, $attributes['fit'] ?? null, $value['rotate'] ?? 0, $value['crop'] ?? null);
     }
 
     /**
      * Variant URLs for an uploaded image: `$cms->imageVariant($url, '800x450')`.
      * Without a size the image is still re-encoded, at most imageMaxWidth wide.
+     * $rotate (clockwise 90, 180, 270) and $crop (['x', 'y', 'w', 'h'] shares) turn and cut it first.
      *
      * @return array{src: string, srcset: ?string, width: int, height: int}|null
      */
-    public function imageVariant(string $src, mixed $size = null, mixed $fit = null): ?array
+    public function imageVariant(string $src, mixed $size = null, mixed $fit = null, mixed $rotate = 0, mixed $crop = null): ?array
     {
         try {
             $imageSize = is_string($size) && '' !== $size
@@ -375,7 +378,7 @@ final class Cms
             return null;
         }
 
-        return get(Variants::class)->sources($src, $imageSize);
+        return get(Variants::class)->sources($src, $imageSize, Placement::of($rotate, $crop));
     }
 
     /** @internal Used by the components. */

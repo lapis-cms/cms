@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lapis\Media;
 
 use finfo;
+use Intervention\Image\Interfaces\ImageInterface;
 use Lapis\Content\MediaLibrary;
 use Lapis\Paths;
 use Lapis\Support\Files;
@@ -57,12 +58,15 @@ final class Variants
     ) {}
 
     /**
+     * @param ?Placement $placement this placement's rotation and crop, made before the resize
      * @return array{src: string, srcset: ?string, width: int, height: int}|null
      *         null: not an uploaded raster image (SVG, GIF, assets, external), or it failed
      */
     // @mago-expect lint:halstead the guard clauses before a variant is made, each with its reason.
-    public function sources(string $url, ImageSize $size): ?array
+    public function sources(string $url, ImageSize $size, ?Placement $placement = null): ?array
     {
+        $placement ??= Placement::of(0, null);
+        $transform = $placement->key();
         $relative = self::relative($url);
 
         if (null === $relative) {
@@ -97,15 +101,17 @@ final class Variants
         }
 
         // Variants made before (by a bigger server or with more memory) are still served.
-        $rotate = ImageProcessor::needsRotation($original, $mime);
-        $fits = ImageProcessor::fits($width, $height, self::outputPixels($size, $width, $height), rotate: $rotate);
-        $usable = $fits ? true : $this->allExist($relative, $size);
+        // Rotating or cropping holds a second copy of the original, like an EXIF rotation.
+        $exifRotation = ImageProcessor::needsRotation($original, $mime);
+        $copy = $placement->transforms() || $exifRotation;
+        $fits = ImageProcessor::fits($width, $height, self::outputPixels($size, $width, $height), rotate: $copy);
+        $usable = $fits ? true : $this->allExist($relative, $size, $transform);
 
         if (! $usable) {
             return null;
         }
 
-        $focus = [(float) ($record['focus_x'] ?? 0.5), (float) ($record['focus_y'] ?? 0.5)];
+        $focus = $placement->focus([(float) ($record['focus_x'] ?? 0.5), (float) ($record['focus_y'] ?? 0.5)]);
         $webp = $this->images->webp();
         $format = match (true) {
             $webp => 'webp',
@@ -114,13 +120,13 @@ final class Variants
         };
 
         try {
-            [$oneFile, $oneUrl] = $this->file($relative, $size, $focus, $format);
-            [$twoFile, $twoUrl] = $this->file($relative, $size->scaled(2), $focus, $format);
+            [$oneFile, $oneUrl] = $this->file($relative, $size, $transform, $focus, $format);
+            [$twoFile, $twoUrl] = $this->file($relative, $size->scaled(2), $transform, $focus, $format);
 
             $isFile = is_file($oneFile);
 
             if (! $isFile) {
-                $this->make($original, $size, $focus, $format, $oneFile, $twoFile);
+                $this->make($placement->apply($this->images->load($original)), $size, $focus, $format, $oneFile, $twoFile);
             }
         } catch (Throwable) {
             return null;
@@ -153,10 +159,10 @@ final class Variants
     }
 
     /** Variants made earlier (e.g. before memory_limit was lowered) can still be used. */
-    private function allExist(string $relative, ImageSize $size): bool
+    private function allExist(string $relative, ImageSize $size, string $transform): bool
     {
         $files = self::filesOf($this->paths, $relative);
-        $key = "--{$size->key()}-";
+        $key = "--{$size->key()}{$transform}-f";
 
         return array_filter($files, static fn (string $f): bool => str_contains($f, $key)) !== [];
     }
@@ -209,9 +215,9 @@ final class Variants
      * @throws RuntimeException the image driver failed
      */
     // @mago-expect lint:excessive-parameter-list the source, size, crop focus, format and both target files of one 1x/2x pair.
-    private function make(string $original, ImageSize $size, array $focus, string $format, string $oneFile, string $twoFile): void
+    private function make(ImageInterface $image, ImageSize $size, array $focus, string $format, string $oneFile, string $twoFile): void
     {
-        $image = $this->images->resize($this->images->load($original), $size->scaled(2), $focus);
+        $image = $this->images->resize($image, $size->scaled(2), $focus);
         $width = $image->width();
         $height = $image->height();
         $bigger = null !== $size->width && $width > $size->width || null !== $size->height && $height > $size->height;
@@ -228,10 +234,10 @@ final class Variants
      * @param array{0: float, 1: float} $focus
      * @return array{0: string, 1: string} the variant's file and URL
      */
-    private function file(string $relative, ImageSize $size, array $focus, string $format): array
+    private function file(string $relative, ImageSize $size, string $transform, array $focus, string $format): array
     {
         $info = pathinfo($relative);
-        $name = sprintf('%s--%s-f%02d%02d.%s', $info['filename'], $size->key(), (int) round($focus[0] * 99), (int) round($focus[1] * 99), $format);
+        $name = sprintf('%s--%s%s-f%02d%02d.%s', $info['filename'], $size->key(), $transform, (int) round($focus[0] * 99), (int) round($focus[1] * 99), $format);
         $dirname = $info['dirname'] ?? '.';
         $dir = '.' === $dirname ? '' : "{$dirname}/";
 
