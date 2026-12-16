@@ -244,6 +244,38 @@ When an upload fails, `backup:daily` keeps the local backup, writes the error to
 
 Anything else (a webhook, another storage) listens to the `Lapis\Events\BackupCreated` event, which has the file's `path`, `name`, `size` and `createdAt`. Or write a class that implements `Lapis\Backup\OffsiteTarget` (`name()`, `upload()`, `list()` and `delete()`) and set it as `backupOffsite`.
 
+### Pulling content from production
+
+To copy the live database and uploads into a local or staging checkout, configure a dedicated pull API key (at least 16 characters) on the production server:
+
+```bash
+php -r 'echo bin2hex(random_bytes(24)), "\n";'
+```
+
+Add the generated key to `.env` on the production server (separate multiple keys with commas to rotate them without downtime):
+
+```ini
+LAPIS_PULL_KEY=your-generated-key
+```
+
+On your local or staging machine, add the remote URL and the same key to `.env`:
+
+```ini
+LAPIS_PULL_URL=https://example.com
+LAPIS_PULL_KEY=your-generated-key
+```
+
+Then pull the content:
+
+```bash
+./lapis pull
+```
+
+You can also pass the URL and key as arguments (`./lapis pull https://example.com --key=…`), skip uploads (`--uploads=false`), skip the local safety backup (`--no-backup`), or skip the confirmation prompt (`--force`). Before restoring, `pull` automatically saves a local safety backup (`storage/backups/pre-pull-….tar.gz`), flushes the page and loader caches after restoring, and refuses to run when `APP_ENV=production` or `ENVIRONMENT=production` unless `--force` is passed. Every pull is recorded in the remote site's audit log as `backup.pulled`.
+
+> [!TIP]
+> `LAPIS_PULL_KEY` is separate from `LAPIS_API_KEY`. A general `LAPIS_API_KEY` cannot download backups and receives a 403 response.
+
 ## Error notifications
 
 By default, errors are only written to `storage/logs/lapis-*.log`. Set one or both variables in `.env` to receive alerts on uncaught exceptions, 5xx responses, and failed daily backups (`backup:daily`):

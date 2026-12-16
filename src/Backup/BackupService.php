@@ -28,6 +28,7 @@ use function array_values;
 use function basename;
 use function bin2hex;
 use function count;
+use function dirname;
 use function filemtime;
 use function filesize;
 use function gmdate;
@@ -55,7 +56,7 @@ use function usort;
  * @internal Creates, lists, locates, and restores backups in storage/backups.
  */
 #[Singleton]
-// @mago-expect lint:cyclomatic-complexity,kan-defect,excessive-parameter-list backup creation, schema check, restore and cache invalidation.
+// @mago-expect lint:cyclomatic-complexity,kan-defect,excessive-parameter-list,too-many-methods backup creation, archive export, schema check, restore and cache invalidation.
 final readonly class BackupService
 {
     /** The name start of automatic (daily) backups, the ones pruned. */
@@ -115,6 +116,29 @@ final readonly class BackupService
         event(new BackupCreated($target, basename($target), (int) filesize($target), now()->getTimestamp()->getSeconds()));
 
         return ['path' => $target, 'pruned' => $pruned];
+    }
+
+    /**
+     * Writes a `.tar.gz` backup archive (database snapshot plus optional uploads) to an explicit path
+     * without modifying automatic backup retention or firing BackupCreated.
+     *
+     * @throws RuntimeException
+     */
+    // @mago-expect lint:no-boolean-flag-parameter mirrors `POST /_lapis/api/backup/download` (`uploads`).
+    public function createArchive(string $targetTarGz, bool $uploads = true): void
+    {
+        $dir = dirname($targetTarGz);
+        create_directory($dir, permissions: 0o775);
+
+        $snapshot = null;
+
+        try {
+            $snapshot = Dump::write($this->db, $dir . '/.snapshot-' . bin2hex(random_bytes(4)));
+            $extension = str_ends_with($snapshot, '.json') ? 'json' : 'sqlite';
+            $this->archive->pack($snapshot, $targetTarGz, "database.{$extension}", $uploads ? $this->paths->uploads() : null);
+        } finally {
+            null !== $snapshot && is_file($snapshot) && unlink($snapshot);
+        }
     }
 
     /**
