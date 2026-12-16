@@ -9,9 +9,12 @@ use Lapis\Forms\FormField;
 /** A drop-down list. */
 final class Select extends FormField
 {
-    /** @param array<array-key, string> $options value => label (PHP turns a numeric value into an int key) */
-    public function __construct(string $label, array $options, bool $required = false, ?string $help = null)
+    /**
+     * @param array<array-key, string> $options value => label (PHP turns a numeric value into an int key)
+     * @param array<string, scalar|list<scalar>> $showWhen shown and validated only when the other fields match (see FormField)
+     */
+    public function __construct(string $label, array $options, bool $required = false, ?string $help = null, array $showWhen = [])
     {
-        parent::__construct('select', $label, $required, help: $help, options: $options);
+        parent::__construct('select', $label, $required, help: $help, options: $options, showWhen: $showWhen);
     }
 }

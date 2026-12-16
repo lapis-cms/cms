@@ -8,6 +8,8 @@ use Lapis\SiteCodeWasInvalid;
 
 use function array_diff;
 use function array_keys;
+use function array_merge;
+use function in_array;
 use function max;
 use function preg_match;
 
@@ -25,7 +27,7 @@ use function preg_match;
  *           'message' => new Textarea('Message', required: true),
  *           'privacy' => new Checkbox('I accept the privacy policy', required: true),
  *       ],
- *       groups: [new FieldGroup(['name', 'email'], class: 'two')],
+ *       groups: [new FieldGroup(['name', 'email'], class: 'two')],   // showWhen: ['…' => …] on a field or group too
  *       submit: 'Send',
  *       submitClass: 'btn',
  *       successTitle: 'Thank you!',
@@ -38,7 +40,7 @@ use function preg_match;
  * In a template: <x-form name="contact" class="contact-form" />. Labels,
  * help texts, the button and the success message are editable on the page.
  */
-// @mago-expect lint:kan-defect a definition that checks its fields, groups and webhooks as it is made.
+// @mago-expect lint:kan-defect,cyclomatic-complexity a definition that checks its fields, groups, steps and webhooks as it is made, and which of its fields showWhen hides.
 final class Form
 {
     /** Set by the registry from the file name (forms/contact.php → contact). */
@@ -58,6 +60,7 @@ final class Form
      * @param list<FieldGroup> $groups fields shown side by side
      * @param list<string> $notify e-mail addresses to notify of each submission
      * @param list<string> $webhooks https URLs that get each submission as JSON
+     * @param list<Step> $steps
      *
      * A field, group or webhook that is not allowed is a bug in the site's code (SiteCodeWasInvalid).
      */
@@ -79,6 +82,8 @@ final class Form
         public readonly array $webhooks = [],
         int $retentionDays = 365,
         int $rateLimit = 5,
+        /** The form in steps, each field in one of them (Back and Next in the browser). */
+        public readonly array $steps = [],
     ) {
         // Checked: forms/*.php are the site's code, not typed by anything.
         /** @var mixed $field */
@@ -96,10 +101,22 @@ final class Form
             $field->name = $name;
         }
 
-        foreach ($groups as $group) {
-            if (array_diff($group->fields, array_keys($fields)) !== []) {
-                throw new SiteCodeWasInvalid("Form {$title}: a group must be a " . FieldGroup::class . ' of its own fields');
+        foreach ([...$groups, ...$steps] as $part) {
+            if (array_diff($part->fields, array_keys($fields)) !== []) {
+                throw new SiteCodeWasInvalid("Form {$title}: a group or step must list its own fields");
             }
+        }
+
+        $stepped = [];
+
+        foreach ($steps as $step) {
+            $stepped[] = $step->fields;
+        }
+
+        $stepped = array_merge(...$stepped);
+
+        if ([] !== $steps && array_diff(array_keys($fields), $stepped) !== []) {
+            throw new SiteCodeWasInvalid("Form {$title}: every field must be in one of its steps");
         }
 
         foreach ($webhooks as $url) {
@@ -125,6 +142,13 @@ final class Form
         $errors = [];
 
         foreach ($this->fields as $name => $field) {
+            // Hidden by showWhen: neither checked nor kept, and empty for the conditions after it.
+            if (! $this->shows($name, $input)) {
+                unset($input[$name]);
+
+                continue;
+            }
+
             /** @var mixed $value */
             [$value, $error] = $field->validate($input[$name] ?? null);
             $values[$name] = $value;
@@ -135,6 +159,24 @@ final class Form
         }
 
         return [$values, $errors];
+    }
+
+    /**
+     * Whether a field is shown for these values: its own showWhen, its groups' and its step's all match.
+     *
+     * @param array<array-key, mixed> $input
+     *
+     * @mutation-free
+     */
+    public function shows(string $name, array $input): bool
+    {
+        foreach ([...$this->groups, ...$this->steps] as $part) {
+            if (in_array($name, $part->fields, strict: true) && ! FormField::matches($part->showWhen, $input)) {
+                return false;
+            }
+        }
+
+        return FormField::matches($this->fields[$name]->showWhen ?? [], $input);
     }
 
     /** The field the visitor's e-mail address is in (for Reply-To). */

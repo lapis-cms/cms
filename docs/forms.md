@@ -44,6 +44,50 @@ return new Form(
 
 These field types are available: `Text`, `Email`, `Tel`, `Url`, `Number`, `Date`, `Textarea`, `Select`, `Radio`, `Checkbox` and `File`. Webhook URLs must use `https://`. Notifications go to `notifySetting` (the address in a global setting), to any addresses listed in `notify`, or both.
 
+## Conditional fields
+
+A field, a `FieldGroup` or a `Step` can depend on what the visitor has chosen. Give it `showWhen`, with the names of the other fields and the values that show it:
+
+```php
+'type' => new Radio('Account type', ['personal' => 'Personal', 'business' => 'Business'], required: true),
+'company' => new Text('Company', required: true, showWhen: ['type' => 'business']),
+'seats' => new Number('Seats', required: true)->showWhen(['plan' => ['pro', 'enterprise']]),
+'frequency' => new Select('How often', ['weekly' => 'Weekly', 'monthly' => 'Monthly'], showWhen: ['subscribe' => true]),
+
+groups: [new FieldGroup(['vat', 'invoice_email'], class: 'two', showWhen: ['plan' => 'enterprise'])],
+```
+
+- A single value shows the field when the other field has that value.
+- A list shows it when the other field has any of the values.
+- `true` shows it when a checkbox is ticked, and `false` when it is not.
+- With more than one field named, all of them must match.
+
+The server decides on the submitted values. A hidden field is not checked, so a hidden `required` field never blocks the form, and its value is not stored, mailed or sent to the webhooks. A field that depends on a hidden field sees it as empty.
+
+In the browser, a small script shows and hides the fields as the visitor fills in the form, and disables the hidden ones, so the browser does not ask for them either. It is only on the page when a form uses `showWhen` or steps, and it carries the [CSP nonce](security.md#csp-nonces). Without JavaScript every field shows, and the server still ignores the hidden ones. The script hides with the `hidden` attribute, so a group class that sets `display` needs `[hidden] { display: none }` in your CSS too.
+
+## Multi-step forms
+
+A long form reads better in steps. List the fields of each step in `steps`, like the fields of a group. Every field must be in one of the steps:
+
+```php
+use Lapis\Forms\Step;
+
+return new Form(
+    title: 'Sign up',
+    fields: [/* … */],
+    steps: [
+        new Step('Your details', ['name', 'email', 'type']),
+        new Step('Company', ['company', 'vat'], showWhen: ['type' => 'business']),
+        new Step('Anything else?', ['message', 'privacy']),
+    ],
+);
+```
+
+The form gets a step indicator (`<ol class="lapis-form-steps">`, the current step marked with `aria-current="step"`), a "Step 2 of 3" line, and Back and Next buttons in the button's `submitClass`. Next checks the fields of the current step first, and Enter in a field moves on too. A step hidden by its `showWhen` is skipped and left out of the count. The captcha and the submit button appear on the last step.
+
+All the steps are sent together as one submission. When the server finds an error, the form opens at the first step with an error. Without JavaScript all the steps show one after the other, with the submit button at the end.
+
 ## On a page
 
 Put the form into a template with `<x-form>` and the name of its file:
