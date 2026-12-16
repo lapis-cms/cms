@@ -34,6 +34,7 @@ final class File extends FormField
      * e-mails, and an optional help text.
      *
      * @param list<string> $accept
+     * @param array<string, scalar|list<scalar>> $showWhen shown and validated only when the other fields match (see FormField)
      */
     // @mago-expect lint:excessive-parameter-list a definition, written with named arguments like a Tempest config: only the label is needed.
     public function __construct(
@@ -43,8 +44,9 @@ final class File extends FormField
         int $maxMb = 5,
         public readonly bool $attach = true,
         ?string $help = null,
+        array $showWhen = [],
     ) {
-        parent::__construct('file', $label, $required, help: $help);
+        parent::__construct('file', $label, $required, help: $help, showWhen: $showWhen);
 
         $normalized = array_values(array_unique(array_filter(
             array_map(static fn (string $ext): string => ltrim(strtolower(trim($ext)), characters: '.'), $accept),

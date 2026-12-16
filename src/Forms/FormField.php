@@ -7,6 +7,11 @@ namespace Lapis\Forms;
 use Lapis\Validation\ValueType;
 
 use function array_key_exists;
+use function array_map;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_scalar;
 use function is_string;
 use function mb_strlen;
 use function Tempest\Intl\translate;
@@ -19,6 +24,7 @@ use function Tempest\Intl\translate;
  *
  * @api
  */
+// @mago-expect lint:cyclomatic-complexity one field's validation by type and its showWhen condition.
 abstract class FormField
 {
     /** Set by the form from the field's key. */
@@ -37,7 +43,55 @@ abstract class FormField
         public readonly array $options = [],
         public readonly int $rows = 4,
         public readonly ?string $autocomplete = null,
+        /**
+         * Shown (and validated) only when the other fields match: ['type' => 'business'],
+         * ['plan' => ['pro', 'enterprise']] (one of them), ['subscribe' => true] (ticked).
+         *
+         * @var array<string, scalar|list<scalar>>
+         */
+        public array $showWhen = [],
     ) {}
+
+    /**
+     * The same as the showWhen: argument: new Text('Company')->showWhen(['type' => 'business']).
+     *
+     * @param array<string, scalar|list<scalar>> $when
+     */
+    public function showWhen(array $when): static
+    {
+        $this->showWhen = $when;
+
+        return $this;
+    }
+
+    /**
+     * Whether submitted values match a showWhen condition: every named field, true/false for ticked or not, a list for one of them.
+     *
+     * @param array<string, scalar|list<scalar>> $when
+     * @param array<array-key, mixed> $input
+     *
+     * @pure
+     */
+    public static function matches(array $when, array $input): bool
+    {
+        foreach ($when as $name => $expected) {
+            /** @var mixed $value */
+            $value = $input[$name] ?? null;
+            $text = is_scalar($value) ? (string) $value : null;
+
+            $matched = match (true) {
+                is_bool($expected) => ValueType::yes($value) === $expected,
+                is_array($expected) => null !== $text && in_array($text, array_map(strval(...), $expected), strict: true),
+                default => $text === (string) $expected,
+            };
+
+            if (! $matched) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /**
      * Cleans and validates one submitted value.

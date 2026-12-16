@@ -13,11 +13,16 @@ use Lapis\View\Cms;
 use Lapis\View\EditorInjector;
 use Tempest\Container\Singleton;
 
+use function array_any;
 use function array_filter;
+use function array_intersect;
 use function array_key_exists;
+use function array_keys;
+use function count;
 use function implode;
 use function in_array;
 use function is_scalar;
+use function json_encode;
 use function min;
 use function preg_replace;
 use function strtoupper;
@@ -31,10 +36,77 @@ use const ARRAY_FILTER_USE_BOTH;
  * editable blocks (global scope: the same form reads the same everywhere).
  * Works without JavaScript; with htmx on the page it submits in place.
  */
-// @mago-expect lint:cyclomatic-complexity,kan-defect one form's HTML with its editable texts; the inputs themselves are in FormControls.
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods one form's HTML with its editable texts; the inputs themselves are in FormControls.
 #[Singleton]
 final readonly class FormRenderer
 {
+    /**
+     * Progressive enhancement of showWhen and steps: hides (and disables) what does not apply, one step at a time with Back and Next.
+     * Inside the form, so htmx runs it again after a swap. The listeners are added once and call the newest run's functions.
+     */
+    private const string SCRIPT = <<<'JS'
+    (() => {
+      const f = document.currentScript.closest('form');
+      const inputs = (root) => [...root.querySelectorAll('input,select,textarea')].filter((e) => e.name && !e.name.startsWith('_'));
+      const value = (name) => inputs(f).filter((e) => e.name === name && !e.disabled && (!['checkbox', 'radio'].includes(e.type) || e.checked)).map((e) => e.value).pop() ?? '';
+      const matches = (when) => Object.entries(when).every(([name, x]) => (typeof x === 'boolean' ? (value(name) !== '') === x : [].concat(x).map(String).includes(value(name))));
+      const steps = [...f.querySelectorAll('[data-lapis-step]')];
+      const items = [...f.querySelectorAll('.lapis-form-steps > li')];
+      const status = f.querySelector('[data-lapis-step-of]');
+      let current = Math.max(0, steps.findIndex((s) => s.hasAttribute('data-lapis-step-active')));
+      const open = () => steps.filter((s) => !s.hasAttribute('data-lapis-skip'));
+      const at = () => open().indexOf(steps[current]);
+      const refresh = () => {
+        inputs(f).forEach((e) => (e.disabled = false));
+        for (const part of f.querySelectorAll('[data-lapis-show-when]')) {
+          const shown = matches(JSON.parse(part.dataset.lapisShowWhen));
+          if (part.hasAttribute('data-lapis-step')) part.toggleAttribute('data-lapis-skip', !shown);
+          else part.hidden = !shown;
+          if (!shown) inputs(part).forEach((e) => (e.disabled = true));
+        }
+        if (!steps.length) return;
+        const visible = open();
+        if (at() < 0) current = Math.max(0, steps.indexOf(visible.find((s) => steps.indexOf(s) > current) ?? visible.at(-1)));
+        steps.forEach((s, i) => {
+          s.hidden = i !== current;
+          items[i].hidden = s.hasAttribute('data-lapis-skip');
+          items[i].firstElementChild.textContent = visible.indexOf(s) + 1;
+          if (i === current) items[i].setAttribute('aria-current', 'step');
+          else items[i].removeAttribute('aria-current');
+        });
+        const last = at() >= visible.length - 1;
+        f.querySelector('[data-lapis-back]').hidden = at() <= 0;
+        f.querySelector('[data-lapis-next]').hidden = last;
+        f.querySelectorAll('[data-lapis-final]').forEach((e) => (e.hidden = !last));
+        status.hidden = false;
+        status.textContent = status.dataset.lapisStepOf.replace('{current}', at() + 1).replace('{total}', visible.length);
+      };
+      const go = (by) => {
+        const step = open()[at() + by];
+        if (!step) return;
+        current = steps.indexOf(step);
+        refresh();
+        inputs(step).find((e) => !e.disabled)?.focus();
+      };
+      const next = () => inputs(steps[current]).every((e) => e.disabled || e.reportValidity()) && go(1);
+      if (!f.lapisForm) {
+        f.addEventListener('input', () => f.lapisForm.refresh());
+        f.addEventListener('click', (e) => {
+          if (e.target.closest('[data-lapis-back]')) f.lapisForm.go(-1);
+          if (e.target.closest('[data-lapis-next]')) f.lapisForm.next();
+        });
+        // Enter in a field before the last step goes to the next step instead of sending the form.
+        f.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' || !e.target.matches('input') || !f.lapisForm.pending()) return;
+          e.preventDefault();
+          f.lapisForm.next();
+        });
+      }
+      f.lapisForm = { refresh, go, next, pending: () => steps.length > 0 && at() < open().length - 1 };
+      refresh();
+    })();
+    JS;
+
     /** The view helper (the texts are blocks), the spam traps and upload limits. */
     public function __construct(
         private Cms $cms,
@@ -99,7 +171,7 @@ final readonly class FormRenderer
             $html .= '<p class="form-error" role="alert">' . Html::e($notice) . '</p>';
         }
 
-        $html .= $this->fields($form, $old, $errors) . $this->traps();
+        $html .= ([] === $form->steps ? $this->fields($form, array_keys($form->fields), $old, $errors) : $this->steps($form, $old, $errors)) . $this->traps();
 
         // Tells the submit handler which language the visitor is in.
         if ($this->locales->isMultilingual()) {
@@ -113,21 +185,111 @@ final readonly class FormRenderer
             $widget = (string) preg_replace('/<script\b(?![^>]*\bnonce=)/i', '<script nonce="' . Html::e($nonce) . '"', $widget);
         }
 
-        $html .= $widget;
-
-        $button = $this->text($form, 'submit', $form->submit ?? translate('lapis.forms.send'), 'span');
-        $html .= '<button type="submit"' . ($form->submitClass ? ' class="' . Html::e($form->submitClass) . '"' : '') . '>' . $button . '</button>';
-
-        return "{$html}</form>";
+        return "{$html}{$this->buttons($form, $widget, $nonce)}</form>";
     }
 
     /**
-     * The fields in their order, each group's in a <div> of its class.
+     * The captcha and the button, with Back and Next in steps, and the script of showWhen and steps when the form uses them.
+     * In steps, the captcha and the button belong to the last one: the script hides them before it.
+     */
+    private function buttons(Form $form, string $widget, ?string $nonce): string
+    {
+        $stepped = [] !== $form->steps;
+        $class = $form->submitClass ? ' class="' . Html::e($form->submitClass) . '"' : '';
+        $label = $this->text($form, 'submit', $form->submit ?? translate('lapis.forms.send'), 'span');
+        $submit = '<button type="submit"' . $class . ($stepped ? ' data-lapis-final' : '') . ">{$label}</button>";
+
+        $conditional = array_any([...$form->fields, ...$form->groups], static fn (FormField|FieldGroup $part): bool => [] !== $part->showWhen);
+        $script = $stepped || $conditional ? '<script' . Html::attributes(['nonce' => '' === $nonce ? null : $nonce]) . '>' . self::SCRIPT . '</script>' : '';
+
+        if (! $stepped) {
+            return "{$widget}{$submit}{$script}";
+        }
+
+        $back = Html::e(translate('lapis.forms.back'));
+        $next = Html::e(translate('lapis.forms.next'));
+
+        return (
+            ('' === $widget ? '' : "<div data-lapis-final>{$widget}</div>")
+            . "<div class=\"lapis-form-nav\"><button type=\"button\"{$class} data-lapis-back hidden>{$back}</button>"
+            . "<button type=\"button\"{$class} data-lapis-next hidden>{$next}</button>{$submit}</div>{$script}"
+        );
+    }
+
+    /**
+     * The step indicator and a <fieldset> per step. All steps show without JavaScript, the script then shows one at a time.
+     * The active one is the first with an error, so the visitor sees what to fix.
      *
+     * @param array<string, mixed> $old
+     * @param array<string, string> $errors
+     */
+    private function steps(Form $form, array $old, array $errors): string
+    {
+        $active = 0;
+
+        foreach ($form->steps as $i => $step) {
+            if (array_intersect($step->fields, array_keys($errors)) === []) {
+                continue;
+            }
+
+            $active = $i;
+
+            break;
+        }
+
+        $items = '';
+        $sets = '';
+
+        foreach ($form->steps as $i => $step) {
+            $title = Html::e(translate($step->title));
+            $current = $i === $active;
+            $items .= '<li' . Html::attributes(['aria-current' => $current ? 'step' : null]) . '><span class="lapis-form-step-number">' . ($i + 1) . "</span> {$title}</li>";
+            $sets .=
+                '<fieldset'
+                . Html::attributes([
+                    'class' => 'lapis-form-step',
+                    'data-lapis-step' => (string) $i,
+                    'data-lapis-step-active' => $current,
+                    'data-lapis-show-when' => self::when($step->showWhen),
+                ])
+                . "><legend>{$title}</legend>"
+                . $this->fields($form, $step->fields, $old, $errors)
+                . '</fieldset>';
+        }
+
+        $pattern = translate('lapis.forms.step_of', current: '{current}', total: '{total}');
+
+        return (
+            '<ol class="lapis-form-steps" aria-label="'
+            . Html::e(translate('lapis.forms.steps'))
+            . "\">{$items}</ol>"
+            . '<p class="lapis-form-step-status" aria-live="polite" data-lapis-step-of="'
+            . Html::e($pattern)
+            . '" hidden>'
+            . Html::e(translate('lapis.forms.step_of', current: $active + 1, total: count($form->steps)))
+            . '</p>'
+            . $sets
+        );
+    }
+
+    /**
+     * A showWhen condition for the script, or null when there is none.
+     *
+     * @param array<string, scalar|list<scalar>> $when
+     */
+    private static function when(array $when): ?string
+    {
+        return [] === $when ? null : (string) json_encode($when);
+    }
+
+    /**
+     * The named fields in their order, each group's in a <div> of its class.
+     *
+     * @param list<string> $names
      * @param array<string, mixed> $old the typed values
      * @param array<string, string> $errors
      */
-    private function fields(Form $form, array $old, array $errors): string
+    private function fields(Form $form, array $names, array $old, array $errors): string
     {
         $grouped = [];
 
@@ -140,10 +302,11 @@ final readonly class FormRenderer
         $html = '';
         $done = [];
 
-        foreach ($form->fields as $name => $field) {
+        foreach ($names as $name) {
+            $field = $form->fields[$name] ?? null;
             $group = $grouped[$name] ?? null;
 
-            if (array_key_exists($name, $done)) {
+            if (null === $field || array_key_exists($name, $done)) {
                 continue;
             }
 
@@ -154,10 +317,10 @@ final readonly class FormRenderer
                 continue;
             }
 
-            $html .= '<div class="' . Html::e($group->class) . '">';
+            $html .= '<div' . Html::attributes(['class' => $group->class, 'data-lapis-show-when' => self::when($group->showWhen)]) . '>';
 
             foreach ($group->fields as $member) {
-                $memberField = $form->fields[$member] ?? null;
+                $memberField = in_array($member, $names, strict: true) ? $form->fields[$member] ?? null : null;
 
                 if (null !== $memberField) {
                     $html .= $this->field($form, $memberField, $old[$member] ?? null, $errors[$member] ?? null);
@@ -201,7 +364,7 @@ final readonly class FormRenderer
         $aria = ['aria-invalid' => null === $error ? null : 'true', 'aria-describedby' => '' === $described ? null : $described];
         $common = ['id' => $id, 'name' => $field->name, 'required' => $field->required, ...$aria];
 
-        return match ($field->type) {
+        $html = match ($field->type) {
             'checkbox' => '<label class="form-check">' . FormControls::checkbox($common, $value) . "{$label}</label>{$help}{$errorHtml}",
             'radio' => '<fieldset class="form-radio" role="radiogroup"'
                 . Html::attributes($aria)
@@ -210,6 +373,9 @@ final readonly class FormRenderer
                 . "</fieldset>{$help}{$errorHtml}",
             default => "<label>{$label}" . FormControls::control($field, $common, $value) . "</label>{$help}{$errorHtml}",
         };
+
+        // Only a conditional field gets a wrapper, for the script to hide.
+        return [] === $field->showWhen ? $html : '<div' . Html::attributes(['class' => 'form-field', 'data-lapis-show-when' => self::when($field->showWhen)]) . ">{$html}</div>";
     }
 
     /** Help text for a field: editable help plus accepted types and max size for File fields. */

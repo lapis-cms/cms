@@ -134,17 +134,21 @@ final readonly class SubmissionFiles
     ) {}
 
     /**
-     * Validates every File field in the form and stages valid uploads into cache/.
+     * Validates every shown File field in the form and stages valid uploads into cache/.
      *
      * @param array<array-key, mixed> $files
+     * @param array<array-key, mixed> $input
      * @return array{0: array<string, StagedFile>, 1: array<string, string>} [staged files by field, errors by field]
      */
-    public function stage(Form $form, array $files): array
+    public function stage(Form $form, array $files, array $input = []): array
     {
         $staged = [];
         $errors = [];
 
         foreach ($form->fileFields() as $name => $field) {
+            if (! $form->shows($name, $input)) {
+                continue;
+            }
             /** @var mixed $upload */
             $upload = $files[$name] ?? null;
             $uploadError = $upload instanceof Upload ? $upload->getError() : UPLOAD_ERR_NO_FILE;
