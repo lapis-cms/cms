@@ -734,10 +734,12 @@ final class PageRepository
             return [];
         }
 
+        $where = 'translation_group IS NOT NULL AND deleted_at IS NULL' . (null === $group ? '' : ' AND translation_group = ?');
+
         /** @var list<array{id: int|string, locale: string, status: string, at: ?string, translation_group: string}> $rows */
         $rows = $this->db->all(
-            'SELECT id, translation_group, locale, status, COALESCE(published_at, created_at) AS at FROM pages WHERE translation_group IS NOT NULL AND deleted_at IS NULL AND (? IS NULL OR translation_group = ?)',
-            [$group, $group],
+            "SELECT id, translation_group, locale, status, COALESCE(published_at, created_at) AS at FROM pages WHERE {$where}",
+            null === $group ? [] : [$group],
         );
 
         if ([] === $rows) {
