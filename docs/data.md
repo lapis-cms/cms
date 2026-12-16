@@ -94,7 +94,7 @@ Editors find the tables in the toolbar under Data. They can list, search, filter
 
 - **CSV**: the Data panel has Export CSV and Import CSV buttons for the open table, and the console has `./lapis data:export <table> [--output=file.csv]` and `./lapis data:import <table> <file.csv> [--dry-run]`. The file is UTF-8 (a BOM is fine) with `;` or `,` between the cells, and its first row names the columns as in the definition (unknown ones are ignored). Every row goes through the column validation, so an import is all or nothing: if a row is invalid, nothing is stored and the errors come with their row numbers (`--dry-run` only checks). An import adds rows, it never changes or deletes existing ones, and the web upload takes 5 MB at most. In an export, text that starts like a spreadsheet formula (`=`, `+`, `-`, `@`) gets a leading `'`, which the import takes off again.
 - `./lapis backup` includes the tables.
-- A change to a record empties the page cache, so pages show the new data at once.
+- A change to a record forgets only the cached pages that read its table, so they show the new data at once and every other page stays cached. See [Page cache tags](page-functions.md#page-cache-tags).
 - In tests, `$this->table('products')->create([...])` adds records.
 
 ## Schemaless collections

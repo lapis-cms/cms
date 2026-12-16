@@ -330,7 +330,7 @@ final readonly class PageController
         $store = $cacheable && is_string($body) && $response->getHeader('Cache-Control') === null;
 
         if ($store) {
-            $this->cache->put($path, $body, $this->cacheRules->ttl);
+            $this->cache->put($path, $body, $this->cacheRules->ttl, array_keys($this->cacheRules->tags));
         }
 
         return $response->addHeader('Vary', 'HX-Request');

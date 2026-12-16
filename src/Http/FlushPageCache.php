@@ -9,6 +9,7 @@ use Lapis\Events\DataChanged;
 use Lapis\Events\MediaDeleted;
 use Lapis\Events\MediaReplaced;
 use Lapis\Events\MediaUpdated;
+use Lapis\Events\PageCreated;
 use Lapis\Events\PageDeleted;
 use Lapis\Events\PageRestored;
 use Lapis\Events\PagesReordered;
@@ -17,12 +18,16 @@ use Lapis\Events\PageUpdated;
 use Lapis\Events\SettingsSaved;
 use Tempest\EventBus\EventHandler;
 
+use function array_all;
+use function str_starts_with;
+
 /**
  * @internal Empties the page cache when something visitors see changes:
- * published blocks, a page's properties or the pages' order, global
- * settings, a replaced or deleted file or a moved focus point, any data
- * table's records. Whoever makes the change (the
- * editor API, scheduled publishing, a console command, a plugin) need not.
+ * a new page, a page's properties or the pages' order, global settings or blocks, a
+ * replaced or deleted file or a moved focus point. A data table's records
+ * and a page's own blocks forget only the pages tagged with them. Whoever
+ * makes the change (the editor API, scheduled publishing, a console command,
+ * a plugin) need not.
  */
 // @mago-expect lint:too-many-methods one small handler per Lapis event that changes public output.
 final readonly class FlushPageCache
@@ -32,9 +37,24 @@ final readonly class FlushPageCache
         private PageCache $cache,
     ) {}
 
-    /** Drafts went live. */
+    /** Drafts went live: only a page's own blocks forget just that page and the pages listing pages. */
     #[EventHandler]
-    public function onPublished(BlocksPublished $_event): void
+    public function onPublished(BlocksPublished $event): void
+    {
+        $pagesOnly = array_all($event->scopes, static fn (string $scope): bool => str_starts_with($scope, 'page:') || str_starts_with($scope, 'path:'));
+
+        if (! $pagesOnly || [] === $event->scopes) {
+            $this->cache->flush();
+
+            return;
+        }
+
+        $this->cache->invalidateTag('pages', ...$event->scopes);
+    }
+
+    /** A new page shows in listings, and a static page's blocks move from its path: scope to its page: scope. */
+    #[EventHandler]
+    public function onPageCreated(PageCreated $_event): void
     {
         $this->cache->flush();
     }
@@ -106,10 +126,10 @@ final readonly class FlushPageCache
         $this->cache->flush();
     }
 
-    /** Pages may show any table's records. */
+    /** Only the pages that read the table. */
     #[EventHandler]
-    public function onDataChanged(DataChanged $_event): void
+    public function onDataChanged(DataChanged $event): void
     {
-        $this->cache->flush();
+        $this->cache->invalidateTag("data:{$event->table}");
     }
 }

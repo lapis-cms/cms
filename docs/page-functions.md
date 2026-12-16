@@ -116,6 +116,35 @@ $paths = #[Paths] fn ($cms) => array_map(fn ($p) => ['slug' => $p['slug']], $cms
 
 A slow loader can keep its result, keyed by the route parameters and the query string. `#[Get, Cached(ttl: 600)]` keeps it for ten minutes, and `#[Get, Cached(tables: ['products'])]` keeps it until a record of those tables changes. `CACHE_LAPIS_LOADERS_ENABLED=false` in `.env` switches the loader cache off.
 
+### Page cache tags
+
+The page cache keeps every page with tags of what it read, and a change forgets only the pages with its tag. Lapis tags pages by itself:
+
+| Tag | When a page | Forgotten when |
+|---|---|---|
+| `data:products` | reads the table (`get()`, `first()`, `count()`, `paginate()`, `find()`, `findBy()`), or has a `Cached(tables: ['products'])` loader | a record is created, updated, deleted or reordered, also by the API and a CSV import |
+| `page:12` | is page 12, or shows one of its blocks | page 12's blocks are published |
+| `pages` | calls `$cms->pages()` or `$cms->paginatePages()` | any page's blocks are published |
+| `global`, `global:en` | shows global blocks or settings | always with the whole cache |
+
+Global blocks, settings, a new page, a page's properties, the menu order, files, and `./lapis cache:clear` still empty the whole page cache. For a tag of your own, call `$cms->cacheTag()` in the page and forget it from a plugin, an event handler or a page function:
+
+```php
+<?php
+
+$cms->cacheTag('pricing');
+?>
+<x-layout>…</x-layout>
+```
+
+```php
+use Lapis\Http\PageCache;
+
+Tempest\Container\get(PageCache::class)->invalidateTag('pricing');
+```
+
+`invalidateTag()` takes several tags at once, and `flush()` empties the whole page cache.
+
 ## Validation
 
 `validate()` checks the request against a list of fields and returns the cleaned values:

@@ -9,6 +9,7 @@ use JsonSerializable;
 use Lapis\Data\DataValidationFailed;
 use Lapis\Http\CrossOrigin;
 use Lapis\Http\EditorApi;
+use Lapis\Http\PageCacheRules;
 use Lapis\Http\PassThroughExceptionRenderer;
 use Lapis\Locale\LocaleContext;
 use Lapis\Support\Value;
@@ -22,12 +23,14 @@ use Tempest\Http\Responses\Ok;
 use Tempest\Http\Status;
 
 use function array_filter;
+use function array_map;
 use function in_array;
 use function is_array;
 use function is_scalar;
 use function is_string;
 use function json_encode;
 use function str_contains;
+use function Tempest\Container\get;
 use function Tempest\Intl\translate;
 use function trim;
 
@@ -79,6 +82,8 @@ final readonly class PageResponder
         }
 
         $rule = $rule->newInstance();
+        // A cached result reads no table: its declared tables tag the page instead.
+        get(PageCacheRules::class)->tag(...array_map(static fn (string $table): string => "data:{$table}", $rule->tables));
         $key =
             $this->locales->current()
             . '|'

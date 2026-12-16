@@ -26,12 +26,24 @@ final class PageCacheRules
     /** @var list<string> cookie names that make a request uncacheable (e.g. a language or cart cookie) */
     public array $bypassCookies = [];
 
+    /** @var array<string, true> what this request's page read, as PageCache tags ('data:products' => true) */
+    public array $tags = [];
+
+    /** Records cache tags of what the page shows (Records, $cms->pages(), $cms->cacheTag()…), for PageCache::invalidateTag(). */
+    public function tag(string ...$tags): void
+    {
+        foreach ($tags as $tag) {
+            $this->tags[$tag] = true;
+        }
+    }
+
     /** Back to the defaults, at the start of a request. */
     public function reset(): void
     {
         $this->enabled = true;
         $this->ttl = null;
         $this->bypassCookies = [];
+        $this->tags = [];
     }
 
     /** Whether this request may be answered from and stored in the page cache. */
