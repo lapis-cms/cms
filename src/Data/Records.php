@@ -47,6 +47,7 @@ use function max;
 use function preg_match;
 use function preg_replace;
 use function rewind;
+use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
 use function stream_get_contents;
@@ -159,7 +160,7 @@ final class Records
     }
 
     /**
-     * Filters by declared filterable columns (select, toggle, date, reference).
+     * Filters by declared filterable columns (select, multiselect, tags, toggle, date, reference).
      * Unknown, non-filterable, non-array or empty inputs are ignored, so
      * `$cms->query('filter')` can be passed straight in.
      */
@@ -403,7 +404,7 @@ final class Records
             : 0;
         $columns = $this->table->documents
             ? ['collection' => $this->table->name, 'data' => json_encode($values, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
-            : $values;
+            : $this->toSqlValues($values);
         $id = $this->db->insert($this->table->sqlName(), [...$columns, 'sort' => $sort, 'created_at' => $now, 'updated_at' => $now]);
         $stored = $this->stored($id);
         event(new DataChanged($this->table->name, $id, 'created', after: $stored));
@@ -435,7 +436,7 @@ final class Records
 
         $columns = $this->table->documents
             ? ['data' => json_encode(self::forStorage([...array_intersect_key($existing, $this->table->columns), ...$values]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
-            : $values;
+            : $this->toSqlValues($values);
         $this->db->update($this->table->sqlName(), [...$columns, 'updated_at' => Db::now()], 'id = ?', [$id]);
         $stored = $this->stored($id);
         event(new DataChanged($this->table->name, $id, 'updated', $existing, $stored));
@@ -593,6 +594,7 @@ final class Records
     {
         $text = match (true) {
             is_bool($value) => $value ? '1' : '0',
+            is_array($value) => self::csvList($value),
             is_scalar($value) => (string) $value,
             default => '',
         };
@@ -601,6 +603,30 @@ final class Records
         $number = is_numeric($text);
 
         return $formula && ! $number ? "'{$text}" : $text;
+    }
+
+    /**
+     * Serializes a list column for CSV: comma-separated when plain, JSON when an item contains a comma or starts with [.
+     *
+     * @param array<array-key, mixed> $values
+     *
+     * @pure
+     */
+    private static function csvList(array $values): string
+    {
+        $items = array_values(array_filter($values, is_string(...)));
+
+        if ([] === $items) {
+            return '';
+        }
+
+        foreach ($items as $item) {
+            if (str_contains($item, ',') || str_starts_with($item, '[')) {
+                return (string) json_encode($items, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+        }
+
+        return implode(', ', $items);
     }
 
     /**
@@ -754,7 +780,16 @@ final class Records
             $data = json_decode(is_string($row['data'] ?? null) ? $row['data'] : '{}', associative: true);
             unset($row['data'], $row['collection']);
             // A field added after the document was saved reads as its default (like a new column).
-            $defaults = array_map(static fn (Column $column): mixed => $column->default ?? ('toggle' === $column->type ? false : null), $this->table->columns);
+            $defaults = array_map(
+                static fn (Column $column): mixed => (
+                    $column->default ?? match (true) {
+                        $column->isList() => [],
+                        'toggle' === $column->type => false,
+                        default => null,
+                    }
+                ),
+                $this->table->columns,
+            );
             $row = [...$row, ...$defaults, ...array_intersect_key(is_array($data) ? $data : [], $this->table->columns)];
         }
 
@@ -796,6 +831,10 @@ final class Records
             $selected = self::selectFilter($value);
 
             return null === $selected ? [] : [["{$expr} = ?", [$selected]]];
+        }
+
+        if ('multiselect' === $column->type || 'tags' === $column->type) {
+            return $this->listFilter($expr, $column, $value);
         }
 
         if ('toggle' === $column->type) {
@@ -878,6 +917,47 @@ final class Records
         }
 
         return $conditions;
+    }
+
+    /** @return list<array{0: string, 1: list<mixed>}> */
+    private function listFilter(string $expression, Column $column, mixed $value): array
+    {
+        $conditions = [];
+        $anyCase = 'tags' === $column->type;
+
+        /** @var mixed $item */
+        foreach (is_array($value) ? $value : [$value] as $item) {
+            $selected = self::selectFilter($item);
+
+            if (null === $selected) {
+                continue;
+            }
+
+            $token = (string) json_encode($selected, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $pattern = '%' . Db::escapeLike($token) . '%';
+            $conditions[] = [$anyCase ? $this->db->likeAnyCase($expression) : $this->db->like($expression), [$pattern]];
+        }
+
+        return $conditions;
+    }
+
+    /**
+     * Converts clean PHP values to their SQL column representations (e.g. list columns to JSON strings).
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private function toSqlValues(array $values): array
+    {
+        $stored = [];
+
+        /** @var mixed $value */
+        foreach ($values as $name => $value) {
+            $column = $this->table->columns[$name] ?? null;
+            $stored[$name] = null === $column ? $value : $column->toStorage($value);
+        }
+
+        return $stored;
     }
 
     /**

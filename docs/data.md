@@ -34,7 +34,7 @@ return new Table(
 );
 ```
 
-These column types are available in `Lapis\Data\Columns`: `Text`, `Textarea`, `RichText`, `Slug`, `Integer`, `Decimal`, `Toggle`, `Date`, `DateTime`, `Select`, `Image`, `Url`, `Email` and `Reference`. Columns accept common options such as `required:`, `default:`, `index:`, `unique:`, `max:` and `help:`. Every table also gets `id`, `sort`, `created_at` and `updated_at` automatically.
+These column types are available in `Lapis\Data\Columns`: `Text`, `Textarea`, `RichText`, `Slug`, `Integer`, `Decimal`, `Toggle`, `Date`, `DateTime`, `Select`, `MultiSelect`, `Tags`, `Image`, `Gallery`, `File`, `Url`, `Email` and `Reference`. Columns accept common options such as `required:`, `default:`, `index:`, `unique:`, `max:` and `help:`. Every table also gets `id`, `sort`, `created_at` and `updated_at` automatically.
 
 ### References to other tables
 
@@ -48,6 +48,21 @@ use Lapis\Data\Columns\Reference;
 ```
 
 The first argument is the column's label in the editor. `table:` names the target table, and `label:` names the target's column shown in the editor (its title column when left out). The column is optional unless `required: true` (or `nullable: false`). Every write, from PHP, the editor or a CSV import, checks that the target table exists and has a record with that id, so an unknown id fails with a validation error. An empty value is fine when the column is optional. Editors pick the record by its title, and the list and the filter bar show titles instead of ids.
+
+### Multi-value and file columns
+
+Four column types handle lists of values and uploaded files:
+
+```php
+use Lapis\Data\Columns\{File, Gallery, MultiSelect, Tags};
+
+'features' => new MultiSelect('Features', ['wifi' => 'Wi-Fi', 'terrace' => 'Terrace', 'dog' => 'Dog-friendly'], max: 3),
+'tags' => new Tags('Tags', max: 10, maxLength: 40),
+'photos' => new Gallery('Photos', max: 12),
+'attachment' => new File('Attachment', extensions: ['pdf', 'zip', 'docx']),
+```
+
+`MultiSelect`, `Tags` and `Gallery` are stored as JSON in SQL and returned as plain PHP `list<string>` arrays when reading records. Duplicates are removed while keeping the order, and empty values always read back as `[]`. `Gallery` and `File` validate safe paths without directory traversal, and `File` checks the extension when `extensions:` is set. Both `Gallery` and `File` are tracked by the media library so files used in records are never reported as unused. In CSV exports, list columns are written as comma-separated values (or JSON when an item contains a comma) and parsed back on import.
 
 To start a new definition, let the console write the file:
 
@@ -76,7 +91,7 @@ $products = $cms->data('products')
     ->get();
 ```
 
-It also has `->whereIn($column, $values)`, `->search($q)`, `->filter($filters)`, `->limit($n)`, `->offset($n)`, `->first()`, `->count()`, `->paginate(page: 2, perPage: 12)`, `->find($id)` and `->findBy('slug', $slug)`. `->where()` accepts `=`, `!=`, `<`, `>`, `<=`, `>=` and `like`, and `null` checks `IS NULL` or `IS NOT NULL`. `->filter($filters)` filters by `Select`, `Toggle`, `Date` and `Reference` columns (accepting values such as `['category' => 'yoga', 'available' => true, 'venue_id' => 3]` or date ranges `['day' => ['from' => '2026-01-01', 'to' => '2026-12-31']]`) and ignores unknown or non-filterable columns, so `$cms->query('filter')` can be passed straight in. To write from PHP, use `->create([...])`, `->update($id, [...])`, `->delete($id)` and `->reorder($ids)`. Only the columns of the definition are accepted, so it is safe to pass user input to it. Every call returns a new query, so one can be the base of several:
+It also has `->whereIn($column, $values)`, `->search($q)`, `->filter($filters)`, `->limit($n)`, `->offset($n)`, `->first()`, `->count()`, `->paginate(page: 2, perPage: 12)`, `->find($id)` and `->findBy('slug', $slug)`. `->where()` accepts `=`, `!=`, `<`, `>`, `<=`, `>=` and `like`, and `null` checks `IS NULL` or `IS NOT NULL`. `->filter($filters)` filters by `Select`, `MultiSelect`, `Tags`, `Toggle`, `Date` and `Reference` columns (accepting values such as `['category' => 'yoga', 'features' => 'wifi', 'tags' => 'vegan', 'available' => true, 'venue_id' => 3]` or date ranges `['day' => ['from' => '2026-01-01', 'to' => '2026-12-31']]`) and ignores unknown or non-filterable columns, so `$cms->query('filter')` can be passed straight in. To write from PHP, use `->create([...])`, `->update($id, [...])`, `->delete($id)` and `->reorder($ids)`. Only the columns of the definition are accepted, so it is safe to pass user input to it. Every call returns a new query, so one can be the base of several:
 
 ```php
 $available = $cms->data('products')->where('available', true);
@@ -117,7 +132,7 @@ To build a page for every record, use a [loader](page-functions.md#loaders-and-d
 
 ## Editing and keeping the data
 
-Editors find the tables in the toolbar under Data. They can list, search, filter and order the records, and edit them in a form made from the definition, with errors shown per field. Tables with `Select`, `Toggle`, `Date` or `Reference` columns automatically show filter controls above the list (option dropdowns, All/Yes/No toggles and date ranges), with ordering paused while search or filters are active.
+Editors find the tables in the toolbar under Data. They can list, search, filter and order the records, and edit them in a form made from the definition, with errors shown per field. Tables with `Select`, `MultiSelect`, `Toggle`, `Date` or `Reference` columns automatically show filter controls above the list (option dropdowns, All/Yes/No toggles and date ranges), with ordering paused while search or filters are active.
 
 - **CSV**: the Data panel has Export CSV and Import CSV buttons for the open table, and the console has `./lapis data:export <table> [--output=file.csv]` and `./lapis data:import <table> <file.csv> [--dry-run]`. The file is UTF-8 (a BOM is fine) with `;` or `,` between the cells, and its first row names the columns as in the definition (unknown ones are ignored). Every row goes through the column validation, so an import is all or nothing: if a row is invalid, nothing is stored and the errors come with their row numbers (`--dry-run` only checks). An import adds rows, it never changes or deletes existing ones, and the web upload takes 5 MB at most. `Reference` columns export the integer id, and an import checks that each id exists in the target table. In an export, text that starts like a spreadsheet formula (`=`, `+`, `-`, `@`) gets a leading `'`, which the import takes off again.
 - `./lapis backup` includes the tables.
