@@ -122,7 +122,7 @@ final readonly class PagesApiController
      * All active pages and virtual static routes keyed by locale and path.
      *
      * @param array<string, array<string, string>> $groups
-     * @param array<int, array{stale: bool, sourceUpdatedAt: ?string}> $staleness
+     * @param array<int, array{stale: bool, sourceUpdatedAt: ?int}> $staleness
      *
      * @return array<string, array<string, mixed>>
      */
@@ -157,7 +157,7 @@ final readonly class PagesApiController
      * Matching active pages and virtual static routes keyed by locale and path, each with its match snippet.
      *
      * @param array<string, array<string, string>> $groups
-     * @param array<int, array{stale: bool, sourceUpdatedAt: ?string}> $staleness
+     * @param array<int, array{stale: bool, sourceUpdatedAt: ?int}> $staleness
      *
      * @return array<string, array<string, mixed>>
      */
