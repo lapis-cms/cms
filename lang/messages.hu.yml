@@ -717,6 +717,7 @@ lapis:
     no_file_was_uploaded: "Nincs feltöltött fájl."
     no_files_selected: "Nincs kijelölt fájl."
     no_such_data_table: "Nincs ilyen adattábla."
+    no_such_failed_delivery: "Nincs ilyen sikertelen webhook-kézbesítés."
     no_such_form: "Nincs ilyen űrlap."
     no_template_path_path_create: "Nincs sablon ehhez az útvonalhoz: /{$path}. Hozz létre pl. pages/[slug].php vagy pages/_types/{$type}.php fájlt."
     page_already_exists_at_path: "Már létezik oldal ezen az útvonalon: /{$path}"

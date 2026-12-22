@@ -842,6 +842,7 @@ lapis:
     no_file_was_uploaded: "No file was uploaded."
     no_files_selected: "No files selected."
     no_such_data_table: "No such data table."
+    no_such_failed_delivery: "No such failed webhook delivery."
     no_such_form: "No such form."
     no_template_path_path_create: "There is no template for this path: /{$path}. Create e.g. pages/[slug].php or pages/_types/{$type}.php."
     page_already_exists_at_path: "A page already exists at this path: /{$path}"

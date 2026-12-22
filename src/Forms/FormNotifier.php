@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Lapis\Forms;
 
-use Lapis\Assets\HttpFetcher;
 use Lapis\Forms\Fields\File;
 use Lapis\Mail\MailStatus;
 use Lapis\Settings\Settings;
+use Lapis\Webhooks\Outbox;
 use Tempest\Container\Singleton;
 use Tempest\Log\Logger;
 use Tempest\Mail\Attachment;
@@ -44,11 +44,11 @@ use const PHP_URL_HOST;
 // @mago-expect lint:cyclomatic-complexity the e-mail and the webhook of a submission, built from the same values.
 final readonly class FormNotifier
 {
-    /** The mail status, the settings (who is notified), the HTTP client (webhooks) and private submission files. */
+    /** The mail status, the settings (who is notified), the outbox (webhooks) and private submission files. */
     public function __construct(
         private MailStatus $mail,
         private Settings $settings,
-        private HttpFetcher $http,
+        private Outbox $outbox,
         private SubmissionFiles $files,
     ) {}
 
@@ -188,15 +188,21 @@ final readonly class FormNotifier
         return is_scalar($value) ? (string) $value : '';
     }
 
-    /** @param array<string, mixed> $values */
+    /**
+     * Through the outbox: tried at once, retried with backoff when it fails, logged (webhooks:list).
+     *
+     * @param array<string, mixed> $values
+     */
     private function webhooks(Form $form, int $id, array $values): void
     {
         foreach ($form->webhooks as $url) {
-            $result = $this->http->postJson($url, ['form' => $form->name, 'id' => $id, 'submitted_at' => gmdate('c', now()->getTimestamp()->getSeconds()), 'data' => $values]);
-
-            if (! $result->ok()) {
-                get(Logger::class)->error("Form {$form->name}: webhook {$url} answered {$result->status}");
-            }
+            // notify() already runs after the response: the first try happens here, not deferred again.
+            $this->outbox->attempt($this->outbox->enqueue('form.submitted', $url, [
+                'form' => $form->name,
+                'id' => $id,
+                'submitted_at' => gmdate('c', now()->getTimestamp()->getSeconds()),
+                'data' => $values,
+            ]));
         }
     }
 }

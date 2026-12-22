@@ -28,10 +28,11 @@ These are the commands Lapis ships, by topic:
 | Media | `media:stats`, `media:prune [--orphans]`, `media:regenerate`, `media:clean-svg [--dry-run]` |
 | Going live | `deploy`, `doctor`, `publish:scheduled`, `export [--output=dist] [--base-url=…] [--clean]` |
 | Data and forms | `data:status`, `data:migrate [--force]`, `data:export <table> [--output=…]`, `data:import <table> <file> [--dry-run]`, `make:table <name>`, `make:form <name>`, `make:page <path>`, `make:block <name>`, `make:plugin <name>`, `forms:prune`, `gdpr:find <email>`, `gdpr:export <email> [--format=json\|csv] [--output=path]`, `gdpr:delete <email> [--force]` |
+| Webhooks | `webhooks:process [--limit=50]`, `webhooks:list [--status=pending\|failed\|delivered]`, `webhooks:retry [id]`, `webhooks:prune [--days=30]` |
 | Migrations | `migrate:status`, `migrate:up`, `migrate:validate`, `migrate:rehash` |
 | Coding agents | `skill:install [--force]` |
 
-Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and page expiry (`publish:scheduled`) and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`). See [Deploying](deploy.md). `export` writes the public site as static files, see [Static export](deploy.md#static-export).
+Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and page expiry (`publish:scheduled`), the [webhook](plugins.md#outgoing-webhooks) deliveries and retries (`webhooks:process`) and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`, `webhooks:prune`). See [Deploying](deploy.md). `export` writes the public site as static files, see [Static export](deploy.md#static-export).
 
 ## Doctor and update checks
 

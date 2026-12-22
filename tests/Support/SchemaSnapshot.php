@@ -35,6 +35,7 @@ final class SchemaSnapshot
         'editor_presence',
         'form_submissions',
         'lapis_meta',
+        'lapis_outbox',
         'login_attempts',
         'not_found',
         'pages',

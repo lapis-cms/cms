@@ -62,6 +62,8 @@ it('requires a session for every API endpoint', function (string $method, string
     ['post', 'data/save'],
     ['post', 'data/delete'],
     ['post', 'data/reorder'],
+    ['get',  'webhooks'],
+    ['post', 'webhooks/1/retry'],
 ]);
 
 it('requires the token for API writes', function (string $endpoint) {
@@ -96,6 +98,7 @@ it('requires the token for API writes', function (string $endpoint) {
     'data/save',
     'data/delete',
     'data/reorder',
+    'webhooks/1/retry',
 ]);
 
 it('blocks cross-site API writes', function () {

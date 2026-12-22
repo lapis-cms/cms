@@ -184,6 +184,39 @@ public function guard(DataSaving $event): void       // $event->action is 'creat
 }
 ```
 
+## Outgoing webhooks
+
+To tell another system about changes without writing a listener, list its endpoints in `lapis.config.php`:
+
+```php
+use Lapis\Webhooks\Webhook;
+
+return new LapisConfig(
+    webhooks: [
+        new Webhook(
+            url: 'https://hooks.example.com/lapis',
+            events: ['content.published', 'data.changed', 'form.submitted'], // or ['*'] for all
+            secret: env('WEBHOOK_SECRET'),                                   // optional
+            maxAttempts: 5,                                                  // the default
+        ),
+    ],
+);
+```
+
+The events are `content.published` (drafts went live), `data.changed` (a data record was created, updated or deleted, or a table reordered), `form.submitted`, `page.trashed` and `page.restored`. Each one is a JSON POST of `{"event": …, "sent_at": …, "data": {…}}` with these headers:
+
+| Header | Value |
+|---|---|
+| `X-Lapis-Event` | The event, such as `content.published`. |
+| `X-Lapis-Delivery` | The delivery's id. A retry sends the same id, so the receiver can drop duplicates. |
+| `X-Lapis-Signature` | With a `secret`: `sha256=` and the HMAC-SHA256 of the raw body, keyed with the secret. |
+
+Check the signature on the receiving end against the raw body, like `Webhook::verify($request, env('WEBHOOK_SECRET'), header: 'X-Lapis-Signature', prefix: 'sha256=')` does in a Lapis [page function](page-functions.md).
+
+Deliveries are never lost to a log file. Each one is a row of the `lapis_outbox` table and is tried right after the request that caused it. An answer other than 2xx, or no answer, counts as a failed attempt and is tried again after 1 minute, then 5 minutes, 30 minutes and every 2 hours after that, by `./lapis webhooks:process`, which `schedule:run` runs every minute. After `maxAttempts` the delivery is marked failed. The webhooks of a [form](forms.md) go through the same outbox.
+
+`./lapis webhooks:list --status=failed` shows the log, `./lapis webhooks:retry` queues every failed delivery again (or one, by id) and `./lapis webhooks:prune --days=30` deletes the old delivered and failed ones (daily with `schedule:run`). Admins have the same log at `GET /_lapis/api/webhooks?status=failed`, and `POST /_lapis/api/webhooks/{id}/retry` sends a failed delivery again at once. Neither ever shows the secret.
+
 ## Editor modules
 
 When fields are not enough, for a map or a drag-and-drop schedule, a plugin brings its own editing interface. It is an ES module, given as `editor:` of the block type or with `$lapis->editorScript($file)`, and it is only loaded for signed-in editors. The module gets the editor's `lapis` object:

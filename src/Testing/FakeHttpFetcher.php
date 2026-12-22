@@ -46,7 +46,7 @@ final class FakeHttpFetcher implements HttpFetcher
             $matches = fnmatch($pattern, $bare, FNM_NOESCAPE);
 
             if ($matches) {
-                return new HttpResult(200, $response);
+                return new HttpResult($this->statuses[$pattern] ?? 200, $response);
             }
         }
 
@@ -65,10 +65,14 @@ final class FakeHttpFetcher implements HttpFetcher
         private array $responses = [],
     ) {}
 
-    /** Adds a canned answer for the URLs matching a pattern. */
-    public function respond(string $pattern, string $body): self
+    /** @var array<string, int> pattern => status of a POST's answer (200 when not given) */
+    private array $statuses = [];
+
+    /** Adds a canned answer for the URLs matching a pattern; POSTs get the status too (0: no connection). */
+    public function respond(string $pattern, string $body, int $status = 200): self
     {
         $this->responses[$pattern] = $body;
+        $this->statuses[$pattern] = $status;
 
         return $this;
     }

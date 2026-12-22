@@ -17,6 +17,7 @@ use function trim;
 /**
  * Project level configuration, returned from `lapis.config.php` in the project root.
  */
+// @mago-expect lint:cyclomatic-complexity every option of lapis.config.php is checked here, where the site's mistakes are reported.
 final class LapisConfig
 {
     /** An image size that is no ImageSize is a bug in lapis.config.php (SiteCodeWasInvalid). */
@@ -161,6 +162,14 @@ final class LapisConfig
 
         /** Send a security e-mail alert when a user signs in from a previously unseen IP address (when mail is configured). */
         public bool $notifyNewSignInIp = true,
+
+        /**
+         * Endpoints that get content, data, form and page events as signed JSON POSTs, retried until delivered:
+         * [new Webhook('https://hooks.example.com/lapis', events: ['content.published'], secret: env('WEBHOOK_SECRET'))]
+         *
+         * @var list<Webhooks\Webhook>
+         */
+        public array $webhooks = [],
     ) {
         $this->editorAllowedIps ??= Http\IpAllowList::fromEnv();
 
@@ -169,6 +178,13 @@ final class LapisConfig
         foreach ($imageSizes as $name => $size) {
             if (! $size instanceof Media\ImageSize) {
                 throw new SiteCodeWasInvalid("lapis.config.php imageSizes['{$name}']: use new ImageSize(width, height, fit: 'cover') (Lapis\\Media\\ImageSize).");
+            }
+        }
+
+        /** @var mixed $webhook */
+        foreach ($webhooks as $index => $webhook) {
+            if (! $webhook instanceof Webhooks\Webhook) {
+                throw new SiteCodeWasInvalid("lapis.config.php webhooks[{$index}]: use new Webhook(url: 'https://…', events: ['content.published']) (Lapis\\Webhooks\\Webhook).");
             }
         }
 

@@ -289,6 +289,111 @@
         "autoincrement": false,
         "indexes": []
     },
+    "lapis_outbox": {
+        "columns": [
+            {
+                "name": "attempts",
+                "type": "int",
+                "notnull": true,
+                "default": "0",
+                "pk": 0
+            },
+            {
+                "name": "created_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "delivered_at",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "event",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "int",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "last_error",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "last_status",
+                "type": "int",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "max_attempts",
+                "type": "int",
+                "notnull": true,
+                "default": "5",
+                "pk": 0
+            },
+            {
+                "name": "next_attempt_at",
+                "type": "varchar(255)",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "payload",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "secret",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "status",
+                "type": "varchar(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "url",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "status",
+                    "next_attempt_at"
+                ],
+                "unique": false
+            }
+        ]
+    },
     "login_attempts": {
         "columns": [
             {
