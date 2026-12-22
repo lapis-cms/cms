@@ -189,7 +189,7 @@ final readonly class McpServer
         return match ($method) {
             'initialize' => $this->initialize($params, $ctx),
             'ping' => new stdClass(),
-            'tools/list' => ['tools' => $this->registry->toolSchemas($ctx->readOnly)],
+            'tools/list' => ['tools' => $this->registry->toolSchemasFor($ctx)],
             'tools/call' => $this->callTool($params, $ctx),
             'resources/list' => [
                 'resources' => array_values(array_map(
@@ -267,6 +267,10 @@ final readonly class McpServer
 
         if ($ctx->readOnly && ! $tool->readOnly) {
             throw McpException::tool("Tool '{$name}' is disabled in read-only mode.");
+        }
+
+        if (null !== $tool->ability && ! $ctx->can($tool->ability)) {
+            throw McpException::tool("Tool '{$name}' requires administrator permission.");
         }
 
         /** @var mixed $rawArgs */

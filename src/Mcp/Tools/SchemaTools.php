@@ -319,7 +319,7 @@ final readonly class SchemaTools
 
         $idText = is_scalar($record['id'] ?? null) ? (string) $record['id'] : '';
         $this->cache->invalidateTag("data:{$tableName}");
-        $this->audit->record('mcp.data_create', "{$tableName} #{$idText}", detail: $ctx->auditDetail(['table' => $tableName, 'id' => $record['id'] ?? null]));
+        $this->audit->record('mcp.data_create', "{$tableName} #{$idText}", detail: $ctx->auditDetail(['table' => $tableName, 'id' => $record['id'] ?? null]), userId: $ctx->userId);
 
         return ['table' => $tableName, 'record' => $record];
     }
@@ -342,7 +342,7 @@ final readonly class SchemaTools
         }
 
         $this->cache->invalidateTag("data:{$tableName}");
-        $this->audit->record('mcp.data_update', "{$tableName} #{$id}", detail: $ctx->auditDetail(['table' => $tableName, 'id' => $id]));
+        $this->audit->record('mcp.data_update', "{$tableName} #{$id}", detail: $ctx->auditDetail(['table' => $tableName, 'id' => $id]), userId: $ctx->userId);
 
         return ['table' => $tableName, 'record' => $record];
     }
@@ -364,7 +364,7 @@ final readonly class SchemaTools
         }
 
         $this->cache->invalidateTag("data:{$tableName}");
-        $this->audit->record('mcp.data_delete', "{$tableName} #{$id}", detail: $ctx->auditDetail(['table' => $tableName, 'id' => $id]));
+        $this->audit->record('mcp.data_delete', "{$tableName} #{$id}", detail: $ctx->auditDetail(['table' => $tableName, 'id' => $id]), userId: $ctx->userId);
 
         return ['table' => $tableName, 'deleted_id' => $id];
     }

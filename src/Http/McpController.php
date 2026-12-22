@@ -9,6 +9,7 @@ use Lapis\Database\RateLimiter;
 use Lapis\LapisConfig;
 use Lapis\Mail\MailStatus;
 use Lapis\Mcp\McpContext;
+use Lapis\Mcp\McpOAuthStore;
 use Lapis\Mcp\McpServer;
 use Lapis\Routing\ApiKey;
 use Tempest\Http\GenericResponse;
@@ -39,12 +40,16 @@ use const PHP_URL_HOST;
  * Remote Streamable HTTP MCP endpoint (`POST /_lapis/mcp`, MCP 2025-03-26).
  *
  * Opt-in via `mcp: true` or `mcp: 'read-only'` in `lapis.config.php`.
- * Requires a Bearer / X-Api-Key matching `LAPIS_MCP_KEY` (full access unless
- * `mcp: 'read-only'`) or `LAPIS_MCP_READ_KEY` (always read-only). Protects
- * against DNS rebinding (Origin check), brute-force auth (RateLimiter), and
- * logs failed authentication attempts in AuditLog.
+ * Accepts both:
+ *  1. User-bound OAuth 2.1 access tokens & personal connection keys (with real
+ *     Lapis user attribution, role permissions, and approval-workflow checks), and
+ *  2. Optional static `.env` keys (`LAPIS_MCP_KEY` / `LAPIS_MCP_READ_KEY`) for
+ *     scripts and headless tooling.
+ *
+ * On `401 Unauthorized`, advertises RFC 9728 `resource_metadata` so Claude.ai,
+ * ChatGPT, Claude Desktop, and Cursor automatically start the OAuth 2.1 login flow.
  */
-// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods HTTP transport security gates (config flag, origin, key scopes, rate limit, JSON-RPC dispatch).
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods HTTP transport security gates (config flag, origin, OAuth + Bearer auth, rate limit, JSON-RPC dispatch).
 final readonly class McpController
 {
     /** Max failed Bearer auth attempts per IP per 5 minutes. */
@@ -56,9 +61,11 @@ final readonly class McpController
     /** Max authenticated MCP calls per IP per minute. */
     private const int CALL_LIMIT = 120;
 
-    /** Autowired MCP server and security dependencies. */
+    /** Autowired MCP server, OAuth store, and security dependencies. */
+    // @mago-expect lint:excessive-parameter-list autowired CMS services for remote MCP HTTP transport.
     public function __construct(
         private McpServer $server,
+        private McpOAuthStore $oauth,
         private LapisConfig $config,
         private RateLimiter $limiter,
         private AuditLog $audit,
@@ -80,10 +87,10 @@ final readonly class McpController
         }
 
         $ip = self::clientIp($request);
-        $auth = $this->authenticate($request, $ip);
+        $ctx = $this->authenticate($request, $ip);
 
-        if ($auth instanceof Response) {
-            return $auth;
+        if ($ctx instanceof Response) {
+            return $ctx;
         }
 
         $rate = $this->limiter->hit("mcp-call:{$ip}", windowSeconds: 60);
@@ -98,7 +105,6 @@ final readonly class McpController
             return $this->jsonError('Empty JSON-RPC request body.', Status::BAD_REQUEST);
         }
 
-        $ctx = new McpContext(transport: 'http', readOnly: $auth['readOnly'], clientIp: $ip);
         $reply = $this->server->handleMessage($raw, $ctx);
 
         if (null === $reply) {
@@ -136,7 +142,7 @@ final readonly class McpController
         return $this->jsonError('Stateless MCP endpoint has no sessions to delete.', Status::METHOD_NOT_ALLOWED, ['Allow' => 'POST']);
     }
 
-    /** Whether at least one valid (>= 16-char) MCP key is configured in .env. */
+    /** Whether at least one valid (>= 16-char) static MCP key is configured in .env. */
     public static function hasConfiguredKey(): bool
     {
         foreach (['LAPIS_MCP_KEY', 'LAPIS_MCP_READ_KEY'] as $envName) {
@@ -151,29 +157,41 @@ final readonly class McpController
     }
 
     /**
-     * Authenticates the caller via `LAPIS_MCP_KEY` (full unless `mcp: 'read-only'`)
-     * or `LAPIS_MCP_READ_KEY` (always read-only).
-     *
-     * @return array{readOnly: bool}|Response
+     * Authenticates via OAuth 2.1 / personal user token first, then optional static `.env` keys.
      */
-    private function authenticate(Request $request, string $ip): array|Response
+    private function authenticate(Request $request, string $ip): McpContext|Response
     {
-        $configured = self::hasConfiguredKey();
+        $given = ApiKey::given($request);
 
-        if (! $configured) {
-            return $this->jsonError('MCP endpoint is not configured: set LAPIS_MCP_KEY or LAPIS_MCP_READ_KEY (>= 16 chars) in .env.', Status::SERVICE_UNAVAILABLE);
+        if (null !== $given) {
+            $oauthUser = $this->oauth->authenticateToken($given);
+
+            if (null !== $oauthUser) {
+                $readOnly = 'read-only' === $this->config->mcp || McpOAuthStore::SCOPE_READ === $oauthUser['scope'];
+                $role = 'admin' === $oauthUser['role'] ? 'admin' : 'editor';
+
+                return new McpContext(
+                    transport: 'http',
+                    readOnly: $readOnly,
+                    clientIp: $ip,
+                    userId: $oauthUser['user_id'],
+                    userName: $oauthUser['user_name'],
+                    role: $role,
+                    clientName: $oauthUser['client_name'],
+                );
+            }
         }
 
         $fullOk = new ApiKey('LAPIS_MCP_KEY')->accepts($request);
 
         if ($fullOk) {
-            return ['readOnly' => 'read-only' === $this->config->mcp];
+            return new McpContext(transport: 'http', readOnly: 'read-only' === $this->config->mcp, clientIp: $ip, clientName: 'API key');
         }
 
         $readOk = new ApiKey('LAPIS_MCP_READ_KEY')->accepts($request);
 
         if ($readOk) {
-            return ['readOnly' => true];
+            return new McpContext(transport: 'http', readOnly: true, clientIp: $ip, clientName: 'Read-only API key');
         }
 
         $rate = $this->limiter->hit("mcp-auth:{$ip}", self::AUTH_FAIL_WINDOW);
@@ -185,19 +203,19 @@ final readonly class McpController
         $generalOk = new ApiKey()->accepts($request);
 
         if ($generalOk) {
-            return $this->jsonError('This API key does not have MCP permission. Set LAPIS_MCP_KEY or LAPIS_MCP_READ_KEY.', Status::FORBIDDEN);
+            return $this->jsonError('This API key does not have MCP permission. Sign in via OAuth 2.1 or set LAPIS_MCP_KEY.', Status::FORBIDDEN);
         }
-
-        $given = ApiKey::given($request);
 
         if (null !== $given) {
             $this->audit->recordUnauthenticated('mcp.auth_failed', '/_lapis/mcp', ['ip' => $ip]);
         }
 
+        $issuer = McpOAuthController::issuer($this->site, $request);
+
         return $this->jsonError(
-            null === $given ? 'Authentication required.' : 'Invalid MCP API key.',
+            null === $given ? 'Authentication required.' : 'Invalid or expired MCP token.',
             Status::UNAUTHORIZED,
-            ['WWW-Authenticate' => 'Bearer'],
+            ['WWW-Authenticate' => "Bearer resource_metadata=\"{$issuer}/.well-known/oauth-protected-resource\""],
         );
     }
 

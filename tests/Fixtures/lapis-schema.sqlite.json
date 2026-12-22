@@ -484,6 +484,246 @@
             }
         ]
     },
+    "mcp_auth_codes": {
+        "columns": [
+            {
+                "name": "client_id",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "code_challenge",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "code_hash",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "created_at",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "expires_at",
+                "type": "INTEGER",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "INTEGER",
+                "notnull": false,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "redirect_uri",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "resource",
+                "type": "TEXT",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "scope",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "user_id",
+                "type": "INTEGER",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "code_hash"
+                ],
+                "unique": true
+            }
+        ]
+    },
+    "mcp_clients": {
+        "columns": [
+            {
+                "name": "client_id",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "client_name",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "created_at",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "INTEGER",
+                "notnull": false,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "redirect_uris",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "client_id"
+                ],
+                "unique": true
+            }
+        ]
+    },
+    "mcp_tokens": {
+        "columns": [
+            {
+                "name": "access_hash",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "client_id",
+                "type": "TEXT",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "client_name",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "created_at",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "expires_at",
+                "type": "INTEGER",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "INTEGER",
+                "notnull": false,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "last_used_at",
+                "type": "TEXT",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "refresh_expires_at",
+                "type": "INTEGER",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "refresh_hash",
+                "type": "TEXT",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "revoked_at",
+                "type": "TEXT",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "scope",
+                "type": "TEXT",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "user_id",
+                "type": "INTEGER",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "access_hash"
+                ],
+                "unique": true
+            },
+            {
+                "columns": [
+                    "refresh_hash"
+                ],
+                "unique": false
+            },
+            {
+                "columns": [
+                    "user_id"
+                ],
+                "unique": false
+            }
+        ]
+    },
     "not_found": {
         "columns": [
             {

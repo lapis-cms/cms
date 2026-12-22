@@ -58,16 +58,29 @@ final readonly class McpRegistry
     }
 
     /**
-     * Lists all tool schemas for `tools/list`.
+     * All registered tools filtered for the given context (read-only and role abilities).
+     *
+     * @return array<string, McpTool>
+     */
+    public function toolsFor(McpContext $context): array
+    {
+        return array_filter(
+            $this->collect()->tools,
+            static fn (McpTool $tool): bool => (! $context->readOnly || $tool->readOnly) && (null === $tool->ability || $context->can($tool->ability)),
+        );
+    }
+
+    /**
+     * Lists all tool schemas visible to $context for `tools/list`.
      *
      * @return list<array<string, mixed>>
      */
-    public function toolSchemas(bool $readOnly = false): array
+    public function toolSchemasFor(McpContext $context): array
     {
         return array_values(array_map(
             /** @return array<string, mixed> */
             static fn (McpTool $tool): array => $tool->toSchema(),
-            $this->tools($readOnly),
+            $this->toolsFor($context),
         ));
     }
 

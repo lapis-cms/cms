@@ -23,6 +23,7 @@ final readonly class McpTool
      * @param bool $readOnly true when the tool never mutates state (allowed in read-only mode)
      * @param bool $destructive true when the tool deletes or overwrites live data
      * @param bool $idempotent true when repeating the call with identical arguments has the same effect
+     * @param string|null $ability optional Lapis Role ability required (e.g. 'settings', 'redirects', 'log')
      */
     // @mago-expect lint:excessive-parameter-list MCP tool metadata maps 1:1 to MCP ToolAnnotations.
     public function __construct(
@@ -34,6 +35,7 @@ final readonly class McpTool
         public bool $readOnly = true,
         public bool $destructive = false,
         public bool $idempotent = false,
+        public ?string $ability = null,
     ) {}
 
     /**

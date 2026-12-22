@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Lapis\Console;
 
+use Lapis\Database\Db;
 use Lapis\Mail\MailStatus;
 use Lapis\Mcp\McpContext;
+use Lapis\Mcp\McpOAuthStore;
 use Lapis\Mcp\McpServer;
 use Lapis\Paths;
 use Tempest\Console\Console;
@@ -19,6 +21,7 @@ use function is_file;
 use function json_encode;
 use function random_bytes;
 use function rtrim;
+use function trim;
 
 use const JSON_PRETTY_PRINT;
 use const JSON_UNESCAPED_SLASHES;
@@ -34,9 +37,12 @@ use const STDOUT;
  */
 final readonly class McpCommands
 {
-    /** Autowired MCP server, console, paths, and site base URL. */
+    /** Autowired MCP server, OAuth store, database, console, paths, and site base URL. */
+    // @mago-expect lint:excessive-parameter-list autowired services for MCP CLI commands.
     public function __construct(
         private McpServer $server,
+        private McpOAuthStore $oauth,
+        private Db $db,
         private Console $console,
         private Paths $paths,
         private MailStatus $site,
@@ -55,6 +61,25 @@ final readonly class McpCommands
         ini_set('display_errors', value: '0');
 
         $this->server->serve(STDIN, STDOUT, new McpContext(transport: 'stdio', readOnly: $readOnly));
+
+        return ExitCode::SUCCESS;
+    }
+
+    /** Revokes all connected AI assistant OAuth tokens and personal MCP keys for a user. */
+    #[ConsoleCommand(name: 'mcp:revoke', description: 'Revokes all connected AI assistant (MCP) tokens for a user by e-mail')]
+    public function revoke(string $email): ExitCode
+    {
+        /** @var array{id: int|string, email: string}|null $row */
+        $row = $this->db->first('SELECT id, email FROM users WHERE LOWER(email) = LOWER(?)', [trim($email)]);
+
+        if (null === $row) {
+            $this->console->error("No user found with e-mail '{$email}'.");
+
+            return ExitCode::ERROR;
+        }
+
+        $count = $this->oauth->revokeAllForUser((int) $row['id']);
+        $this->console->success("Revoked {$count} MCP token(s) for {$row['email']}.");
 
         return ExitCode::SUCCESS;
     }

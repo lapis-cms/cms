@@ -189,10 +189,11 @@ final readonly class Doctor
 
         if (false !== $this->config->mcp) {
             $mode = 'read-only' === $this->config->mcp ? 'read-only' : 'full';
-            $hasKey = McpController::hasConfiguredKey();
-            $checks[] = $hasKey
-                ? ['ok', 'MCP', "enabled ({$mode}) at /_lapis/mcp"]
-                : [$notProduction, 'MCP', 'enabled in lapis.config.php, but LAPIS_MCP_KEY / LAPIS_MCP_READ_KEY is missing or < 16 chars – ./lapis mcp:key'];
+            $hasStatic = McpController::hasConfiguredKey();
+            $authInfo = $hasStatic ? 'OAuth 2.1 + static key' : 'OAuth 2.1';
+            $checks[] = $production && ! str_starts_with($base, 'https://')
+                ? ['fail', 'MCP', "enabled ({$mode}) at /_lapis/mcp – OAuth 2.1 requires an https:// BASE_URI in production"]
+                : ['ok', 'MCP', "enabled ({$mode}, {$authInfo}) at /_lapis/mcp"];
         }
 
         return $checks;

@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Lapis\Audit\AuditLog;
+use Lapis\Auth\Auth;
+use Lapis\Auth\Role;
 use Lapis\Console\Doctor;
 use Lapis\Content\BlockRepository;
 use Lapis\Content\PageRepository;
@@ -10,6 +12,7 @@ use Lapis\Events\McpRegistering;
 use Lapis\Lapis;
 use Lapis\LapisConfig;
 use Lapis\Mcp\McpContext;
+use Lapis\Mcp\McpOAuthStore;
 use Lapis\Mcp\McpPrompt;
 use Lapis\Mcp\McpResource;
 use Lapis\Mcp\McpServer;
@@ -256,12 +259,30 @@ it('lets plugins and site code register custom MCP tools, resources, and prompts
         ->toBe('Hello custom');
 });
 
-it('disables remote HTTP /_lapis/mcp by default and fails closed without a key', function () {
+it('disables remote HTTP /_lapis/mcp and OAuth discovery by default, and advertises OAuth on 401 when enabled', function () {
     $this->http->post('/_lapis/mcp', body: ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'])->assertStatus(Status::NOT_FOUND);
     $this->visit('/_lapis/mcp')->assertStatus(Status::NOT_FOUND);
+    $this->visit('/.well-known/oauth-protected-resource')->assertStatus(Status::NOT_FOUND);
+    $this->visit('/.well-known/oauth-authorization-server')->assertStatus(Status::NOT_FOUND);
 
+    // Enabled in config without any static .env key: advertises OAuth 2.1 discovery on 401.
     $this->container->get(LapisConfig::class)->mcp = true;
-    $this->http->post('/_lapis/mcp', body: ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'])->assertStatus(Status::SERVICE_UNAVAILABLE);
+    putenv('BASE_URI=https://demo.example.com');
+    $unauth = $this->http->post('/_lapis/mcp', body: ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'])->assertStatus(Status::UNAUTHORIZED);
+    $this->assertHeaderContains($unauth, 'WWW-Authenticate', 'resource_metadata="https://demo.example.com/.well-known/oauth-protected-resource"');
+
+    $pr = $this->visit('/.well-known/oauth-protected-resource')->assertOk()->body;
+    $as = $this->visit('/.well-known/oauth-authorization-server')->assertOk()->body;
+    expect($pr['resource'])
+        ->toBe('https://demo.example.com/_lapis/mcp')
+        ->and($as['authorization_endpoint'])
+        ->toBe('https://demo.example.com/_lapis/oauth/authorize')
+        ->and($as['token_endpoint'])
+        ->toBe('https://demo.example.com/_lapis/oauth/token')
+        ->and($as['registration_endpoint'])
+        ->toBe('https://demo.example.com/_lapis/oauth/register')
+        ->and($as['code_challenge_methods_supported'])
+        ->toBe(['S256']);
 });
 
 it('serves remote Streamable HTTP MCP with Bearer auth, read-only key scoping, origin guard, and 202 notifications', function () {
@@ -355,23 +376,197 @@ it('serves remote Streamable HTTP MCP with Bearer auth, read-only key scoping, o
     expect(json_decode((string) $forcedRo->body, associative: true, flags: JSON_THROW_ON_ERROR)['result']['isError'])->toBeTrue();
 });
 
-it('reports MCP status in Doctor and provides mcp:key and mcp:config console commands', function () {
+it('reports MCP status in Doctor and provides mcp:key, mcp:config, and mcp:revoke console commands', function () {
     $this->container->get(LapisConfig::class)->mcp = true;
+    putenv('BASE_URI=https://demo.example.com');
 
-    $checksMissing = array_values(array_filter(
-        $this->container->get(Doctor::class)->checks(),
-        static fn (array $c): bool => 'MCP' === $c[1],
-    ));
-    expect($checksMissing)->toHaveCount(1)->and($checksMissing[0][0])->toBe('warn');
-
-    putenv('LAPIS_MCP_KEY=lapis_mcp_doctor_key_1234567890');
     $checksOk = array_values(array_filter(
         $this->container->get(Doctor::class)->checks(),
         static fn (array $c): bool => 'MCP' === $c[1],
     ));
-    expect($checksOk)->toHaveCount(1)->and($checksOk[0][0])->toBe('ok');
+    expect($checksOk)->toHaveCount(1)->and($checksOk[0][0])->toBe('ok')->and($checksOk[0][2])->toContain('OAuth 2.1');
 
     $this->console->call('mcp:key')->assertSuccess()->assertContains('LAPIS_MCP_KEY=lapis_mcp_');
     $this->console->call('mcp:config')->assertSuccess()->assertContains('"command": "php"')->assertContains('"mcp"');
     $this->console->call('mcp:config --remote')->assertSuccess()->assertContains('/_lapis/mcp')->assertContains('Bearer ${LAPIS_MCP_KEY}');
+});
+
+it('completes OAuth 2.1 dynamic registration, PKCE login, consent, and token exchange', function () {
+    $this->container->get(LapisConfig::class)->mcp = true;
+    putenv('BASE_URI=https://bakery.example.com');
+
+    $this->http->post('/_lapis/oauth/register', body: ['client_name' => 'Bad', 'redirect_uris' => ['http://evil.example.com/cb']])->assertStatus(Status::BAD_REQUEST);
+
+    $client = $this->http
+        ->post('/_lapis/oauth/register', body: [
+            'client_name' => 'Claude',
+            'redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'],
+        ])
+        ->assertStatus(Status::CREATED)
+        ->body;
+    expect($client['client_id'])->toStartWith('lapis_cli_');
+
+    $verifier = 'verifier_abcdefghijklmnopqrstuvwxyz0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, binary: true)), from: '+/', to: '-_'), characters: '=');
+    $authQuery = [
+        'response_type' => 'code',
+        'client_id' => $client['client_id'],
+        'redirect_uri' => 'https://claude.ai/api/mcp/auth_callback',
+        'code_challenge' => $challenge,
+        'code_challenge_method' => 'S256',
+        'scope' => 'mcp:full',
+        'state' => 'xyz123',
+    ];
+
+    $loginRedirect = $this->visit('/_lapis/oauth/authorize', $authQuery)->assertStatus(Status::FOUND);
+    $this->assertHeaderContains($loginRedirect, 'Location', '/_lapis/login?redirect=');
+
+    $this->actingAsEditor('editor@bakery.example.com', Role::Editor);
+    $consent = $this->visit('/_lapis/oauth/authorize', $authQuery)->assertOk();
+    expect((string) $consent->body)->toContain('Claude')->toContain('editor@bakery.example.com');
+
+    $csrf = $this->container->get(Auth::class)->token();
+    $allowed = $this->http->post('/_lapis/oauth/authorize', body: [...$authQuery, 'csrf' => $csrf, 'decision' => 'allow'])->assertStatus(Status::FOUND);
+    $location = (string) ($allowed->headers['Location']->values[0] ?? $allowed->headers['location']->values[0] ?? '');
+    parse_str((string) parse_url($location, PHP_URL_QUERY), $cbParams);
+    expect($cbParams['state'] ?? '')
+        ->toBe('xyz123')
+        ->and($cbParams['code'] ?? '')
+        ->toStartWith('lapis_code_');
+
+    $tokens = $this->http
+        ->post('/_lapis/oauth/token', body: [
+            'grant_type' => 'authorization_code',
+            'client_id' => $client['client_id'],
+            'redirect_uri' => 'https://claude.ai/api/mcp/auth_callback',
+            'code' => $cbParams['code'],
+            'code_verifier' => $verifier,
+        ])
+        ->assertOk()
+        ->body;
+    expect($tokens['access_token'])->toStartWith('lapis_at_')->and($tokens['refresh_token'])->toStartWith('lapis_rt_');
+});
+
+it('enforces user roles, real AuditLog attribution, and approval workflow for OAuth MCP calls', function () {
+    $config = $this->container->get(LapisConfig::class);
+    $config->mcp = true;
+    $config->requireApproval = true;
+
+    $this->actingAsEditor('editor@bakery.example.com', Role::Editor);
+    $editor = $this->container->get(Auth::class)->user();
+    $issued = $this->container->get(McpOAuthStore::class)->createPersonalToken($editor['id'], 'Claude', McpOAuthStore::SCOPE_FULL);
+    $authHeader = ['Authorization' => "Bearer {$issued['token']}"];
+
+    $draftRes = $this->http
+        ->post(
+            '/_lapis/mcp',
+            body: [
+                'jsonrpc' => '2.0',
+                'id' => 1,
+                'method' => 'tools/call',
+                'params' => ['name' => 'page_create', 'arguments' => ['path' => 'client-draft', 'title' => 'Client Draft']],
+            ],
+            headers: $authHeader,
+        )
+        ->assertOk();
+    expect(json_decode((string) $draftRes->body, associative: true, flags: JSON_THROW_ON_ERROR)['result']['isError'])->toBeFalse();
+    expect($this->container->get(AuditLog::class)->list(action: 'mcp.page_create')['items'][0]['user_id'])->toBe($editor['id']);
+
+    $adminBlocked = $this->http
+        ->post('/_lapis/mcp', body: ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => ['name' => 'audit_log', 'arguments' => []]], headers: $authHeader)
+        ->assertOk();
+    expect(json_decode((string) $adminBlocked->body, associative: true, flags: JSON_THROW_ON_ERROR)['result']['isError'])->toBeTrue();
+
+    $pubBlocked = $this->http
+        ->post('/_lapis/mcp', body: ['jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/call', 'params' => ['name' => 'block_publish', 'arguments' => []]], headers: $authHeader)
+        ->assertOk();
+    expect(json_decode((string) $pubBlocked->body, associative: true, flags: JSON_THROW_ON_ERROR)['result']['content'][0]['text'])->toContain('Approval workflow');
+});
+
+it('rotates OAuth refresh tokens and revokes connected AI assistants via CLI', function () {
+    $this->container->get(LapisConfig::class)->mcp = true;
+    $this->actingAsEditor('rotator@bakery.example.com', Role::Admin);
+    $user = $this->container->get(Auth::class)->user();
+
+    $store = $this->container->get(McpOAuthStore::class);
+    $client = $store->registerClient('ChatGPT', ['https://chatgpt.com/connector_platform_oauth_redirect']);
+    $verifier = 'refresh_verifier_abcdefghijklmnopqrstuvwxyz0123456789_ABCDEFGHIJ';
+    $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, binary: true)), from: '+/', to: '-_'), characters: '=');
+    $code = $store->issueAuthCode($client['client_id'], $user['id'], 'https://chatgpt.com/connector_platform_oauth_redirect', $challenge, McpOAuthStore::SCOPE_FULL);
+    $tokens = $store->exchangeCode($code, $client['client_id'], 'https://chatgpt.com/connector_platform_oauth_redirect', $verifier);
+
+    $refreshed = $this->http
+        ->post('/_lapis/oauth/token', body: [
+            'grant_type' => 'refresh_token',
+            'client_id' => $client['client_id'],
+            'refresh_token' => $tokens['refresh_token'],
+        ])
+        ->assertOk()
+        ->body;
+    expect($refreshed['access_token'])->not->toBe($tokens['access_token']);
+
+    $this->http
+        ->post(
+            '/_lapis/mcp',
+            body: ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'],
+            headers: [
+                'Authorization' => "Bearer {$tokens['access_token']}",
+            ],
+        )
+        ->assertStatus(Status::UNAUTHORIZED);
+
+    $this->console->call('mcp:revoke rotator@bakery.example.com')->assertSuccess()->assertContains('Revoked 1');
+    $this->http
+        ->post(
+            '/_lapis/mcp',
+            body: ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'ping'],
+            headers: [
+                'Authorization' => "Bearer {$refreshed['access_token']}",
+            ],
+        )
+        ->assertStatus(Status::UNAUTHORIZED);
+});
+
+it('manages personal MCP keys and connected AI assistants via the Account panel API', function () {
+    $this->container->get(LapisConfig::class)->mcp = true;
+    $this->actingAsEditor();
+    $token = $this->container->get(Auth::class)->token();
+
+    $created = $this->http
+        ->post(
+            '/_lapis/api/mcp/tokens',
+            body: [
+                'name' => 'My Claude Desktop',
+                'read_only' => true,
+            ],
+            headers: ['X-Lapis-Token' => $token],
+        )
+        ->assertStatus(Status::CREATED)
+        ->body;
+
+    expect($created['token'])->toStartWith('lapis_pat_')->and($created['scope'])->toBe(McpOAuthStore::SCOPE_READ);
+
+    $this->http
+        ->post(
+            '/_lapis/mcp',
+            body: ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'],
+            headers: [
+                'Authorization' => "Bearer {$created['token']}",
+            ],
+        )
+        ->assertOk();
+
+    $list = $this->visit('/_lapis/api/mcp/tokens')->assertOk()->body;
+    expect($list['enabled'])->toBeTrue()->and($list['tokens'])->toHaveCount(1);
+
+    $this->http->post('/_lapis/api/mcp/tokens/revoke', body: ['id' => $created['id']], headers: ['X-Lapis-Token' => $token])->assertOk();
+    $this->http
+        ->post(
+            '/_lapis/mcp',
+            body: ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'ping'],
+            headers: [
+                'Authorization' => "Bearer {$created['token']}",
+            ],
+        )
+        ->assertStatus(Status::UNAUTHORIZED);
 });

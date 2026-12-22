@@ -92,6 +92,7 @@ final readonly class SeoMediaTools
                 handler: $this->addRedirect(...),
                 readOnly: false,
                 idempotent: true,
+                ability: 'redirects',
             ),
             new McpTool(
                 name: 'media_list',
@@ -204,7 +205,7 @@ final readonly class SeoMediaTools
         }
 
         $this->cache->flush();
-        $this->audit->record('mcp.redirect_add', "{$from} -> {$to}", detail: $ctx->auditDetail(['from' => $from, 'to' => $to, 'status' => $status]));
+        $this->audit->record('mcp.redirect_add', "{$from} -> {$to}", detail: $ctx->auditDetail(['from' => $from, 'to' => $to, 'status' => $status]), userId: $ctx->userId);
 
         return ['from' => $from, 'to' => $to, 'status' => $status];
     }

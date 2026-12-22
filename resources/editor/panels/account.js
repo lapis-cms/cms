@@ -117,12 +117,88 @@ export function accountPanel() {
         password.focus();
     };
 
-    const overview = (status) => {
+    const mcpSection = (mcp) => {
+        if (!mcp || !mcp.enabled) return null;
+        const wrap = h('div', { class: 'lp-account-mcp', style: 'margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--lp-border, #e5e7eb);' });
+        const urlInput = h('input', { class: 'lp-input lp-mono', value: mcp.endpoint, readonly: true });
+
+        const list = h('div', { class: 'lp-mcp-list' });
+        const renderTokens = (tokens) => {
+            if (!tokens.length) {
+                list.replaceChildren(h('p', { class: 'lp-help' }, t('lapis.editor.mcp_none')));
+                return;
+            }
+            list.replaceChildren(...tokens.map((tok) => {
+                const scopeLabel = tok.scope === 'mcp:read' ? t('lapis.editor.mcp_scope_read') : t('lapis.editor.mcp_scope_full');
+                const usedLabel = tok.last_used_at ? t('lapis.editor.mcp_last_used', { at: tok.last_used_at }) : t('lapis.editor.mcp_never_used');
+                return h('div', { class: 'lp-row-item', style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--lp-border,#eee);' },
+                    h('div', {},
+                        h('strong', {}, tok.client_name),
+                        ' ',
+                        h('span', { class: 'lp-badge' }, scopeLabel),
+                        h('div', { class: 'lp-help', style: 'margin:2px 0 0;font-size:.82rem;' }, usedLabel),
+                    ),
+                    h('button', { class: 'lp-btn lp-btn-danger lp-btn-sm', type: 'button', onclick: async () => {
+                        try {
+                            await api('mcp/tokens/revoke', { id: tok.id });
+                            toast(t('lapis.editor.mcp_disconnected'));
+                            load();
+                        } catch (err) { toast(err.message, 'error'); }
+                    } }, t('lapis.editor.mcp_disconnect')),
+                );
+            }));
+        };
+        renderTokens(mcp.tokens || []);
+
+        const keyReveal = h('div', { hidden: true, style: 'margin-top:8px;' });
+        const nameInput = h('input', { class: 'lp-input', type: 'text', placeholder: 'Claude Desktop' });
+        const roCheck = h('input', { type: 'checkbox', checked: mcp.mode === 'read-only', disabled: mcp.mode === 'read-only' });
+        const keyForm = h('form', { style: 'margin-top:10px;', onsubmit: async (e) => {
+            e.preventDefault();
+            try {
+                const res = await api('mcp/tokens', { name: nameInput.value, read_only: roCheck.checked });
+                nameInput.value = '';
+                const tokField = h('input', { class: 'lp-input lp-mono', value: res.token, readonly: true });
+                keyReveal.hidden = false;
+                keyReveal.replaceChildren(
+                    h('p', { class: 'lp-callout' }, t('lapis.editor.mcp_key_created_help')),
+                    tokField,
+                    h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', type: 'button', style: 'margin-top:6px;', onclick: () => copy(res.token, tokField) }, t('lapis.editor.copy')),
+                );
+                const fresh = await api('mcp/tokens');
+                renderTokens(fresh.tokens || []);
+            } catch (err) { toast(err.message, 'error'); }
+        } },
+            field(t('lapis.editor.mcp_key_name_label'), nameInput),
+            h('label', { class: 'lp-check' }, roCheck, t('lapis.editor.mcp_key_read_only')),
+            h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', type: 'submit', style: 'margin-top:6px;' }, t('lapis.editor.mcp_create_key')),
+        );
+
+        wrap.append(
+            h('h3', { class: 'lp-account-step' }, t('lapis.editor.mcp_heading')),
+            h('p', { class: 'lp-help' }, t('lapis.editor.mcp_intro')),
+            field(t('lapis.editor.mcp_url_label'), urlInput),
+            h('div', { class: 'lp-account-actions', style: 'margin-bottom:12px;' },
+                h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', type: 'button', onclick: () => copy(mcp.endpoint, urlInput) }, t('lapis.editor.copy')),
+            ),
+            list,
+            h('details', { style: 'margin-top:10px;' },
+                h('summary', {}, t('lapis.editor.mcp_create_key')),
+                keyForm,
+                keyReveal,
+            ),
+        );
+        return wrap;
+    };
+
+    const overview = (status, mcp) => {
         const heading = h('h3', { class: 'lp-account-step' }, t('lapis.editor.two_factor'));
+        const extra = mcpSection(mcp);
+        const tail = extra ? [extra] : [];
 
         if (!status.enabled) {
             show(heading, h('p', { class: 'lp-callout' }, t('lapis.editor.two_factor_is_off')), h('p', { class: 'lp-help' }, t('lapis.editor.two_factor_intro')),
-                h('div', { class: 'lp-account-actions' }, h('button', { class: 'lp-btn lp-btn-primary', type: 'button', onclick: setup }, t('lapis.editor.two_factor_set_up'))));
+                h('div', { class: 'lp-account-actions' }, h('button', { class: 'lp-btn lp-btn-primary', type: 'button', onclick: setup }, t('lapis.editor.two_factor_set_up'))), ...tail);
             return;
         }
 
@@ -139,11 +215,14 @@ export function accountPanel() {
                     done: () => { toast(t('lapis.editor.two_factor_disabled')); load(); },
                 }) }, t('lapis.editor.two_factor_turn_off')),
             ),
+            ...tail,
         );
     };
 
     function load() {
-        api('2fa').then(overview).catch((e) => toast(e.message, 'error'));
+        Promise.all([api('2fa'), api('mcp/tokens').catch(() => null)])
+            .then(([status, mcp]) => overview(status, mcp))
+            .catch((e) => toast(e.message, 'error'));
     }
 
     body.append(h('p', { class: 'lp-empty' }, t('lapis.editor.loading')));

@@ -333,13 +333,23 @@ final readonly class ContentTools
         $description = McpArgs::optionalString($args, 'description') ?? '';
         $locale = McpArgs::optionalString($args, 'locale');
 
+        if ('published' === $status && $this->config->requireApproval && $ctx->isEditor()) {
+            throw McpException::tool('Approval workflow is enabled: editors must create pages in draft status for admin review.');
+        }
+
         try {
             $page = $this->pages->create($path, $title, $type, $status, $description, locale: $locale);
         } catch (Throwable $e) {
             throw McpException::tool($e->getMessage());
         }
 
-        $this->audit->record('mcp.page_create', $page->title, $page->url(), $ctx->auditDetail(['page_id' => $page->id, 'locale' => $page->locale, 'status' => $page->status]));
+        $this->audit->record(
+            'mcp.page_create',
+            $page->title,
+            $page->url(),
+            $ctx->auditDetail(['page_id' => $page->id, 'locale' => $page->locale, 'status' => $page->status]),
+            $ctx->userId,
+        );
 
         return ['page' => self::serializePage($page), 'scope' => $page->scope()];
     }
@@ -358,6 +368,10 @@ final readonly class ContentTools
             throw McpException::tool("Argument 'changes' must contain at least one valid field (title, description, path, status, type, meta, sort, unpublish_at).");
         }
 
+        if ('published' === ($typed['status'] ?? null) && $this->config->requireApproval && $ctx->isEditor()) {
+            throw McpException::tool('Approval workflow is enabled: editors cannot publish pages directly without admin approval.');
+        }
+
         try {
             $updated = $this->pages->update($page, $typed);
         } catch (Throwable $e) {
@@ -365,7 +379,7 @@ final readonly class ContentTools
         }
 
         $this->cache->flush();
-        $this->audit->record('mcp.page_update', $updated->title, $updated->url(), $ctx->auditDetail(['page_id' => $updated->id, 'fields' => array_keys($typed)]));
+        $this->audit->record('mcp.page_update', $updated->title, $updated->url(), $ctx->auditDetail(['page_id' => $updated->id, 'fields' => array_keys($typed)]), $ctx->userId);
 
         return ['page' => self::serializePage($updated), 'scope' => $updated->scope()];
     }
@@ -401,6 +415,7 @@ final readonly class ContentTools
             $created->title,
             $created->url(),
             $ctx->auditDetail(['source_id' => $source->id, 'target_id' => $created->id, 'target_locale' => $targetLocale]),
+            $ctx->userId,
         );
 
         return ['page' => self::serializePage($created), 'scope' => $created->scope()];
@@ -416,13 +431,13 @@ final readonly class ContentTools
         $page = $this->resolvePage($args);
 
         try {
-            $trashed = $this->pages->trash($page);
+            $trashed = $this->pages->trash($page, deletedBy: $ctx->userId);
         } catch (Throwable $e) {
             throw McpException::tool($e->getMessage());
         }
 
         $this->cache->flush();
-        $this->audit->record('mcp.page_trash', $trashed->title, $trashed->url(), $ctx->auditDetail(['page_id' => $trashed->id]));
+        $this->audit->record('mcp.page_trash', $trashed->title, $trashed->url(), $ctx->auditDetail(['page_id' => $trashed->id]), $ctx->userId);
 
         return ['page' => self::serializePage($trashed)];
     }
@@ -442,7 +457,7 @@ final readonly class ContentTools
             throw McpException::tool($e->getMessage());
         }
 
-        $this->audit->record('mcp.page_restore', $restored->title, $restored->url(), $ctx->auditDetail(['page_id' => $restored->id]));
+        $this->audit->record('mcp.page_restore', $restored->title, $restored->url(), $ctx->auditDetail(['page_id' => $restored->id]), $ctx->userId);
 
         return ['page' => self::serializePage($restored)];
     }
@@ -463,12 +478,17 @@ final readonly class ContentTools
         }
 
         try {
-            $version = $this->blocks->saveDraft($scope, $name, $type, $args['value']);
+            $version = $this->blocks->saveDraft($scope, $name, $type, $args['value'], $ctx->userId);
         } catch (Throwable $e) {
             throw McpException::tool($e->getMessage());
         }
 
-        $this->audit->record('mcp.block_save_draft', "{$scope} / {$name}", detail: $ctx->auditDetail(['scope' => $scope, 'name' => $name, 'type' => $type, 'version' => $version]));
+        $this->audit->record(
+            'mcp.block_save_draft',
+            "{$scope} / {$name}",
+            detail: $ctx->auditDetail(['scope' => $scope, 'name' => $name, 'type' => $type, 'version' => $version]),
+            userId: $ctx->userId,
+        );
 
         return ['scope' => $scope, 'name' => $name, 'type' => $type, 'version' => $version, 'draft' => true];
     }
@@ -480,11 +500,15 @@ final readonly class ContentTools
      */
     private function publishBlocks(array $args, McpContext $ctx): array
     {
+        if ($this->config->requireApproval && $ctx->isEditor()) {
+            throw McpException::tool('Approval workflow is enabled: drafts are saved and must be approved by an administrator before publishing.');
+        }
+
         $scopes = McpArgs::stringList($args, 'scopes');
         $targetScopes = [] === $scopes ? null : $scopes;
-        $published = $this->blocks->publish($targetScopes);
+        $published = $this->blocks->publish($targetScopes, $ctx->userId);
         $this->cache->flush();
-        $this->audit->record('mcp.block_publish', "{$published} block(s)", detail: $ctx->auditDetail(['scopes' => $targetScopes, 'count' => $published]));
+        $this->audit->record('mcp.block_publish', "{$published} block(s)", detail: $ctx->auditDetail(['scopes' => $targetScopes, 'count' => $published]), userId: $ctx->userId);
 
         return ['published' => $published, 'scopes' => $targetScopes ?? 'all'];
     }

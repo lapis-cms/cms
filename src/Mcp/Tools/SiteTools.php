@@ -74,6 +74,7 @@ final readonly class SiteTools
                 handler: $this->doctorReport(...),
                 readOnly: true,
                 idempotent: true,
+                ability: 'settings',
             ),
             new McpTool(
                 name: 'site_settings',
@@ -97,6 +98,7 @@ final readonly class SiteTools
                 handler: $this->saveSettings(...),
                 readOnly: false,
                 idempotent: true,
+                ability: 'settings',
             ),
             new McpTool(
                 name: 'cache_flush',
@@ -112,6 +114,7 @@ final readonly class SiteTools
                 handler: $this->flushCache(...),
                 readOnly: false,
                 idempotent: true,
+                ability: 'settings',
             ),
             new McpTool(
                 name: 'audit_log',
@@ -124,6 +127,7 @@ final readonly class SiteTools
                 handler: $this->listAuditLog(...),
                 readOnly: true,
                 idempotent: true,
+                ability: 'log',
             ),
         ];
     }
@@ -237,7 +241,7 @@ final readonly class SiteTools
 
         $this->cache->flush();
         $keys = array_keys($values);
-        $this->audit->record('mcp.settings_save', implode(', ', $keys), detail: $ctx->auditDetail(['keys' => $keys, 'locale' => $locale]));
+        $this->audit->record('mcp.settings_save', implode(', ', $keys), detail: $ctx->auditDetail(['keys' => $keys, 'locale' => $locale]), userId: $ctx->userId);
 
         return ['saved' => $keys, 'locale' => $locale ?? $this->config->locale];
     }
@@ -253,13 +257,13 @@ final readonly class SiteTools
 
         if ([] === $tags) {
             $this->cache->flush();
-            $this->audit->record('mcp.cache_flush', 'all', detail: $ctx->auditDetail());
+            $this->audit->record('mcp.cache_flush', 'all', detail: $ctx->auditDetail(), userId: $ctx->userId);
 
             return ['flushed' => 'all'];
         }
 
         $this->cache->invalidateTag(...$tags);
-        $this->audit->record('mcp.cache_flush', implode(', ', $tags), detail: $ctx->auditDetail(['tags' => $tags, 'count' => count($tags)]));
+        $this->audit->record('mcp.cache_flush', implode(', ', $tags), detail: $ctx->auditDetail(['tags' => $tags, 'count' => count($tags)]), userId: $ctx->userId);
 
         return ['flushed' => 'tags', 'tags' => $tags];
     }
