@@ -18,6 +18,9 @@ use Lapis\Events\PageTrashed;
 use Lapis\Events\PageUpdated;
 use Lapis\Events\PasswordResetCompleted;
 use Lapis\Events\PasswordResetRequested;
+use Lapis\Events\ReviewApproved;
+use Lapis\Events\ReviewRejected;
+use Lapis\Events\ReviewSubmitted;
 use Lapis\Events\SettingsSaved;
 use Lapis\Events\SignedIn;
 use Lapis\Events\SignedOut;
@@ -70,6 +73,36 @@ final readonly class AuditLogger
     {
         [$subject, $url] = $this->pages($event->scopes);
         $this->log->record('discarded', $subject, $url, ['blocks' => $event->count, 'scopes' => $event->scopes], $event->userId);
+    }
+
+    /** A review request submitted by an editor. */
+    #[EventHandler]
+    public function reviewSubmitted(ReviewSubmitted $event): void
+    {
+        [$subject, $url] = $this->page($event->scope);
+        $detail = array_filter(['scope' => $event->scope, 'note' => $event->note], static fn (string $v): bool => '' !== $v);
+        $this->log->record('review.submitted', $subject ?? $event->scope, $url, $detail, $event->submittedBy);
+    }
+
+    /** A review request approved by an admin. */
+    #[EventHandler]
+    public function reviewApproved(ReviewApproved $event): void
+    {
+        [$subject, $url] = $this->page($event->scope);
+        $detail = array_filter(
+            ['scope' => $event->scope, 'note' => $event->note, 'published' => $event->published],
+            static fn (int|string $v): bool => '' !== $v,
+        );
+        $this->log->record('review.approved', $subject ?? $event->scope, $url, $detail, $event->reviewedBy);
+    }
+
+    /** Changes requested on a review request by an admin. */
+    #[EventHandler]
+    public function reviewRejected(ReviewRejected $event): void
+    {
+        [$subject, $url] = $this->page($event->scope);
+        $detail = array_filter(['scope' => $event->scope, 'note' => $event->note], static fn (string $v): bool => '' !== $v);
+        $this->log->record('review.rejected', $subject ?? $event->scope, $url, $detail, $event->reviewedBy);
     }
 
     /** A new page, with its type. */

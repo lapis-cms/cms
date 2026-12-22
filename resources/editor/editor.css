@@ -2047,3 +2047,89 @@ button { cursor: pointer; }
 .lp-crop-w { left: 0; top: 50%; cursor: ew-resize; }
 .lp-crop-locked :is(.lp-crop-n, .lp-crop-e, .lp-crop-s, .lp-crop-w) { display: none; }
 @media (pointer: coarse) { .lp-crop-handle { width: 24px; height: 24px; margin: -12px; } }
+
+/* ---------- Editorial approval workflow ---------- */
+
+.lp-badge-review {
+    background: rgb(245 158 11 / .16);
+    color: #92400e;
+    border: 1px solid rgb(245 158 11 / .35);
+    cursor: pointer;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.lp-bar .lp-badge-review {
+    background: rgb(251 191 36 / .2);
+    color: #fde68a;
+    border-color: rgb(251 191 36 / .4);
+}
+
+.lp-review-popover { width: 320px; }
+
+.lp-review-popover .lp-help { margin: -4px 0 0; }
+
+.lp-reviews-section {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--lp-line);
+}
+
+.lp-reviews-heading {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.lp-review-card {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--lp-sheet-2);
+    border: 1px solid var(--lp-line);
+}
+
+.lp-review-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.lp-review-note {
+    margin: 0;
+    padding: 6px 10px;
+    border-left: 3px solid var(--lp-lapis-ink, var(--lp-lapis));
+    background: var(--lp-sheet);
+    border-radius: 0 6px 6px 0;
+    font-size: 13px;
+}
+
+.lp-review-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.lp-review-actions .lp-input { flex: 1 1 160px; height: 32px; font-size: 13px; }
+
+.lp-review-feedback {
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgb(245 158 11 / .12);
+    border: 1px solid rgb(245 158 11 / .35);
+    color: var(--lp-ink);
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+
+.lp-review-feedback p { margin: 4px 0 0; }

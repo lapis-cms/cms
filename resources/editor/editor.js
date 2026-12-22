@@ -194,6 +194,7 @@ function toggleCollapsed(force) {
     if (collapsed) {
         toggleLangMenu(false);
         toggleMoreMenu(false);
+        toggleReviewPopover(false);
         closePanel();
     }
     renderBar();
@@ -211,6 +212,83 @@ async function toggleEditMode() {
 
 let leaving = false;
 let publishing = false;
+let submittingReview = false;
+
+function toggleReviewPopover(force) {
+    const open = force ?? !els.reviewPopover;
+    els.reviewPopover?.remove();
+    els.reviewPopover = null;
+    if (!open || !els.publish) return;
+    toggleLangMenu(false);
+    toggleMoreMenu(false);
+
+    const noteInput = h('textarea', {
+        class: 'lp-textarea',
+        rows: 2,
+        placeholder: t('lapis.editor.submit_for_review_note_placeholder'),
+        'aria-label': t('lapis.editor.submit_for_review_note_placeholder'),
+    });
+    const sendBtn = h('button', {
+        class: 'lp-btn lp-btn-primary lp-btn-sm',
+        type: 'button',
+        onclick: async () => {
+            sendBtn.disabled = true;
+            const ok = await submitForReview(state.page.scope, state.page.id ?? null, noteInput.value);
+            sendBtn.disabled = false;
+            if (ok) toggleReviewPopover(false);
+        },
+    }, t('lapis.editor.submit_for_review'));
+
+    els.reviewPopover = h('div', {
+        class: 'lp-popover lp-review-popover',
+        role: 'dialog',
+        'aria-label': t('lapis.editor.submit_for_review'),
+    },
+        h('strong', {}, t('lapis.editor.submit_for_review')),
+        h('p', { class: 'lp-help' }, t('lapis.editor.submit_for_review_hint')),
+        noteInput,
+        h('div', { class: 'lp-actions' },
+            h('button', { class: 'lp-btn lp-btn-secondary lp-btn-sm', type: 'button', onclick: () => toggleReviewPopover(false) }, t('lapis.editor.cancel')),
+            sendBtn,
+        ),
+    );
+    const rect = els.publish.getBoundingClientRect();
+    els.reviewPopover.style.right = Math.max(innerWidth - rect.right, 8) + 'px';
+    els.reviewPopover.style.bottom = (innerHeight - rect.top + 8) + 'px';
+    ui.append(els.reviewPopover);
+    noteInput.focus();
+}
+
+async function submitForReview(scope, pageId = null, note = '') {
+    if (submittingReview) return false;
+    submittingReview = true;
+    try {
+        await flushAll();
+        const result = await api('reviews/submit', { scope, page_id: pageId, note });
+        state.pendingReviews = result.pendingReviews ?? ((state.pendingReviews ?? 0) + 1);
+        if (scope === state.page.scope) state.currentScopePendingReview = true;
+        updateReviewBadge();
+        toast(t('lapis.editor.review_submitted'));
+        setStatus('');
+        if (getActivePanel() === 'changes') togglePanel('changes', { create: true });
+        return true;
+    } catch (error) {
+        toast(error.message, 'error');
+        return false;
+    } finally {
+        submittingReview = false;
+    }
+}
+
+function updateReviewBadge() {
+    if (!els.reviewBadge) return;
+    const count = state.pendingReviews ?? 0;
+    const show = Boolean(state.requireApproval && (state.currentScopePendingReview || (state.canPublish && count > 0)));
+    els.reviewBadge.hidden = !show;
+    els.reviewBadge.textContent = state.canPublish && count > 0
+        ? `${t('lapis.editor.pending_review')} (${count})`
+        : t('lapis.editor.pending_review');
+}
 
 async function publish(scopes = null) {
     if (publishing) return;
@@ -275,8 +353,19 @@ function renderBar() {
     const page = state.page;
     const collapsed = store.get().collapsed === true;
 
+    const needsApproval = Boolean(state.requireApproval && !state.canPublish);
     els.status = h('span', { class: 'lp-status', 'aria-live': 'polite' });
-    els.publish = h('button', { class: 'lp-btn lp-btn-primary', onclick: () => publish(), title: t('lapis.editor.publish_every_draft_ctrl_shift') }, t('lapis.editor.publish'));
+    els.publish = h('button', {
+        class: 'lp-btn lp-btn-primary',
+        onclick: () => (needsApproval ? toggleReviewPopover() : publish()),
+        title: needsApproval ? t('lapis.editor.submit_for_review_hint') : t('lapis.editor.publish_every_draft_ctrl_shift'),
+    }, needsApproval ? t('lapis.editor.submit_for_review') : t('lapis.editor.publish'));
+    els.reviewBadge = state.requireApproval ? h('button', {
+        class: 'lp-badge lp-badge-review',
+        type: 'button',
+        hidden: true,
+        onclick: () => togglePanel('changes'),
+    }, t('lapis.editor.pending_review')) : null;
     els.discard = h('button', { class: 'lp-btn lp-drafts lp-hide-sm', onclick: () => togglePanel('changes'), title: t('lapis.editor.unpublished_changes') });
     els.brandCount = h('span', { class: 'lp-count', hidden: true });
     els.lang = isMultilingual() ? h('button', {
@@ -314,6 +403,7 @@ function renderBar() {
             h('span', {}, page.url),
         ),
         state.notFound ? null : h('span', { class: 'lp-badge ' + (page.status === 'published' ? 'lp-badge-published' : 'lp-badge-draft') }, page.status === 'published' ? t('lapis.editor.public') : t('lapis.editor.hidden')),
+        els.reviewBadge,
         state.editMode ? presenceBadge() : null,
         els.lang,
         h('span', { class: 'lp-sep lp-hide-sm' }),
@@ -351,6 +441,7 @@ function renderBar() {
     els.bar = bar;
     ui.prepend(bar);
     updatePending(state.pending);
+    updateReviewBadge();
     syncUndo();
     fitBar();
     const active = getActivePanel();
@@ -369,7 +460,7 @@ setPanelLoaders({
     page: () => import('./panels/page.js').then((m) => m.pagePanel),
     pages: () => import('./panels/pages.js').then((m) => m.pagesPanel),
     settings: () => import('./panels/settings.js').then((m) => m.settingsPanel),
-    changes: () => import('./panels/changes.js').then((m) => (opts) => m.changesPanel({ ...opts, onDiscard: discard, onPublish: publish })),
+    changes: () => import('./panels/changes.js').then((m) => (opts) => m.changesPanel({ ...opts, onDiscard: discard, onPublish: publish, onSubmitReview: submitForReview, onReviewsChanged: updateReviewBadge })),
     media: () => import('./panels/media.js').then((m) => m.mediaPanel),
     seo: () => import('./panels/seo.js').then((m) => m.seoPanel),
     submissions: () => import('./panels/submissions.js').then((m) => { m.setSubmissionsBarUpdater(renderBar); return m.submissionsPanel; }),
@@ -380,11 +471,12 @@ setPanelLoaders({
     help: () => import('./panels/help.js').then((m) => m.helpPanel),
 });
 
-addEventListener('resize', debounce(() => { toggleLangMenu(false); toggleMoreMenu(false); fitBar(); }, 150));
+addEventListener('resize', debounce(() => { toggleLangMenu(false); toggleMoreMenu(false); toggleReviewPopover(false); fitBar(); }, 150));
 document.addEventListener('pointerdown', (e) => {
     const path = e.composedPath();
     if (els.moreMenu && !path.includes(els.moreMenu) && !path.includes(els.more)) toggleMoreMenu(false);
     if (els.langMenu && !path.includes(els.langMenu) && !path.includes(els.lang)) toggleLangMenu(false);
+    if (els.reviewPopover && !path.includes(els.reviewPopover) && !path.includes(els.publish)) toggleReviewPopover(false);
 });
 
 renderBar();
@@ -442,7 +534,7 @@ document.addEventListener('keydown', (e) => {
     if (isPreviewOpen()) return;
     const mod = e.ctrlKey || e.metaKey;
 
-    if (mod && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (state.pending > 0) publish(); return; }
+    if (mod && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (state.pending > 0) (state.requireApproval && !state.canPublish ? toggleReviewPopover(true) : publish()); return; }
     if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (els.panel && e.composedPath().includes(els.panel)) return;
@@ -451,6 +543,7 @@ document.addEventListener('keydown', (e) => {
     }
     if (mod && e.key.toLowerCase() === 'e') { e.preventDefault(); toggleEditMode(); return; }
     if (e.key === 'Escape') {
+        if (els.reviewPopover) { toggleReviewPopover(false); els.publish?.focus(); return; }
         if (els.langMenu) { toggleLangMenu(false); els.lang?.focus(); return; }
         if (els.moreMenu) { toggleMoreMenu(false); els.more?.focus(); return; }
         if (getActivePanel()) closePanel();

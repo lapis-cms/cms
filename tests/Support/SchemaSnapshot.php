@@ -42,6 +42,7 @@ final class SchemaSnapshot
         'password_resets',
         'rate_limits',
         'redirects',
+        'review_requests',
         'revisions',
         'schedules',
         'settings',

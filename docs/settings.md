@@ -103,3 +103,4 @@ Every argument of `LapisConfig` is optional and has a default:
 | `captcha` | `null` | Captcha provider for forms ([Forms](forms.md#spam-protection)) |
 | `errorNotifications` | `null` | Error and failed backup alerts (`ErrorNotifications`, `null` reads `.env`, `false` disables them, [Deploying](deploy.md#error-notifications)) |
 | `notifyNewSignInIp` | `true` | Send a security alert e-mail on sign-in from an unseen IP address when e-mail is configured ([Security](security.md#signing-in)) |
+| `requireApproval` | `false` | Require an admin to approve editor drafts before they go live ([The editor and users](editor.md#editorial-approval-workflow)) |
