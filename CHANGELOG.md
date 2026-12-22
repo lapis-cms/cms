@@ -2,9 +2,12 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
-## Unreleased
+## 1.3.0 – 2026-12-22
 
-- Built-in Model Context Protocol (MCP) server (`2025-03-26` / `2024-11-05`) with zero external dependencies, supporting both local stdio (`./lapis mcp [--read-only]`, `./lapis mcp:config [--remote] [--write]`, `./lapis mcp:key`, `./lapis mcp:revoke <email>`) and opt-in online Streamable HTTP (`POST /_lapis/mcp`, configured via `mcp: true | 'read-only'` in `lapis.config.php`). Online MCP includes full **OAuth 2.1 + PKCE (S256) + Dynamic Client Registration** (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/_lapis/oauth/*`) so non-technical clients connect Claude.ai / ChatGPT / Claude Desktop with their own Lapis login (including 2FA, role permissions, approval-workflow checks, real user attribution in Audit Log, and one-click disconnect or personal keys in the editor's Account panel; schema step 19), alongside optional static `.env` keys (`LAPIS_MCP_KEY` / `LAPIS_MCP_READ_KEY`). Exposes 27 draft-first tools, 6 `lapis://site/*` resources, 3 guided prompts, and `Lapis\Events\McpRegistering` for plugins and site code. See [MCP](docs/mcp.md).
+### Model Context Protocol (MCP)
+- Built-in Model Context Protocol (MCP) server (`2025-03-26` / `2024-11-05`) with zero external dependencies, supporting both local stdio (`./lapis mcp [--read-only]`, `./lapis mcp:config [--remote] [--write]`, `./lapis mcp:key`, `./lapis mcp:revoke <email>`) and opt-in online Streamable HTTP (`POST /_lapis/mcp`, configured via `mcp: true | 'read-only'` in `lapis.config.php`).
+- Full **OAuth 2.1 + PKCE (`S256`) + Dynamic Client Registration** (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/_lapis/oauth/*`) so non-technical clients connect Claude.ai, ChatGPT, or Claude Desktop using their own Lapis account (including 2FA, role-scoped permissions, `requireApproval` enforcement, real `user_id` attribution in Audit Log, and a "Connected AI assistants" section in the editor's Account panel with one-click disconnect and personal Bearer keys; schema step 19), alongside optional static `.env` keys (`LAPIS_MCP_KEY` / `LAPIS_MCP_READ_KEY`).
+- 27 draft-first built-in tools, 6 `lapis://site/*` resources, 3 guided prompts, and the `Lapis\Events\McpRegistering` event so plugins and site code can register custom tools, resources, and prompts. See [MCP](docs/mcp.md).
 
 ## 1.2.0 – 2026-12-22
 
