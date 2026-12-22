@@ -746,6 +746,101 @@
         "autoincrement": false,
         "indexes": []
     },
+    "review_requests": {
+        "columns": [
+            {
+                "name": "created_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "int",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "page_id",
+                "type": "int",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "review_note",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "reviewed_at",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "reviewed_by",
+                "type": "int",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "scope",
+                "type": "varchar(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "status",
+                "type": "varchar(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "submitted_by",
+                "type": "int",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "submitted_note",
+                "type": "text",
+                "notnull": false,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "page_id"
+                ],
+                "unique": false
+            },
+            {
+                "columns": [
+                    "scope"
+                ],
+                "unique": false
+            },
+            {
+                "columns": [
+                    "status"
+                ],
+                "unique": false
+            }
+        ]
+    },
     "revisions": {
         "columns": [
             {

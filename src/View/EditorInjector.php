@@ -6,9 +6,11 @@ namespace Lapis\View;
 
 use FilesystemIterator;
 use Lapis\Auth\Auth;
+use Lapis\Auth\Role;
 use Lapis\Content\BlockRepository;
 use Lapis\Content\Page;
 use Lapis\Content\PageRepository;
+use Lapis\Content\ReviewRepository;
 use Lapis\Data\DataRegistry;
 use Lapis\Events\EditorStateBuilding;
 use Lapis\Forms\FormRegistry;
@@ -104,6 +106,9 @@ final readonly class EditorInjector
             'user' => $this->auth->user(),
             // What this user's role allows: the editor hides what it may not do (the API checks again).
             'can' => (object) ($this->auth->role()?->abilities() ?? []),
+            'requireApproval' => $this->config->requireApproval,
+            'canPublish' => ! $this->config->requireApproval || Role::Admin === $this->auth->role(),
+            'pendingReviews' => $this->config->requireApproval ? get(ReviewRepository::class)->pendingCount() : 0,
             'page' => [...$page->jsonSerialize(), 'exists' => $page->exists(), 'scope' => $page->scope()],
             'template' => str_starts_with($resolved->template, $this->paths->root)
                 ? ltrim(substr($resolved->template, strlen($this->paths->root)), characters: '/')

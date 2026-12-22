@@ -101,6 +101,23 @@ Only admins change the global settings, the users, the redirects and the 404 log
 
 Create editors in the Users panel, or with `./lapis user:create --role=editor`.
 
+### Editorial approval workflow
+
+By default, both editors and admins can publish drafts directly. To require an admin to review changes before they go live, enable `requireApproval` in `lapis.config.php`:
+
+```php
+return new LapisConfig(
+    requireApproval: true,
+);
+```
+
+When enabled:
+
+- Editors edit drafts as usual, but cannot publish or schedule directly. The toolbar's primary button changes to **Submit for review**, where they can attach an optional note for the reviewer.
+- Admins can still publish directly at any time. Pending review requests appear at the top of the Drafts panel with inline diffs, the editor's note, and **Approve & publish** or **Request changes** actions.
+- Approving publishes the submitted scope's drafts and logs `review.approved`. Requesting changes keeps drafts intact, stores the reviewer's comment, and displays a feedback banner to the editor in the Drafts panel.
+- When [e-mail](email.md) is configured, active admins receive a notification whenever an editor submits drafts for review.
+
 ### The Users panel
 
 Admins manage the accounts in the Users panel. A new user gets a generated password to pass on, and when [e-mail](email.md) is configured, an invitation by e-mail too. Admins change the role of an account, disable or enable it, or delete it. A disabled account is signed out at once and cannot sign in.

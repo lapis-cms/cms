@@ -34,6 +34,6 @@ it('refuses a backup made with migrations this installation does not have', func
 it('records Lapis\'s schema as Tempest migrations, which validate', function () {
     $names = array_column($this->container->get(Db::class)->all("SELECT name FROM migrations WHERE name LIKE '0000-00-01_lapis_%' ORDER BY name"), 'name');
 
-    expect($names)->toHaveCount(17)->and($names[0])->toBe('0000-00-01_lapis_01_initial_schema');
+    expect($names)->toHaveCount(18)->and($names[0])->toBe('0000-00-01_lapis_01_initial_schema');
     $this->console->call('migrate:validate')->assertSuccess();
 });

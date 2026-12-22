@@ -170,6 +170,9 @@ final class LapisConfig
          * @var list<Webhooks\Webhook>
          */
         public array $webhooks = [],
+
+        /** Require an admin to approve editor drafts before they go live (editors submit for review instead of publishing). */
+        public bool $requireApproval = false,
     ) {
         $this->editorAllowedIps ??= Http\IpAllowList::fromEnv();
 

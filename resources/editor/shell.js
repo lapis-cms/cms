@@ -206,8 +206,11 @@ export async function loadPluginScripts() {
 
 export function updatePending(count) {
     state.pending = count;
+    const needsApproval = Boolean(state.requireApproval && !state.canPublish);
     els.publish.disabled = count === 0;
-    const label = count ? t('lapis.editor.publish') : t('lapis.editor.all_published');
+    const label = count
+        ? (needsApproval ? t('lapis.editor.submit_for_review') : t('lapis.editor.publish'))
+        : t('lapis.editor.all_published');
     els.publish.replaceChildren(count ? '' : h('span', { class: 'lp-show-sm', 'aria-hidden': 'true' }, icon('check')), h('span', { class: count ? '' : 'lp-hide-sm' }, label));
     els.publish.setAttribute('aria-label', label);
     els.discard.textContent = t('lapis.editor.count_drafts', { count });

@@ -6,6 +6,7 @@ namespace Lapis\Http;
 
 use InvalidArgumentException;
 use Lapis\Auth\Auth;
+use Lapis\Auth\Role;
 use Lapis\Content\BlockDiff;
 use Lapis\Content\BlockKind;
 use Lapis\Content\BlockRepository;
@@ -140,6 +141,12 @@ final readonly class BlocksApiController
 
         if (null !== $denied) {
             return $denied;
+        }
+
+        $role = $this->auth->role();
+
+        if ($this->config->requireApproval && Role::Admin !== $role) {
+            return EditorApi::error(translate('lapis.http.approval_required'), Status::FORBIDDEN);
         }
 
         $scopes = $this->scopes($request);
@@ -291,6 +298,12 @@ final readonly class BlocksApiController
 
         if (null !== $denied) {
             return $denied;
+        }
+
+        $role = $this->auth->role();
+
+        if ($this->config->requireApproval && Role::Admin !== $role) {
+            return EditorApi::error(translate('lapis.http.approval_required'), Status::FORBIDDEN);
         }
 
         $scope = EditorApi::string($request, 'scope');
