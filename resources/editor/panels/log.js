@@ -9,6 +9,7 @@ const LOG_ACTIONS = () => ({
     published: t('lapis.editor.published'), discarded: t('lapis.editor.discarded'), 'page.created': t('lapis.editor.page_created'), 'page.updated': t('lapis.editor.page_changed'), 'page.trashed': t('lapis.editor.page_trashed'), 'page.restored': t('lapis.editor.page_restored'), 'page.deleted': t('lapis.editor.page_deleted'),
     'settings.saved': t('lapis.editor.settings_saved'), 'media.uploaded': t('lapis.editor.file_uploaded'), 'media.replaced': t('lapis.editor.file_replaced'), 'media.deleted': t('lapis.editor.file_deleted'),
     'data.created': t('lapis.editor.record_created'), 'data.updated': t('lapis.editor.record_changed'), 'data.deleted': t('lapis.editor.record_deleted'), 'data.reordered': t('lapis.editor.records_reordered'),
+    'form.created': t('lapis.editor.form_created'), 'form.updated': t('lapis.editor.form_updated'), 'form.deleted': t('lapis.editor.form_deleted'),
     'user.created': t('lapis.editor.user_created'), 'user.role': t('lapis.editor.role_changed'), 'user.disabled': t('lapis.editor.account_disabled'), 'user.enabled': t('lapis.editor.account_enabled'), 'user.deleted': t('lapis.editor.user_deleted'), 'user.password': t('lapis.editor.password_changed'), 'user.sessions_revoked': t('lapis.editor.sessions_revoked'), 'user.two_factor_enabled': t('lapis.editor.two_factor_enabled_log'), 'user.two_factor_disabled': t('lapis.editor.two_factor_disabled_log'), 'user.two_factor_reset': t('lapis.editor.two_factor_reset_log'), 'user.two_factor_recovery': t('lapis.editor.two_factor_codes_changed'),
     'auth.login': t('lapis.editor.signed_in'), 'auth.login_failed': t('lapis.editor.sign_in_failed'), 'auth.lockout': t('lapis.editor.sign_in_locked_out'),
     'auth.password_reset_requested': t('lapis.editor.password_reset_requested'), 'auth.password_reset': t('lapis.editor.password_reset'), 'auth.logout': t('lapis.editor.signed_out'),
@@ -23,7 +24,7 @@ export function logPanel() {
     const action = h('select', { class: 'lp-select', 'aria-label': t('lapis.editor.what') },
         h('option', { value: 'changes', selected: true }, t('lapis.editor.changes')),
         h('option', { value: '' }, t('lapis.editor.everything')),
-        ...[['published', t('lapis.editor.publishing')], ['page', t('lapis.editor.pages')], ['settings', t('lapis.editor.settings')], ['media', t('lapis.editor.media_library')], ['data', t('lapis.editor.data')], ['user', t('lapis.editor.users')], ['gdpr', t('lapis.editor.gdpr')], ['auth', t('lapis.editor.sign_ins_security')]].map(([v, l]) => h('option', { value: v }, l)));
+        ...[['published', t('lapis.editor.publishing')], ['page', t('lapis.editor.pages')], ['settings', t('lapis.editor.settings')], ['media', t('lapis.editor.media_library')], ['data', t('lapis.editor.data')], ['form', t('lapis.editor.forms')], ['user', t('lapis.editor.users')], ['gdpr', t('lapis.editor.gdpr')], ['auth', t('lapis.editor.sign_ins_security')]].map(([v, l]) => h('option', { value: v }, l)));
     const user = h('select', { class: 'lp-select', 'aria-label': t('lapis.editor.who') }, h('option', { value: '' }, t('lapis.editor.everyone')));
     const list = h('ul', { class: 'lp-log-list lp-list' });
     const more = h('button', { class: 'lp-btn lp-btn-secondary', hidden: true }, t('lapis.editor.earlier_entries'));

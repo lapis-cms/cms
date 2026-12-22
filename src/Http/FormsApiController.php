@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Lapis\Http;
 
 use InvalidArgumentException;
+use Lapis\Audit\AuditLog;
+use Lapis\Forms\CustomFormRepository;
 use Lapis\Forms\Form;
 use Lapis\Forms\FormField;
 use Lapis\Forms\FormRegistry;
@@ -16,32 +18,40 @@ use Tempest\Http\Response;
 use Tempest\Http\Responses\Json;
 use Tempest\Http\Responses\Ok;
 use Tempest\Http\Status;
+use Tempest\Router\Delete;
 use Tempest\Router\Get;
 use Tempest\Router\Post;
+use Tempest\Router\Put;
 
+use function array_key_exists;
 use function array_map;
 use function array_values;
 use function count;
 use function ctype_digit;
 use function file_get_contents;
 use function gmdate;
+use function ksort;
 use function mb_strtolower;
 use function preg_match;
 use function Tempest\Clock\now;
 use function Tempest\Intl\translate;
 use function trim;
 
-/** Editor API of the "Submissions" panel and admin GDPR lookup/export/erasure endpoints. */
-// @mago-expect lint:cyclomatic-complexity submissions, file downloads, and admin GDPR endpoints share the forms API controller.
+/** Editor API of the "Submissions" panel, visual Form Builder, and admin GDPR lookup/export/erasure endpoints. */
+// @mago-expect lint:cyclomatic-complexity,kan-defect,too-many-methods submissions, file downloads, visual form builder CRUD, and admin GDPR endpoints share the forms API controller.
 final readonly class FormsApiController
 {
-    /** The editor API's checks, the forms, their submissions, private uploaded files and GDPR operations. */
+    /** The editor API's checks, the forms, custom forms, their submissions, private uploaded files, GDPR, cache and audit log. */
+    // @mago-expect lint:excessive-parameter-list autowired services, never called by hand.
     public function __construct(
         private EditorApi $api,
         private FormRegistry $forms,
+        private CustomFormRepository $customForms,
         private Submissions $submissions,
         private SubmissionFiles $files,
         private GdprService $gdpr,
+        private PageCache $cache,
+        private AuditLog $log,
     ) {}
 
     /** The site's forms, with how many submissions each has (and how many unread). */
@@ -249,5 +259,202 @@ final readonly class FormsApiController
             'deleted' => $result['deleted'],
             'forms' => $result['forms'],
         ]);
+    }
+
+    /** Lists all form definitions (code-defined and custom DB-stored) for the admin Form Builder. */
+    #[Get('/_lapis/api/forms/definitions')]
+    public function definitions(Request $request): Response
+    {
+        $denied = $this->api->deny($request, ability: 'settings');
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $customByName = [];
+
+        foreach ($this->customForms->allRaw() as $record) {
+            $customByName[$record['name']] = $record;
+        }
+
+        $items = [];
+
+        foreach ($this->forms->all() as $name => $form) {
+            $isCode = $this->forms->isCodeDefined($name);
+
+            if (! $isCode && array_key_exists($name, $customByName)) {
+                $items[$name] = self::serializeCustomForm($customByName[$name]);
+
+                continue;
+            }
+
+            $items[$name] = self::serializeCodeForm($form);
+        }
+
+        ksort($items);
+
+        return new Json(['items' => array_values($items)]);
+    }
+
+    /** Creates a new custom DB-stored form definition (admins only). */
+    #[Post('/_lapis/api/forms/definitions')]
+    public function createDefinition(Request $request): Response
+    {
+        $denied = $this->api->deny($request, write: true, ability: 'settings');
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $name = EditorApi::string($request, 'name');
+        $title = EditorApi::string($request, 'title');
+
+        try {
+            $slug = CustomFormRepository::validateName($name);
+        } catch (InvalidArgumentException $e) {
+            return EditorApi::error($e->getMessage(), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        $isCode = $this->forms->isCodeDefined($slug);
+
+        if ($isCode) {
+            return EditorApi::error(translate('lapis.http.form_name_code_defined', name: $slug), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        $exists = $this->customForms->exists($slug);
+
+        if ($exists) {
+            return EditorApi::error(translate('lapis.http.form_name_taken', name: $slug), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        try {
+            $record = $this->customForms->create($slug, $title, self::definitionPayload($request));
+        } catch (InvalidArgumentException $e) {
+            return EditorApi::error($e->getMessage(), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        $this->forms->forget($slug);
+        $this->cache->flush();
+        $this->log->record('form.created', $record['title'], detail: ['name' => $slug]);
+
+        return new Json(['ok' => true, 'form' => self::serializeCustomForm($record)]);
+    }
+
+    /** Updates an existing custom DB-stored form definition (admins only). */
+    #[Post('/_lapis/api/forms/definitions/{name}')]
+    #[Put('/_lapis/api/forms/definitions/{name}')]
+    public function updateDefinition(Request $request, string $name): Response
+    {
+        $denied = $this->api->deny($request, write: true, ability: 'settings');
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $isCode = $this->forms->isCodeDefined($name);
+
+        if ($isCode) {
+            return EditorApi::error(translate('lapis.http.form_code_defined_readonly'), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        $exists = $this->customForms->exists($name);
+
+        if (! $exists) {
+            return EditorApi::error(translate('lapis.http.no_such_form'), Status::NOT_FOUND);
+        }
+
+        $title = EditorApi::string($request, 'title');
+
+        try {
+            $record = $this->customForms->update($name, $title, self::definitionPayload($request));
+        } catch (InvalidArgumentException $e) {
+            return EditorApi::error($e->getMessage(), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        $this->forms->forget($name);
+        $this->cache->flush();
+        $this->log->record('form.updated', $record['title'], detail: ['name' => $name]);
+
+        return new Json(['ok' => true, 'form' => self::serializeCustomForm($record)]);
+    }
+
+    /** Deletes a custom DB-stored form definition, keeping existing submissions intact (admins only). */
+    #[Post('/_lapis/api/forms/definitions/{name}/delete')]
+    #[Delete('/_lapis/api/forms/definitions/{name}')]
+    public function deleteDefinition(Request $request, string $name): Response
+    {
+        $denied = $this->api->deny($request, write: true, ability: 'settings');
+
+        if (null !== $denied) {
+            return $denied;
+        }
+
+        $isCode = $this->forms->isCodeDefined($name);
+
+        if ($isCode) {
+            return EditorApi::error(translate('lapis.http.form_code_defined_readonly'), Status::UNPROCESSABLE_CONTENT);
+        }
+
+        $existing = $this->customForms->find($name);
+
+        if (null === $existing) {
+            return EditorApi::error(translate('lapis.http.no_such_form'), Status::NOT_FOUND);
+        }
+
+        $this->customForms->delete($name);
+        $this->forms->forget($name);
+        $this->cache->flush();
+        $this->log->record('form.deleted', $existing['title'], detail: ['name' => $name]);
+
+        return new Json(['ok' => true]);
+    }
+
+    /** @return array<string, mixed> */
+    private static function definitionPayload(Request $request): array
+    {
+        return [
+            'submit' => EditorApi::input($request, 'submit'),
+            'successText' => EditorApi::input($request, 'successText'),
+            'notify' => EditorApi::input($request, 'notify'),
+            'fields' => EditorApi::array($request, 'fields'),
+        ];
+    }
+
+    /**
+     * @param array{id: int, name: string, title: string, submit: ?string, successText: ?string, notify: ?string, fields: array<array-key, mixed>, created_at: string, updated_at: string} $record
+     * @return array{source: 'custom', id: int, name: string, title: string, submit: ?string, successText: ?string, notify: ?string, fields: array<array-key, mixed>, created_at: string, updated_at: string}
+     */
+    private static function serializeCustomForm(array $record): array
+    {
+        return [
+            'source' => 'custom',
+            ...$record,
+        ];
+    }
+
+    /** @return array{source: 'code', name: string, title: string, submit: ?string, successText: ?string, notify: ?string, fields: list<array<string, mixed>>} */
+    private static function serializeCodeForm(Form $form): array
+    {
+        return [
+            'source' => 'code',
+            'name' => $form->name,
+            'title' => $form->title,
+            'submit' => $form->submit,
+            'successText' => $form->successText,
+            'notify' => $form->notify[0] ?? null,
+            'fields' => array_values(array_map(
+                /** @return array<string, mixed> */
+                static fn (FormField $f): array => [
+                    'name' => $f->name,
+                    'type' => $f->type,
+                    'label' => $f->label,
+                    'required' => $f->required,
+                    'help' => $f->help,
+                    'options' => $f->options,
+                    'showWhen' => $f->showWhen,
+                ],
+                $form->fields,
+            )),
+        ];
     }
 }

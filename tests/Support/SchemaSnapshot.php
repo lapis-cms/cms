@@ -31,6 +31,7 @@ final class SchemaSnapshot
     public const array TABLES = [
         'audit_log',
         'blocks',
+        'custom_forms',
         'data_tables',
         'editor_presence',
         'form_submissions',

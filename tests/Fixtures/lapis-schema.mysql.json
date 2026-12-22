@@ -144,6 +144,61 @@
         "autoincrement": false,
         "indexes": []
     },
+    "custom_forms": {
+        "columns": [
+            {
+                "name": "created_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "definition",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "id",
+                "type": "int",
+                "notnull": true,
+                "default": null,
+                "pk": 1
+            },
+            {
+                "name": "name",
+                "type": "varchar(255)",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "title",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            },
+            {
+                "name": "updated_at",
+                "type": "text",
+                "notnull": true,
+                "default": null,
+                "pk": 0
+            }
+        ],
+        "autoincrement": true,
+        "indexes": [
+            {
+                "columns": [
+                    "name"
+                ],
+                "unique": true
+            }
+        ]
+    },
     "data_tables": {
         "columns": [
             {

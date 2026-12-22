@@ -184,6 +184,18 @@ From the command line:
 
 Every erasure records a single `gdpr.erased` entry in the audit log with a redacted address, its SHA-256 hash and the number of deleted submissions per form, so no erased personal data stays in the log.
 
+## Visual Form Builder
+
+Admins can also build and edit forms directly in the editor without writing PHP files. Open the **Submissions** panel and switch to the **Form builder** tab.
+
+- Click **+ New form** to set a title, slug, submit button label, thank-you message and optional notification e-mail.
+- Add, reorder or remove fields of type `Text`, `Email`, `Textarea`, `Select`, `Radio`, `Checkbox`, `Number`, `Date`, `Tel` and `Url`, with required toggles, help texts and option lists.
+- Copy the generated `<x-form name="event-rsvp" />` snippet into any template.
+
+Custom forms are stored in the `custom_forms` database table and discovered automatically alongside `forms/*.php`. Validation, spam protection, mail notifications, CSV export and GDPR lookup all work the same way for both.
+
+Code-defined forms in `forms/*.php` are marked with a **Code** badge and stay read-only in the UI so editors cannot overwrite code definitions. Deleting a custom form removes its definition while keeping existing submissions intact. Every create, update and delete action is recorded in the audit log (`form.created`, `form.updated`, `form.deleted`).
+
 ## In tests
 
 `$this->formToken()` returns the hidden fields that a valid test submission needs.

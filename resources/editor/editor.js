@@ -416,7 +416,7 @@ function renderBar() {
         ...[...pluginPanels].map(([name, def]) => secondary(name, def.label, def.title ?? def.label)),
         ...(state.can?.settings ? state.panels ?? [] : []).filter((p) => !pluginPanels.has(p.name)).map((p) => secondary(p.name, p.label, p.title)),
         state.dataTables?.length ? secondary('data', t('lapis.editor.data'), t('lapis.editor.sites_own_data_tables')) : null,
-        state.forms?.length ? secondary('submissions', t('lapis.editor.submissions'), t('lapis.editor.messages_sent_through_forms'), unreadSubmissions()) : null,
+        (state.forms?.length || state.can?.settings) ? secondary('submissions', t('lapis.editor.submissions'), t('lapis.editor.messages_sent_through_forms'), unreadSubmissions()) : null,
         secondary('help', t('lapis.editor.help'), t('lapis.editor.help_title')),
         secondary('seo', 'SEO', t('lapis.editor.search_engine_optimization_checks_redirects')),
         state.can?.settings ? secondary('settings', t('lapis.editor.settings'), t('lapis.editor.global_settings')) : null,
