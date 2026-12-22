@@ -81,22 +81,7 @@ final readonly class DataSchema
             // Document collections share one table; their fields need no migration.
             if ($table->documents) {
                 if (! $exists && ! in_array('documents', array_column($changes, 'change'), strict: true)) {
-                    $changes[] = [
-                        'table' => $name,
-                        'change' => 'documents',
-                        'destructive' => false,
-                        'sql' => [
-                            $this->compile(new CreateTableStatement('data_documents', [
-                                new PrimaryKeyStatement(),
-                                new VarcharStatement('collection'),
-                                new TextStatement('data'),
-                                new IntegerStatement('sort', default: 0),
-                                new TextStatement('created_at'),
-                                new TextStatement('updated_at'),
-                            ])),
-                            $this->db->createIndexSql('data_documents', 'data_documents_collection', ['collection', 'sort']),
-                        ],
-                    ];
+                    $changes[] = $this->documentsTableChange($name);
                 }
 
                 continue;
@@ -154,6 +139,38 @@ final readonly class DataSchema
                 ];
             }
         }
+
+        return [...$changes, ...$this->planRemovedTables($stored)];
+    }
+
+    /** @return array{table: string, change: string, destructive: bool, sql: list<string>} */
+    private function documentsTableChange(string $name): array
+    {
+        return [
+            'table' => $name,
+            'change' => 'documents',
+            'destructive' => false,
+            'sql' => [
+                $this->compile(new CreateTableStatement('data_documents', [
+                    new PrimaryKeyStatement(),
+                    new VarcharStatement('collection'),
+                    new TextStatement('data'),
+                    new IntegerStatement('sort', default: 0),
+                    new TextStatement('created_at'),
+                    new TextStatement('updated_at'),
+                ])),
+                $this->db->createIndexSql('data_documents', 'data_documents_collection', ['collection', 'sort']),
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, array<string, array{type: string, unique: bool, index: bool}>> $stored
+     * @return list<array{table: string, change: string, destructive: bool, sql: list<string>}>
+     */
+    private function planRemovedTables(array $stored): array
+    {
+        $changes = [];
 
         foreach (array_diff_key($stored, $this->registry->all()) as $name => $schema) {
             if (array_key_exists('__documents', $schema)) {

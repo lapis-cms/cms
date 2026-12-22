@@ -25,152 +25,66 @@ final class LapisConfig
     public function __construct(
         /** Language of the site (used for <html lang> and the editor UI). */
         public string $locale = 'en',
-
-        /**
-         * Global settings editable from the toolbar.
-         * @var array<string, Field>
-         */
+        /** @var array<string, Field> Global settings editable from the toolbar. */
         public array $settings = [],
-
-        /**
-         * Human readable names of page types. Types are also discovered from
-         * template file names (`[slug].post.php`, `_types/post.php`).
-         * @var array<string, string>
-         */
+        /** @var array<string, string> Human readable names of page types. */
         public array $pageTypes = ['page' => 'Page'],
-
         /** Serve rendered pages from storage/cache/pages for anonymous visitors. */
         public ?bool $pageCache = null,
-
         /** Session lifetime for logged in editors. */
         public int $sessionDays = 14,
-
         /** Max upload size in megabytes. */
         public int $maxUploadMb = 16,
-
-        /**
-         * Allowed upload extensions.
-         * @var list<string>
-         */
+        /** @var list<string> Allowed upload extensions. */
         public array $uploadExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'pdf'],
-
-        /**
-         * Installed plugins are on by default; switch one off by name:
-         * ['opening-hours' => false]. See `./lapis plugins`.
-         * @var array<string, bool>
-         */
+        /** @var array<string, bool> Installed plugins are on by default; switch one off by name. */
         public array $plugins = [],
-
         /** How many automatic backups (`./lapis backup`, `backup:daily`) to keep. */
         public int $backupKeep = 14,
-
-        /**
-         * Where backups are copied off the server too (optional): S3Target::fromEnv() (S3, R2, MinIO, B2…),
-         * SftpTarget::fromEnv(), or an OffsiteTarget of your own. It keeps backupKeep automatic backups there too.
-         */
+        /** Where backups are copied off the server too (optional): S3Target::fromEnv(), SftpTarget::fromEnv(), or custom OffsiteTarget. */
         public ?Backup\OffsiteTarget $backupOffsite = null,
-
         /** Days the audit log (who published or changed what) is kept. */
         public int $auditLogDays = 365,
-
-        /**
-         * Named image sizes for <x-block type="image" size="portrait">:
-         * ['portrait' => new ImageSize(440, 528, fit: 'cover', quality: 82)]
-         * @var array<string, Media\ImageSize>
-         */
+        /** @var array<string, Media\ImageSize> Named image sizes for <x-block type="image" size="portrait">. */
         public array $imageSizes = [],
-
         /** Images without a size are still re-encoded (no metadata), at most this wide. */
         public int $imageMaxWidth = 2000,
-
         /** Uploaded originals bigger than this (either side, px) are scaled down on upload. 0 = never. */
         public int $uploadMaxDimension = 6000,
-
         /** Structured data for the home page, filled from the settings: new SchemaOrg(type: 'LocalBusiness'). */
         public Seo\SchemaOrg $schema = new Seo\SchemaOrg(),
-
-        /**
-         * Page types that are articles (BlogPosting, og:type article).
-         * @var list<string>
-         */
+        /** @var list<string> Page types that are articles (BlogPosting, og:type article). */
         public array $articleTypes = ['post'],
-
-        /**
-         * robots.txt lines added after the defaults; outside production robots.txt always disallows everything.
-         * @var list<string>
-         */
+        /** @var list<string> robots.txt lines added after the defaults (production only). */
         public array $robots = [],
-
         /** Colors of the automatic sharing image (pages without their own): new OgImageStyle(…); false: none. */
         public Seo\OgImageStyle|false $ogImage = new Seo\OgImageStyle(),
-
         /** Ping search engines (IndexNow) after publishing; only in production with an https BASE_URI. */
         public bool $indexNow = true,
-
-        /** A captcha for forms (optional): Turnstile::fromEnv(), HCaptcha::fromEnv(), ReCaptcha::fromEnv(version: 3), FriendlyCaptcha::fromEnv(). */
+        /** A captcha for forms (optional): Turnstile::fromEnv(), HCaptcha::fromEnv(), ReCaptcha::fromEnv(), FriendlyCaptcha::fromEnv(). */
         public ?Forms\Captcha $captcha = null,
-
-        /**
-         * Content languages (`['hu' => 'Magyar', 'en' => 'English']`); `locale` is the default one.
-         * Empty: a single-language site.
-         *
-         * @var array<string, string>
-         */
+        /** @var array<string, string> Content languages (`['hu' => 'Magyar', 'en' => 'English']`); empty for single-language. */
         public array $locales = [],
-
         /** Give the default language a URL prefix too (/en/about), not only the others (/de/about). */
         public bool $prefixDefaultLocale = false,
-
         /** Language of the editor UI; null: `locale`. Switching the content language never changes it. */
         public ?string $editorLocale = null,
-
-        /**
-         * Match individual pages across languages (translation groups, hreflang pairing, and editor link/unlink UI).
-         * False by default: switching languages goes straight to the target language's home page.
-         */
+        /** Match individual pages across languages (translation groups, hreflang pairing, and editor link/unlink UI). */
         public bool $linkTranslations = false,
-
-        /**
-         * Reverse proxies (Nginx, a load balancer, Cloudflare) whose X-Forwarded-For / X-Forwarded-Proto are believed:
-         * IPs, IPv4/IPv6 CIDRs ('10.0.0.0/8'), 'private' (the app's own network) or '*' (any peer, e.g. behind a CDN).
-         * Null: the comma-separated TRUSTED_PROXIES in .env. None: the connecting address is the client, headers are ignored.
-         *
-         * @var list<string>|null
-         */
+        /** @var list<string>|null Reverse proxies whose X-Forwarded-For / X-Forwarded-Proto are trusted; null reads TRUSTED_PROXIES. */
         public ?array $trustedProxies = null,
-
         /** The name authenticator apps list two-factor accounts under; null: the site's name setting, else "Lapis". */
         public ?string $twoFactorIssuer = null,
-
-        /**
-         * Error and failed backup notifications (e-mail / webhook): ErrorNotifications::fromEnv()
-         * when null (reads ERROR_NOTIFY_TO, ERROR_NOTIFY_WEBHOOK, ERROR_NOTIFY_COOLDOWN from .env),
-         * or false to disable.
-         */
+        /** Error and failed backup notifications (e-mail / webhook): null reads .env, false disables. */
         public ErrorNotifications|false|null $errorNotifications = null,
-
-        /**
-         * IPv4/IPv6 addresses or CIDR ranges allowed to reach the editor and login (`/_lapis/*`).
-         * null (or empty): everyone. Default: the comma-separated EDITOR_ALLOWED_IPS.
-         *
-         * @var list<string>|null
-         */
+        /** @var list<string>|null IPv4/IPv6 addresses or CIDR ranges allowed to reach `/_lapis/*`; null reads EDITOR_ALLOWED_IPS. */
         public ?array $editorAllowedIps = null,
-
         /** Markdown file (relative to the site root) with the agency's help for editors, shown under Help; null: help.md if it exists. */
         public ?string $editorHelp = null,
-
         /** Send a security e-mail alert when a user signs in from a previously unseen IP address (when mail is configured). */
         public bool $notifyNewSignInIp = true,
-
-        /**
-         * Endpoints that get content, data, form and page events as signed JSON POSTs, retried until delivered:
-         * [new Webhook('https://hooks.example.com/lapis', events: ['content.published'], secret: env('WEBHOOK_SECRET'))]
-         *
-         * @var list<Webhooks\Webhook>
-         */
+        /** @var list<Webhooks\Webhook> Endpoints that get content, data, form and page events as signed JSON POSTs. */
         public array $webhooks = [],
-
         /** Require an admin to approve editor drafts before they go live (editors submit for review instead of publishing). */
         public bool $requireApproval = false,
     ) {
