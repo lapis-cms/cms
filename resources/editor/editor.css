@@ -2133,3 +2133,78 @@ button { cursor: pointer; }
 }
 
 .lp-review-feedback p { margin: 4px 0 0; }
+
+/* ---------- Form builder ---------- */
+
+.lp-fb { display: grid; gap: 14px; }
+.lp-fb-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lp-fb-head h3 { margin: 0; font-size: 14px; }
+.lp-fb-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--lp-line);
+    border-radius: 10px;
+    background: var(--lp-field);
+}
+.lp-fb-row-meta { display: grid; gap: 2px; min-width: 0; }
+.lp-fb-row-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lp-fb-row-sub { color: var(--lp-muted); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.lp-fb-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--lp-sheet-2);
+    color: var(--lp-muted);
+    border: 1px solid var(--lp-line);
+}
+.lp-fb-badge-custom {
+    background: rgb(35 57 140 / .1);
+    color: var(--lp-lapis-ink, var(--lp-lapis));
+    border-color: rgb(35 57 140 / .24);
+}
+.lp-fb-snippet {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--lp-line);
+    border-radius: 8px;
+    background: var(--lp-sheet-2);
+}
+.lp-fb-snippet code {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+}
+.lp-fb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 600px) { .lp-fb-grid { grid-template-columns: 1fr; } }
+.lp-fb-fields { display: grid; gap: 10px; }
+.lp-fb-card {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--lp-line);
+    border-radius: 10px;
+    background: var(--lp-field);
+}
+.lp-fb-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lp-fb-card-title { font-weight: 600; font-size: 13px; color: var(--lp-muted); }
+.lp-fb-check { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; }
+.lp-fb-error {
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--lp-danger);
+    color: var(--lp-danger);
+    background: var(--lp-diff-del-bg);
+    font-size: 13px;
+}
