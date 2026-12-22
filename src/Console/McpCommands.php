@@ -21,7 +21,6 @@ use function random_bytes;
 use function rtrim;
 
 use const JSON_PRETTY_PRINT;
-use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
 use const STDIN;
 use const STDOUT;
@@ -88,7 +87,7 @@ final readonly class McpCommands
     public function config(bool $remote = false, bool $readOnly = false, bool $write = false, bool $force = false): ExitCode
     {
         $payload = $remote ? $this->remotePayload() : $this->localPayload($readOnly);
-        $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
+        $json = (string) json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
 
         if ($write) {
             $target = $this->paths->root('.mcp.json');
