@@ -2,14 +2,61 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
-## Unreleased
+## 1.2.0 – 2026-12-22
 
-- Page sections: `<x-sections name="body" :allow="[…]" :max="…" :default="[…]" />` lets editors build a page from the section types in `components/sections/x-{type}.view.php` (view components whose setup block may set `$section = new Lapis\Sections\Section(…)` with the picker's label, description, category and icon). Being components, they also work on their own in any page or layout, such as `<x-hero />`. They add sections from a searchable picker, move, duplicate and delete them on the page. The list is a `sections` block, so drafts, publishing, history and languages work as for any block. Sections of a type that is gone or not allowed are hidden from visitors and shown to editors as a card they can remove.
-- Two-factor sign-in (TOTP, RFC 6238) with recovery codes: set up in the editor's new Account panel (QR code made on the server, setup key, confirmation code, ten single-use recovery codes to copy or download). The password step starts a short-lived challenge instead of a session; a code works once, one step of clock drift is accepted, and wrong codes are throttled like wrong passwords. Admins see a `2FA` badge in the Users panel and can reset it; `./lapis user:reset-2fa <email>` does the same from the console. `twoFactorIssuer` in `lapis.config.php` names the account in authenticator apps. New tables `user_factors` and `user_recovery_codes` (schema step 14).
-- `Auth::attempt()` returns `false` for an account with two-factor on until the code is given (`Auth::challenge()`, `Auth::completeChallenge()`); `Auth::users()` has a `two_factor` flag.
-- Offsite backups: `backupOffsite` in `lapis.config.php` uploads every backup to S3-compatible storage (`Lapis\Backup\S3Target`: AWS S3, Cloudflare R2, MinIO, Backblaze B2, …, signed with SigV4, no SDK) or over SFTP (`Lapis\Backup\SftpTarget`), keeping `backupKeep` automatic backups there too. `./lapis backup:push <name>`, `./lapis backup --offsite=false`, a `doctor` check, and the `Lapis\Backup\OffsiteTarget` interface for targets of your own.
-- `Lapis\Events\BackupCreated` is dispatched after every backup.
-- Static export: `./lapis export [--output=dist] [--base-url=https://example.com] [--clean]` renders the public site (pages in every language, `#[Paths]` pages, `feed.xml`-style routes, `sitemap.xml`, `robots.txt`, `404.html`) and copies `public/` and the uploads into a folder for any static host. See [Deploying](docs/deploy.md#static-export).
+### Multilingual sites
+- Locale-aware pages, URL prefixes, `LocaleContext`, `Cms::alternates()`, localized global scopes and settings, hreflang tags, multilingual sitemap, full-URL redirects, and localized forms (`LapisConfig::$locales`, `linkTranslations`).
+- Editor language switcher, translation modal, duplicate-to-locale (linked or unlinked), and stale-translation indicators in the toolbar, Pages panel, and API (`PagesApiController`) when the source language has newer changes.
+
+### Editor & workflow
+- Page sections: `<x-sections name="body" :allow="[…]" :max="…" :default="[…]" />` lets editors build pages from section view components (`components/sections/x-{type}.view.php`, with `$section = new Lapis\Sections\Section(…)` metadata). Being regular components, they also work standalone anywhere (`<x-hero />`).
+- Editorial approval workflow: opt-in `requireApproval: true` in `lapis.config.php` lets editors submit drafts for admin review with review notes, e-mail notifications, and approve/reject actions in the toolbar (schema step 17).
+- Page Trash with soft-delete, restore, permanent purge, and automatic retention cleanup.
+- Scheduled unpublish (page expiration) with editor date/time picker and cron/no-cron runner (schema step 15).
+- Visual revision diff comparing history versions side by side and inline.
+- Page-wide undo/redo with toolbar controls, keyboard shortcuts, and list/section restoration.
+- Concurrent editing awareness with edit locks and save-conflict warnings.
+- Page content search inside the Pages panel across titles and published/draft blocks with highlighted snippets.
+- Responsive preview switcher (desktop, tablet, mobile) directly in the toolbar.
+- Rich-text internal page picker for inserting links without typing URLs.
+- Editor Help panel, `?` keyboard shortcut overlay, first-login onboarding tip, and per-block `help=` hints.
+
+### Media
+- Per-placement image crop and rotation (`Placement`, `Variants`) with an interactive crop/rotate modal in the editor.
+- Media library bulk delete and unused-orphans filter.
+
+### Data & forms
+- Data table `Reference` column type with `->with()` eager loading and an editor record picker.
+- New data column types: `MultiSelect`, `Tags`, `Gallery`, and `File`.
+- Data panel search, column filtering, sorting, and CSV import/export.
+- Visual Form Builder in the editor storing custom forms in the database alongside file-defined forms, integrated with `FormRegistry` (schema step 18).
+- Conditional form fields (`showWhen`) and multi-step forms with progress indicators.
+- Private `File` upload form field with MIME/size validation, e-mail attachments, and scheduled pruning.
+- GDPR submission tools: search by e-mail, JSON/CSV export, and audited erasure.
+- Reliable webhooks outbox (`lapis_outbox`, schema step 16) with exponential retry backoff, HMAC signing, delivery log API, and `./lapis webhooks:list` / `webhooks:retry` CLI.
+
+### SEO, feeds & caching
+- Tagged selective page cache invalidation (`PageCacheRules::tag()`, `$cms->cacheTag()`, `PageCache::invalidateTag()`).
+- Accessibility checks and WCAG contrast analyzer integrated into page SEO checks.
+- RSS 2.0 and Atom feed helpers (`Feed::rss()`, `Feed::atom()`).
+
+### Security & authentication
+- Two-factor sign-in (TOTP, RFC 6238) with recovery codes, server-generated QR code, Account panel setup, admin reset, and `./lapis user:reset-2fa <email>` (schema step 14). `Auth::attempt()` returns `false` until the 2FA challenge completes (`Auth::challenge()`, `Auth::completeChallenge()`).
+- Session invalidation ("Log out everywhere") across devices.
+- Optional editor IP allowlist (`editorAllowedIps`).
+- Per-request CSP nonce helper (`$cms->nonce()`, `SecurityHeaders`).
+- Trusted proxy support (`trustedProxies`) for accurate client IP rate-limiting and `X-Forwarded-Proto`.
+- Auth security audit events with new sign-in IP alerts, plus audit log CSV/JSON export.
+
+### Operations & DX
+- `/up` health check endpoint with API-key-gated diagnostics (PHP/Lapis version, DB, backups, doctor checks).
+- Offsite backups (`backupOffsite` in `lapis.config.php`) to S3-compatible storage (`S3Target`, SigV4, no SDK) or SFTP (`SftpTarget`), `./lapis backup:push`, `OffsiteTarget` interface, and `BackupCreated` event.
+- Remote content pull (`./lapis pull`) and API-key-protected backup download endpoint.
+- Static HTML site export (`./lapis export [--output=dist] [--base-url=…] [--clean]`).
+- Error notifications for uncaught production exceptions.
+- Package update checks in `./lapis doctor` (`UpdateChecker`).
+- Scaffolding commands (`./lapis make:page`, `make:block`, `make:section`, `make:data`, `make:form`).
+- Lifecycle events (`PageCreated`, `PageUpdated`, `PageDeleted`, `PagePublished`, `BackupCreated`, etc.) and expanded `LapisTestCase` test helpers.
 
 ## 1.1.0 – 2026-12-14
 
