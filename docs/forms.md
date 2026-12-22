@@ -163,7 +163,7 @@ Bots get a success answer, so they do not learn anything, but nothing they send 
 
 Submissions are stored in the database, without the visitor's IP address or user agent. They are deleted after `retentionDays` by `./lapis forms:prune`, which runs daily.
 
-When [mail](email.md) is configured, Lapis sends a notification with the visitor's address as Reply-To, and it posts the submission to the webhooks. Both happen after the visitor has the answer, so a slow mail server does not slow down the form. For your own handling, listen to the `FormSubmitted` [event](plugins.md#events).
+When [mail](email.md) is configured, Lapis sends a notification with the visitor's address as Reply-To, and it posts the submission to the webhooks, which are retried until they answer (see [Outgoing webhooks](plugins.md#outgoing-webhooks)). Both happen after the visitor has the answer, so a slow mail server does not slow down the form. For your own handling, listen to the `FormSubmitted` [event](plugins.md#events).
 
 Editors read the submissions in the toolbar's Submissions panel. They can mark them read or unread, delete them, and download them as CSV (separated by semicolons, in UTF-8, and protected against spreadsheet formulas).
 
