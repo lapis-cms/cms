@@ -136,8 +136,9 @@ final class BlockAttributes
         $attributes['data-lapis-fixed-size'] = $image && ($view->has('width') || $view->has('height'));
         // The editor asks the server for this place's variant after picking an image.
         $attributes['data-lapis-size'] = $image && null !== $size ? trim($size . ' ' . ($view->attribute('fit') ?? '')) : null;
-        // Plugin block editors start from the stored value.
-        $attributes['data-lapis-value'] = $view->kind instanceof PluginBlock ? json_encode($view->value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
+        // Plugin block editors start from the stored value, an image from its upload's src (not its variant's), crop and rotation.
+        $stored = $view->kind instanceof PluginBlock || $image && $view->hasValue();
+        $attributes['data-lapis-value'] = $stored ? json_encode($view->value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
 
         return $attributes;
     }
