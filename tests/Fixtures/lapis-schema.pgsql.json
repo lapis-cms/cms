@@ -524,7 +524,7 @@
             {
                 "name": "id",
                 "type": "integer",
-                "notnull": false,
+                "notnull": true,
                 "default": null,
                 "pk": 1
             },
@@ -593,7 +593,7 @@
             {
                 "name": "id",
                 "type": "integer",
-                "notnull": false,
+                "notnull": true,
                 "default": null,
                 "pk": 1
             },
@@ -655,7 +655,7 @@
             {
                 "name": "id",
                 "type": "integer",
-                "notnull": false,
+                "notnull": true,
                 "default": null,
                 "pk": 1
             },
