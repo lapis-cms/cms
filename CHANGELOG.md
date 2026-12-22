@@ -2,6 +2,10 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
+## Unreleased
+
+- Built-in Model Context Protocol (MCP) server (`2025-03-26` / `2024-11-05`) with zero external dependencies, supporting both local stdio (`./lapis mcp [--read-only]`, `./lapis mcp:config [--remote] [--write]`, `./lapis mcp:key`) and opt-in remote Streamable HTTP (`POST /_lapis/mcp`, configured via `mcp: true | 'read-only'` in `lapis.config.php` and Bearer keys `LAPIS_MCP_KEY` / `LAPIS_MCP_READ_KEY`). Exposes 27 draft-first, audit-logged tools across site/doctor/settings/cache/audit, pages/blocks/translations/trash, sections/data/forms, and SEO/accessibility/redirects/media, plus 6 `lapis://site/*` resources, 3 guided prompts, and the `Lapis\Events\McpRegistering` extension event for plugins and site code. See [MCP](docs/mcp.md).
+
 ## 1.2.0 – 2026-12-22
 
 ### Multilingual sites
