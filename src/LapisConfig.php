@@ -87,6 +87,8 @@ final class LapisConfig
         public array $webhooks = [],
         /** Require an admin to approve editor drafts before they go live (editors submit for review instead of publishing). */
         public bool $requireApproval = false,
+        /** Remote Streamable HTTP MCP endpoint at /_lapis/mcp: false (off), true (full with LAPIS_MCP_KEY), or 'read-only'. */
+        public bool|string $mcp = false,
     ) {
         $this->editorAllowedIps ??= Http\IpAllowList::fromEnv();
 
@@ -186,9 +188,13 @@ final class LapisConfig
         return $given ? self::checked(require $file) : new self();
     }
 
-    /** Locale codes look like hu, en, pt-br with non-empty display names; `locale` is one of `locales`. */
+    /** Ensures `mcp` is false, true, or 'read-only' and validates locales. */
     private function validateLocales(): void
     {
+        if (is_string($this->mcp) && 'read-only' !== $this->mcp) {
+            throw new SiteCodeWasInvalid("lapis.config.php mcp: use false, true, or 'read-only'.");
+        }
+
         $pattern = '/^[a-z]{2}(-[a-z]{2})?$/';
 
         /** @var mixed $name */

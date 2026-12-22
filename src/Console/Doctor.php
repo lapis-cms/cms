@@ -9,6 +9,7 @@ use Lapis\Assets\PackageDownloader;
 use Lapis\Backup\BackupService;
 use Lapis\Database\Db;
 use Lapis\Events\DoctorChecking;
+use Lapis\Http\McpController;
 use Lapis\LapisConfig;
 use Lapis\Mail\MailStatus;
 use Lapis\Media\ImageProcessor;
@@ -173,7 +174,7 @@ final readonly class Doctor
         $base = $this->mail->baseUri();
         $notProduction = $production ? 'fail' : 'warn';
 
-        return [
+        $checks = [
             $production
                 ? ['ok', 'ENVIRONMENT', 'production']
                 : ['warn', 'ENVIRONMENT', (string) env('ENVIRONMENT', default: 'local') . ' – in production: production (page cache, no debug page)'],
@@ -185,6 +186,17 @@ final readonly class Doctor
                 default => [$notProduction, 'BASE_URI', "{$base} – needs https:// (editing, the Secure session cookie)"],
             },
         ];
+
+        if (false !== $this->config->mcp) {
+            $mode = 'read-only' === $this->config->mcp ? 'read-only' : 'full';
+            $hasStatic = McpController::hasConfiguredKey();
+            $authInfo = $hasStatic ? 'OAuth 2.1 + static key' : 'OAuth 2.1';
+            $checks[] = $production && ! str_starts_with($base, 'https://')
+                ? ['fail', 'MCP', "enabled ({$mode}) at /_lapis/mcp – OAuth 2.1 requires an https:// BASE_URI in production"]
+                : ['ok', 'MCP', "enabled ({$mode}, {$authInfo}) at /_lapis/mcp"];
+        }
+
+        return $checks;
     }
 
     /**

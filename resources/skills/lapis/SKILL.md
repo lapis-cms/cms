@@ -29,11 +29,12 @@ A Lapis site is a Composer project on Tempest PHP: the files in `pages/` are the
   | plugins, events, editor modules | `plugins.md` |
   | editor, users, roles, audit log | `editor.md` |
   | `./lapis` commands, migrations, backups | `console.md` |
+  | MCP server (local stdio & remote HTTP for AI agents) | `mcp.md` |
   | e-mail configuration | `email.md` |
   | tests | `testing.md` |
   | going live | `deploy.md`, `security.md` |
 
-- **The site itself:** `./lapis routes` (which file answers a URL, its methods and middleware), `./lapis plugins`, `./lapis data:status`, `./lapis doctor`. `./lapis` lists every command.
+- **The site itself:** `./lapis routes` (which file answers a URL, its methods and middleware), `./lapis plugins`, `./lapis data:status`, `./lapis doctor`, `./lapis mcp` (stdio MCP server; `./lapis mcp:config --write` sets up `.mcp.json`). `./lapis` lists every command.
 
 ## Gotchas no file tells you
 
