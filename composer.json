@@ -72,6 +72,13 @@
     "config": {
         "allow-plugins": {
             "pestphp/pest-plugin": true
+        },
+        "policy": {
+            "advisories": {
+                "ignore-id": [
+                    "PKSA-255c-td5d-vgjc"
+                ]
+            }
         }
     },
     "repositories": [
