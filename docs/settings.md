@@ -92,6 +92,8 @@ Every argument of `LapisConfig` is optional and has a default:
 | `uploadMaxDimension` | `6000` | Scales larger originals down on upload (`0` disables it) |
 | `plugins` | `[]` | Switch installed plugins off by name (`['opening-hours' => false]`, [Plugins](plugins.md)) |
 | `editorAllowedIps` | `EDITOR_ALLOWED_IPS` or all | IPv4/IPv6 addresses and CIDR ranges allowed to use `/_lapis/*` ([Security](security.md#restricting-the-editor-by-ip)) |
+| `trustedProxies` | `null` | Reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` headers are trusted (`?array`, `null` reads `TRUSTED_PROXIES`, [Deploying](deploy.md#behind-a-proxy)) |
+| `editorHelp` | `null` | Markdown file (relative to the site root) shown at the top of the Help panel (`?string`, `null` uses `help.md` if present, [The editor and users](editor.md#help-for-editors)) |
 | `backupKeep` | `14` | Number of automatic backups kept ([Deploying](deploy.md#backups)) |
 | `backupOffsite` | `null` | Where backups are uploaded too: `S3Target::fromEnv()` or `SftpTarget::fromEnv()` ([Deploying](deploy.md#offsite-backups)) |
 | `auditLogDays` | `365` | Days audit log entries are kept ([The editor and users](editor.md#the-audit-log)) |
@@ -104,3 +106,5 @@ Every argument of `LapisConfig` is optional and has a default:
 | `errorNotifications` | `null` | Error and failed backup alerts (`ErrorNotifications`, `null` reads `.env`, `false` disables them, [Deploying](deploy.md#error-notifications)) |
 | `notifyNewSignInIp` | `true` | Send a security alert e-mail on sign-in from an unseen IP address when e-mail is configured ([Security](security.md#signing-in)) |
 | `requireApproval` | `false` | Require an admin to approve editor drafts before they go live ([The editor and users](editor.md#editorial-approval-workflow)) |
+| `webhooks` | `[]` | Outgoing webhook endpoints (`list<Lapis\Webhooks\Webhook>`, [Plugins](plugins.md#outgoing-webhooks)) |
+| `mcp` | `false` | Remote Streamable HTTP MCP endpoint at `/_lapis/mcp`: `false`, `true`, or `'read-only'` (`bool\|string`, [MCP server](mcp.md)) |

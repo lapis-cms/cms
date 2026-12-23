@@ -17,24 +17,25 @@ A Lapis site is a Composer project on Tempest PHP: the files in `pages/` are the
   |---|---|
   | a URL, a page file, `[param]`, page types | `routing.md` |
   | `$page`, `$site`, `$cms`, components, menu, translations | `templates.md` |
-  | editable content, `<x-repeat>`, publishing | `blocks.md` |
+  | editable content, `<x-repeat>`, `<x-sections>`, publishing, undo/redo | `blocks.md` |
   | images, media library | `images.md` |
   | settings in `lapis.config.php` | `settings.md` |
   | CSS, JS, npm packages, htmx | `assets.md` |
-  | SEO, JSON-LD, sitemap, redirects, sharing image | `seo.md` |
+  | SEO, JSON-LD, sitemap, redirects, sharing image, RSS/Atom feeds, WCAG contrast checks | `seo.md` |
+  | locales, URL prefixes, translations, hreflang | `multilingual.md` |
   | loaders, POST, JSON, route files, `validate()`, `data-lapis-fragment` | `page-functions.md` |
   | tables in `data/`, Tempest models | `data.md` |
-  | forms in `forms/`, captcha | `forms.md` |
+  | forms in `forms/`, conditional fields, steps, file uploads, captcha, GDPR, visual builder | `forms.md` |
   | `_middleware.php`, auth, cache rules, CORS | `middleware.md` |
-  | plugins, events, editor modules | `plugins.md` |
+  | plugins, events, outgoing webhooks, editor modules, official plugins | `plugins.md` |
   | editor, users, roles, audit log | `editor.md` |
   | `./lapis` commands, migrations, backups | `console.md` |
   | MCP server (local stdio & remote HTTP for AI agents) | `mcp.md` |
   | e-mail configuration | `email.md` |
   | tests | `testing.md` |
-  | going live | `deploy.md`, `security.md` |
+  | going live, `/up` health check, offsite backups, static export, 2FA, IP allow-list, CSP nonces | `deploy.md`, `security.md` |
 
-- **The site itself:** `./lapis routes` (which file answers a URL, its methods and middleware), `./lapis plugins`, `./lapis data:status`, `./lapis doctor`, `./lapis mcp` (stdio MCP server; `./lapis mcp:config --write` sets up `.mcp.json`). `./lapis` lists every command.
+- **The site itself:** `./lapis routes` (which file answers a URL, its methods and middleware), `./lapis plugins`, `./lapis data:status`, `./lapis doctor`, `./lapis mcp` (stdio MCP server, `./lapis mcp:config --write` sets up `.mcp.json`). `./lapis` lists every command.
 
 ## Gotchas no file tells you
 

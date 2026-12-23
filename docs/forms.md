@@ -44,6 +44,8 @@ return new Form(
 
 These field types are available: `Text`, `Email`, `Tel`, `Url`, `Number`, `Date`, `Textarea`, `Select`, `Radio`, `Checkbox` and `File`. Webhook URLs must use `https://`. Notifications go to `notifySetting` (the address in a global setting), to any addresses listed in `notify`, or both.
 
+To scaffold a new form file in `forms/`, run `./lapis make:form <name>`.
+
 ## Conditional fields
 
 A field, a `FieldGroup` or a `Step` can depend on what the visitor has chosen. Give it `showWhen`, with the names of the other fields and the values that show it:
@@ -99,6 +101,8 @@ Put the form into a template with `<x-form>` and the name of its file:
 Editors may change the labels, the help texts, the button and the success message on the page. The texts are the same on every page that shows the form.
 
 The form works without JavaScript: it sends a POST, and the visitor comes back to the same page. The `?form=` parameter of that answer keeps it out of the page cache. With htmx on the page, the form is swapped in place instead. Errors show next to their fields, and the typed data stays.
+
+On a successful, non-spam submission (never for bot submissions), Lapis sets `data-lapis-form-submitted="<name>"` on the rendered `.lapis-form` container. For htmx requests, the response also includes `HX-Trigger: {"lapis:form-submitted":{"form":"<name>"}}`. Analytics and conversion scripts can listen for `lapis:form-submitted` on htmx swaps or check for `[data-lapis-form-submitted]` after a full-page redirect.
 
 ## File uploads
 
@@ -163,7 +167,7 @@ Bots get a success answer, so they do not learn anything, but nothing they send 
 
 Submissions are stored in the database, without the visitor's IP address or user agent. They are deleted after `retentionDays` by `./lapis forms:prune`, which runs daily.
 
-When [mail](email.md) is configured, Lapis sends a notification with the visitor's address as Reply-To, and it posts the submission to the webhooks, which are retried until they answer (see [Outgoing webhooks](plugins.md#outgoing-webhooks)). Both happen after the visitor has the answer, so a slow mail server does not slow down the form. For your own handling, listen to the `FormSubmitted` [event](plugins.md#events).
+When [mail](email.md) is configured, Lapis sends a notification with the visitor's address as Reply-To, and it posts the submission to the webhooks, which are retried until they answer (see [Outgoing webhooks](plugins.md#outgoing-webhooks)). Both happen after the visitor has the answer, so a slow mail server does not slow down the form. To reject a validated submission before anything is stored or mailed, listen to the `FormSubmitting` [event](plugins.md#events) and call `$event->fail($message, $field)`. For your own handling after a submission is saved, listen to `FormSubmitted`.
 
 Editors read the submissions in the toolbar's Submissions panel. They can mark them read or unread, delete them, and download them as CSV (separated by semicolons, in UTF-8, and protected against spreadsheet formulas).
 
@@ -189,7 +193,7 @@ Every erasure records a single `gdpr.erased` entry in the audit log with a redac
 Admins can also build and edit forms directly in the editor without writing PHP files. Open the **Submissions** panel and switch to the **Form builder** tab.
 
 - Click **+ New form** to set a title, slug, submit button label, thank-you message and optional notification e-mail.
-- Add, reorder or remove fields of type `Text`, `Email`, `Textarea`, `Select`, `Radio`, `Checkbox`, `Number`, `Date`, `Tel` and `Url`, with required toggles, help texts and option lists.
+- Add, reorder or remove fields of type `Text`, `Email`, `Textarea`, `Select`, `Radio`, `Checkbox`, `Number`, `Date`, `Tel` and `Url`, with required toggles, help texts, option lists and conditional `showWhen` rules.
 - Copy the generated `<x-form name="event-rsvp" />` snippet into any template.
 
 Custom forms are stored in the `custom_forms` database table and discovered automatically alongside `forms/*.php`. Validation, spam protection, mail notifications, CSV export and GDPR lookup all work the same way for both.
@@ -198,4 +202,4 @@ Code-defined forms in `forms/*.php` are marked with a **Code** badge and stay re
 
 ## In tests
 
-`$this->formToken()` returns the hidden fields that a valid test submission needs.
+In [tests](testing.md), `$this->submitForm('contact', [...], from: '/contact')` posts a form with a valid spam token automatically, and `$this->assertFormSubmitted()`, `$this->assertFormNotSubmitted()` and `$this->assertSubmissionCount()` verify stored submissions. When posting manually, `$this->formToken()` returns the hidden fields that a valid test submission needs.

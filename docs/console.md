@@ -21,7 +21,7 @@ These are the commands Lapis ships, by topic:
 |---|---|
 | Setting up | `setup`, `routes`, `cache:clear`, `plugins` |
 | Pages | `pages:prune-trash [--days=30]` |
-| Users | `user:create [--role=editor]`, `user:password`, `user:list`, `user:role <email> <role>`, `user:disable <email>`, `user:sign-out <email>`, `user:enable <email>`, `user:reset-2fa <email>`, `log:export [--format=csv\|json] [--output=path]`, `log:prune` |
+| Users | `user:create [--role=editor]`, `user:password`, `user:list`, `user:role <email> <role>`, `user:disable <email>`, `user:sign-out <email>`, `user:enable <email>`, `user:reset-2fa <email>`, `log:export [--format=csv\|json] [--output=path] [--action=…] [--from=YYYY-MM-DD] [--to=YYYY-MM-DD]`, `log:prune` |
 | Assets | `importmap:require`, `importmap:remove`, `importmap:install`, `importmap:list`, `assets:compile`, `assets:clear`, `storage:link` |
 | Backups | `backup [--name=…] [--uploads=false] [--offsite=false]`, `backup:daily`, `backup:list`, `backup:push <name>`, `backup:restore <name> [--force]`, `pull [url] [--key=…] [--uploads=false] [--force] [--no-backup]` |
 | Maintenance | `down [--message=…] [--retry=600]`, `up` |
@@ -30,6 +30,7 @@ These are the commands Lapis ships, by topic:
 | Data and forms | `data:status`, `data:migrate [--force]`, `data:export <table> [--output=…]`, `data:import <table> <file> [--dry-run]`, `make:table <name>`, `make:form <name>`, `make:page <path>`, `make:block <name>`, `make:plugin <name>`, `forms:prune`, `gdpr:find <email>`, `gdpr:export <email> [--format=json\|csv] [--output=path]`, `gdpr:delete <email> [--force]` |
 | Webhooks | `webhooks:process [--limit=50]`, `webhooks:list [--status=pending\|failed\|delivered]`, `webhooks:retry [id]`, `webhooks:prune [--days=30]` |
 | Migrations | `migrate:status`, `migrate:up`, `migrate:validate`, `migrate:rehash` |
+| MCP | `mcp [--read-only]`, `mcp:config [--remote] [--read-only] [--write] [--force]`, `mcp:key`, `mcp:revoke <email>` |
 | Coding agents | `skill:install [--force]` |
 
 Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and page expiry (`publish:scheduled`), the [webhook](plugins.md#outgoing-webhooks) deliveries and retries (`webhooks:process`) and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`, `webhooks:prune`). See [Deploying](deploy.md). `export` writes the public site as static files, see [Static export](deploy.md#static-export).

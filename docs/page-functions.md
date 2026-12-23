@@ -158,7 +158,7 @@ $values = validate($request, [
 ]);
 ```
 
-It takes the form fields of `Lapis\Forms\Fields`, with the same types and messages as [forms](forms.md). Data table columns (`Lapis\Data\Columns`) work too, for example right before writing a record, and the two may be mixed.
+It takes the form fields of `Lapis\Forms\Fields`, with the same types and messages as [forms](forms.md). Data table columns (`Lapis\Data\Columns`) work too, for example right before writing a record, and the two may be mixed. You can also pass a `Lapis\Data\Table` directly (`validate($request, $table)`) to check input against every column of that table.
 
 Invalid input answers with a 422:
 

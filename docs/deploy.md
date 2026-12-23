@@ -57,6 +57,18 @@ MAIL_SENDER_NAME="Example"
 # ERROR_NOTIFY_TO=ops@example.com
 # ERROR_NOTIFY_WEBHOOK=https://hooks.slack.com/services/…
 # ERROR_NOTIFY_COOLDOWN=900
+
+# optional: API key for detailed /up health checks and API-key-protected routes
+# LAPIS_API_KEY=…
+
+# optional: restrict /_lapis/* to specific IP addresses or CIDR ranges
+# EDITOR_ALLOWED_IPS=127.0.0.1,10.0.0.0/8
+
+# optional: turn off new sign-in IP security alerts (on by default when mail is configured)
+# AUTH_NOTIFY_NEW_IP=false
+
+# optional: disable Packagist update checks in ./lapis doctor
+# LAPIS_UPDATE_CHECK=0
 ```
 
 Then:
@@ -271,7 +283,7 @@ Then pull the content:
 ./lapis pull
 ```
 
-You can also pass the URL and key as arguments (`./lapis pull https://example.com --key=…`), skip uploads (`--uploads=false`), skip the local safety backup (`--no-backup`), or skip the confirmation prompt (`--force`). Before restoring, `pull` automatically saves a local safety backup (`storage/backups/pre-pull-….tar.gz`), flushes the page and loader caches after restoring, and refuses to run when `APP_ENV=production` or `ENVIRONMENT=production` unless `--force` is passed. Every pull is recorded in the remote site's audit log as `backup.pulled`.
+You can also pass the URL and key as arguments (`./lapis pull https://example.com --key=…`), skip uploads (`--uploads=false`), skip the local safety backup (`--no-backup`), or skip the confirmation prompt (`--force`). Before restoring, `pull` automatically saves a local safety backup (`storage/backups/pre-pull-….tar.gz`), flushes the page and loader caches after restoring, and refuses to run when `APP_ENV=production` or `ENVIRONMENT=production` unless `--force` is passed. The command downloads the archive from `POST /_lapis/api/backup/download` on the remote server, so allow that endpoint if a firewall or WAF sits in front of the site. Every pull is recorded in the remote site's audit log as `backup.pulled`.
 
 > [!TIP]
 > `LAPIS_PULL_KEY` is separate from `LAPIS_API_KEY`. A general `LAPIS_API_KEY` cannot download backups and receives a 403 response.
@@ -292,6 +304,13 @@ ERROR_NOTIFY_COOLDOWN=900                         # seconds per error fingerprin
 - **Safety:** Notification errors are logged and never affect the visitor's response or command exit code.
 
 You can also configure or disable alerts in `lapis.config.php` using `errorNotifications` (`ErrorNotifications` or `false`), see [Global settings](settings.md#all-options-in-lapisconfigphp).
+
+## Health check (/up)
+
+`GET /up` is a built-in endpoint for uptime monitors and load balancers. Every response includes `Cache-Control: no-store, no-cache, must-revalidate` and `X-Robots-Tag: noindex, nofollow`.
+
+- **Anonymous requests** return `200` with `{"status":"ok"}` when healthy, `503` with `{"status":"error"}` when any `Doctor` check fails, or `503` with `{"status":"maintenance"}` while `./lapis down` is active. Paths, versions and failure reasons are never leaked.
+- **Authenticated requests** with `LAPIS_API_KEY` (`Authorization: Bearer <key>` or `X-Api-Key: <key>`) add `timestamp` (UTC ISO-8601) and `checks` (`[{"status","name","message"}]` from `Doctor::checks()`). Sending an invalid key returns `401` with `{"status":"unauthorized"}`.
 
 ## Static export
 

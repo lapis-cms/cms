@@ -16,7 +16,7 @@ All notable changes to Lapis. The project follows [semantic versioning](https://
 ### Model Context Protocol (MCP)
 - Built-in Model Context Protocol (MCP) server (`2025-03-26` / `2024-11-05`) with zero external dependencies, supporting both local stdio (`./lapis mcp [--read-only]`, `./lapis mcp:config [--remote] [--write]`, `./lapis mcp:key`, `./lapis mcp:revoke <email>`) and opt-in online Streamable HTTP (`POST /_lapis/mcp`, configured via `mcp: true | 'read-only'` in `lapis.config.php`).
 - Full **OAuth 2.1 + PKCE (`S256`) + Dynamic Client Registration** (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/_lapis/oauth/*`) so non-technical clients connect Claude.ai, ChatGPT, or Claude Desktop using their own Lapis account (including 2FA, role-scoped permissions, `requireApproval` enforcement, real `user_id` attribution in Audit Log, and a "Connected AI assistants" section in the editor's Account panel with one-click disconnect and personal Bearer keys; schema step 19), alongside optional static `.env` keys (`LAPIS_MCP_KEY` / `LAPIS_MCP_READ_KEY`).
-- 27 draft-first built-in tools, 6 `lapis://site/*` resources, 3 guided prompts, and the `Lapis\Events\McpRegistering` event so plugins and site code can register custom tools, resources, and prompts. See [MCP](docs/mcp.md).
+- 30 draft-first built-in tools, 6 `lapis://site/*` resources, 3 guided prompts, and the `Lapis\Events\McpRegistering` event so plugins and site code can register custom tools, resources, and prompts. See [MCP](docs/mcp.md).
 
 ## 1.2.0 – 2026-12-22
 
@@ -71,8 +71,8 @@ All notable changes to Lapis. The project follows [semantic versioning](https://
 - Static HTML site export (`./lapis export [--output=dist] [--base-url=…] [--clean]`).
 - Error notifications for uncaught production exceptions.
 - Package update checks in `./lapis doctor` (`UpdateChecker`).
-- Scaffolding commands (`./lapis make:page`, `make:block`, `make:section`, `make:data`, `make:form`).
-- Lifecycle events (`PageCreated`, `PageUpdated`, `PageDeleted`, `PagePublished`, `BackupCreated`, etc.) and expanded `LapisTestCase` test helpers.
+- Scaffolding commands (`./lapis make:page`, `make:block`, `make:table`, `make:form`, `make:plugin`).
+- Lifecycle events (`PageCreated`, `PageUpdated`, `PageDeleted`, `BlocksPublished`, `BackupCreated`, etc.) and expanded `LapisTestCase` test helpers.
 
 ## 1.1.0 – 2026-12-14
 

@@ -29,7 +29,7 @@ Every account can add an authenticator app (any TOTP app: Google Authenticator, 
 
 From then on, the password alone signs in nobody:
 
-- The password step does not create a session. It starts a sign-in that waits at most 5 minutes for the code, and that session cannot open the editor or its API. Only the right code (or a recovery code, with "Use a recovery code instead") creates the real session, with a new session id.
+- The password step does not create a session. It starts a sign-in that waits at most 5 minutes for the code, and that session cannot open the editor or its API. Only the right code (or a recovery code, with "Use a recovery code instead") creates the real session, with a new session id. In PHP code, `Auth::attempt()` returns `false` while two-factor sign-in is pending, `Auth::challenge()` returns the pending challenge, and `Auth::completeChallenge()` finishes sign-in once a valid code is supplied.
 - A code works once: Lapis remembers the 30-second step of the last one used and refuses it again. One step either side of the current one is accepted, for a clock that is off by up to 30 seconds.
 - Wrong codes are throttled like wrong passwords: 5 per IP address and account in 15 minutes, 10 per account from all addresses together, and the shared 20 per IP address. The right code does not help while a limit holds.
 - Turning it off and making new recovery codes (the old ones stop working) ask for the password or a current code.
@@ -41,7 +41,9 @@ The tables (`user_factors`, `user_recovery_codes`) keep a `type` per factor, so 
 
 ## Restricting the editor by IP
 
-Set `EDITOR_ALLOWED_IPS=127.0.0.1,10.0.0.0/8,2001:db8::/32` (or `editorAllowedIps` in `lapis.config.php`) to allow only these IPv4/IPv6 addresses and CIDR ranges to reach `/_lapis/*`: login, password reset, the editor API and assets. Everyone else gets `403 Forbidden`. Public pages stay open to all, and outside the list nobody is treated as signed in, so no editor appears there. Empty (the default) allows everyone. Invalid entries stop the site at boot. Behind a proxy, declare it in Tempest's `TrustedProxiesConfig`, or every visitor looks like the proxy.
+Set `EDITOR_ALLOWED_IPS=127.0.0.1,10.0.0.0/8,2001:db8::/32` (or `editorAllowedIps` in `lapis.config.php`) to allow only these IPv4/IPv6 addresses and CIDR ranges to reach `/_lapis/*`: login, password reset, the editor API and assets. Everyone else gets `403 Forbidden`. Public pages stay open to all, and outside the list nobody is treated as signed in, so no editor appears there. Empty (the default) allows everyone. Invalid entries stop the site at boot. Behind a proxy, set `TRUSTED_PROXIES` (or `trustedProxies` in `lapis.config.php`), or every visitor looks like the proxy (see [Behind a proxy](deploy.md#behind-a-proxy)).
+
+When remote MCP is enabled (`mcp` in `lapis.config.php`), `/_lapis/mcp` inherits `editorAllowedIps` and requires OAuth 2.1 with PKCE or Bearer authentication (see [Remote security](mcp.md#remote-security)).
 
 ## The editor API
 
@@ -54,7 +56,7 @@ Every write of the editor API needs an `X-Lapis-Token` header, and it must come 
 - Processed images have all metadata (such as EXIF and GPS coordinates) stripped.
 - CSV exports of form submissions and the audit log neutralize leading formula characters (`=`, `+`, `-`, `@`, tab, CR) so spreadsheets do not execute untrusted cells.
 - Links, settings and page meta URLs are checked so schemes such as `javascript:` are refused.
-- Preview links and form time-trap tokens are signed with `SIGNING_KEY`.
+- Preview links and form time-trap tokens are signed with `SIGNING_KEY`, which `./lapis setup` writes to `.env` with private file permissions (`0600`).
 - Downloaded import map packages are verified against the `integrity` hashes recorded in `importmap.php`.
 
 ## Headers
@@ -83,6 +85,7 @@ return [
 - Lapis replaces `'nonce'` and `{nonce}` with `'nonce-<value>'` in the response header.
 - `<x-importmap />`, captcha scripts and the editor toolbar script receive the `nonce` attribute automatically.
 - In your own templates, `$cms->nonce()` returns the request's nonce for inline scripts or styles (`<script nonce="{{ $cms->nonce() }}">`).
+- In custom PHP code or middleware, `SecurityHeaders::cspWithNonce($policy, $nonce)` substitutes `'nonce'` and `{nonce}` placeholders with `'nonce-<value>'`.
 - Cached pages never serve a stale nonce: on every cache hit, Lapis substitutes a fresh request nonce into both the HTML and the response header.
 
 ## Reviews

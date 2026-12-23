@@ -59,10 +59,11 @@ For tools that take a Bearer header instead of OAuth, users can create a named *
 
 ## Local setup (stdio)
 
-Generate a `.mcp.json` in the project root:
+Generate a `.mcp.json` in the project root (pass `--force` to overwrite an existing file):
 
 ```bash
 ./lapis mcp:config --write
+./lapis mcp:config --write --force
 ```
 
 Or print the configuration for manual setup (append `--read-only` to disable all mutating tools, or `--remote` for an HTTP template):
@@ -73,7 +74,16 @@ Or print the configuration for manual setup (append `--read-only` to disable all
 ./lapis mcp:config --remote
 ```
 
+You can also start the stdio JSON-RPC 2.0 server directly:
+
+```bash
+./lapis mcp
+./lapis mcp --read-only
+```
+
 ## Built-in tools
+
+Lapis ships with 30 built-in tools:
 
 | Group | Read-only tools | Write tools (audited) |
 |---|---|---|
@@ -94,6 +104,8 @@ Listen to `Lapis\Events\McpRegistering` to expose your own tools, resources or p
 ```php
 use Lapis\Events\McpRegistering;
 use Lapis\Mcp\McpContext;
+use Lapis\Mcp\McpPrompt;
+use Lapis\Mcp\McpResource;
 use Lapis\Mcp\McpTool;
 use Tempest\EventBus\EventHandler;
 
@@ -109,7 +121,43 @@ final readonly class ShopMcpTools
             required: [],
             handler: fn (array $args, McpContext $ctx): array => ['orders' => []],
             readOnly: true,
+            destructive: false,
+            idempotent: true,
+            ability: 'settings',
+        ));
+
+        $mcp->resource(new McpResource(
+            uri: 'lapis://shop/summary',
+            name: 'Shop summary',
+            description: 'Current catalog and order counts.',
+            reader: fn (): string => json_encode(['orders' => 0], JSON_THROW_ON_ERROR),
+            mimeType: 'application/json',
+        ));
+
+        $mcp->prompt(new McpPrompt(
+            name: 'shop-audit',
+            description: 'Reviews open orders and inventory.',
+            arguments: [
+                ['name' => 'status', 'description' => 'Order status to focus on', 'required' => false],
+            ],
+            builder: fn (array $args): array => [
+                ['role' => 'user', 'content' => ['type' => 'text', 'text' => 'Review pending orders.']],
+            ],
         ));
     }
 }
 ```
+
+`McpTool` accepts optional metadata flags that map to MCP tool annotations and Lapis permissions:
+
+- `readOnly` (`true` by default): read-only tools stay available when the server runs in read-only mode.
+- `destructive` (`false` by default): marks tools that delete or overwrite live data.
+- `idempotent` (`false` by default): marks tools that can be called repeatedly with the same arguments for the same effect.
+- `ability` (`null` by default): restricts the tool to users whose role grants that Lapis ability, such as `'settings'`, `'redirects'`, `'log'` or `'users'`.
+
+Every tool handler receives the validated `$args` array and an `McpContext` describing the caller:
+
+- Properties: `$ctx->transport` (`'stdio'` or `'http'`), `$ctx->readOnly`, `$ctx->clientIp`, `$ctx->userId`, `$ctx->userName`, `$ctx->role` (`'admin'`, `'editor'` or `null` for stdio and static keys) and `$ctx->clientName`.
+- Helpers: `$ctx->can($ability)` checks role permissions, `$ctx->isEditor()` tells whether the caller is a non-admin editor, and `$ctx->auditDetail($extra)` builds the detail array (including `transport`, `client` and `ip`) for `AuditLog::record()`.
+
+Use `$mcp->resource(new McpResource(...))` to add read-only `resources/read` entries and `$mcp->prompt(new McpPrompt(...))` to add reusable `prompts/get` templates.

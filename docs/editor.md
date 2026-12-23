@@ -20,6 +20,7 @@ These keyboard shortcuts work everywhere on the page:
 | `Ctrl+E` | Editing on or off |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |
+| `?` | Open Help panel (outside text fields) |
 | `Esc` | Close the panel or responsive preview |
 
 On a Mac, `⌘` works in place of `Ctrl`.
@@ -126,15 +127,19 @@ The site always keeps at least one active admin, and nobody can demote, disable 
 
 A `2FA` badge marks the accounts with [two-factor sign-in](security.md#two-factor-sign-in) on. For a user who lost their phone and recovery codes, an admin presses **Reset 2FA** (after a confirmation), or runs `./lapis user:reset-2fa <email>`. Resetting your own account is refused: turn your own off in the Account panel.
 
+Admins can also press **Sign out everywhere** on any account to revoke all of its active sessions and MCP tokens immediately (or run `./lapis user:sign-out <email>`), see [Signing in](security.md#signing-in).
+
 ### The Account panel
 
-Everyone, editors too, finds **Account** in the toolbar's "more" menu (the `…` button), above Sign out. It sets up two-factor sign-in, makes new recovery codes and turns it off.
+Everyone, editors too, finds **Account** in the toolbar's "more" menu (the `…` button), above Sign out. It sets up two-factor sign-in, makes new recovery codes and turns it off, and includes **Sign out other devices** to end every other active session for your account while keeping the current browser signed in.
+
+When [MCP](mcp.md) is enabled (`mcp: true` or `mcp: 'read-only'` in `lapis.config.php`), the Account panel also shows **Connected AI assistants**. From there you can copy the `/_lapis/mcp` endpoint URL, view connected OAuth clients with their scope and last-used time, click **Disconnect** to revoke a client, and create named personal Bearer keys (`lapis_pat_…`) for tools that do not use OAuth.
 
 ### The audit log
 
-The Log panel shows who published, discarded, created, changed, trashed, restored or deleted pages, saved the settings, changed media, data records or users, and security events (sign-ins, failed attempts, lockouts, password resets and sign-outs). Admins filter it by kind and by user. Saving a block draft is not logged, publishing it is.
+The Log panel shows who published, discarded, created, changed, trashed, restored or deleted pages, saved the settings, changed media, data records or users, and security events (sign-ins, failed attempts, lockouts, password resets, sign-outs and session revocations via `user.sessions_revoked`). It also records editorial review actions (`review.*`), custom form changes (`form.*`), GDPR erasures (`gdpr.erased`), remote backup pulls (`backup.pulled`) and MCP write or auth events (`mcp.*`). Admins filter it by kind and by user. Saving a block draft is not logged, publishing it is.
 
-Entries are kept for `auditLogDays` (365 by default), and `log:prune` removes older ones daily with `schedule:run`. Admins can export the log as CSV or JSON from the Log panel, or from the console with `./lapis log:export --format=csv --output=audit.csv`.
+Entries are kept for `auditLogDays` (365 by default), and `log:prune` removes older ones daily with `schedule:run`. Admins can export the log as CSV or JSON from the Log panel, or from the console with `./lapis log:export --format=csv --output=audit.csv`, optionally filtering with `--action`, `--from` and `--to` (`YYYY-MM-DD`).
 
 ### In code
 

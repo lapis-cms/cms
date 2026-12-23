@@ -21,7 +21,7 @@ Put `<x-seo />` into the `<head>` of your layout:
 </head>
 ```
 
-It writes the title, the description, the canonical address, the robots tag, and the Open Graph and Twitter tags. `title`, `description` and `image` can be overridden with attributes.
+It writes the title, the description, the canonical address, the robots tag, and the Open Graph and Twitter tags. `title`, `description` and `image` can be overridden with attributes. On multilingual sites, `<x-seo />` also outputs `hreflang` alternates and `og:locale:alternate` tags, and `/sitemap.xml` adds `<xhtml:link>` entries (see [Multilingual SEO](multilingual.md#seo)).
 
 ### Structured data
 
@@ -99,11 +99,14 @@ return fn () => Feed::make(
         link: 'https://example.com/changelog/1-2',
         published: '2026-12-15 12:00:00',
         summary: 'RSS and Atom feed helper.',
+        author: 'Ada Lovelace',
     )
     ->atomResponse();
 ```
 
-`fromPages()` skips unpublished drafts, resolves each page URL against `BASE_URI` (or an explicit base URL), and can include a block as full HTML content via `contentBlock: 'body'`.
+`item()` accepts `title`, `link`, and optional `id`, `published`, `updated`, `summary`, `content` and `author`. To construct entries ahead of time, build `Lapis\Seo\FeedItem` objects and append them with `withItem(FeedItem $item)` or `withItems(iterable $items)`.
+
+`fromPages()` skips unpublished drafts, resolves each page URL against `BASE_URI` (or an explicit base URL), reads the entry author from `$page->meta('author')` when set, and can include a block as full HTML content via `contentBlock: 'body'`.
 
 ## Redirects
 
@@ -131,3 +134,5 @@ The SEO panel's "This page" tab groups page checks into two sections:
 
 - **SEO** checks the length of the title and the description, a single `h1`, the order of the headings, images without alt text, the JSON-LD and duplicate titles.
 - **Accessibility** analyzes the rendered page on the server for document language (`<html lang>`), missing or filename-like image `alt` attributes (`alt=""` is allowed on decorative images), skipped or empty headings, links and buttons without an accessible name, form fields without labels, color contrast below WCAG AA (4.5:1) on inline styles and site color settings, and the presence of a `<main>` landmark.
+
+In PHP code or tests, `Lapis\Seo\AccessibilityChecker::analyze(string $html, ?array $siteColors = null)` runs the same accessibility checks on any HTML string. For color calculations on their own, `Lapis\Seo\Contrast` exposes `AA_NORMAL` (`4.5`), `AA_LARGE` (`3.0`), `parse()`, `luminance()`, `ratio()`, `passes()` and `extractInlinePair()`.

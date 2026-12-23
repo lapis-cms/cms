@@ -7,7 +7,15 @@ order: 30
 
 # E-mail
 
-Lapis sends e-mail for a few things: password reset links, invitations for new users, the notifications of [forms](forms.md), and [error notifications](deploy.md#error-notifications) (`ERROR_NOTIFY_TO`). All of them need mail configured in `.env`. Without it, these features do not exist: the login page shows no "Forgot your password?" link, and passwords are set from the console with `./lapis user:password`.
+Lapis sends automatic e-mails when mail is configured in `.env`:
+
+- Password reset links and invitations for new users.
+- Notifications for [forms](forms.md).
+- [Error notifications](deploy.md#error-notifications) (`ERROR_NOTIFY_TO`).
+- New sign-in IP security alerts (`notifyNewSignInIp` or `AUTH_NOTIFY_NEW_IP`, see [Signing in](security.md#signing-in)).
+- Editorial approval review notifications to active admins when an editor submits drafts under `requireApproval: true` (see [Editorial approval workflow](editor.md#editorial-approval-workflow)).
+
+Without mail configured, these features stay off: the login page shows no "Forgot your password?" link, and passwords are set from the console with `./lapis user:password`.
 
 ## Configuration
 
