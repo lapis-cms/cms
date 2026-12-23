@@ -2,6 +2,15 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
+## 1.3.1 – 2026-12-23
+
+- Write signing keys to private files and reject incomplete atomic writes.
+- Raise the minimum Guzzle, PSR-7 and HTML Sanitizer versions, exclude vulnerable PHP Generator releases and update Playwright.
+- Load breadcrumb ancestors in batches for deeply nested pages.
+- Run weekly dependency audits, pin GitHub Actions and verify Packagist update requests after automatic and manual releases.
+
+**Upgrade:** Until Tempest publishes a stable release with the dependency fix, add `"tempest/framework": "^3.21@dev"` to your root Composer requirements and keep `prefer-stable` enabled. Run `composer update lapis/cms tempest/framework --with-all-dependencies` and `composer audit`.
+
 ## 1.3.0 – 2026-12-22
 
 ### Model Context Protocol (MCP)
