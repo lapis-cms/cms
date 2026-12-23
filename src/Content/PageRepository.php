@@ -27,6 +27,7 @@ use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_pop;
 use function array_unique;
 use function array_values;
 use function basename;
@@ -41,6 +42,7 @@ use function is_array;
 use function is_string;
 use function json_decode;
 use function json_encode;
+use function ltrim;
 use function max;
 use function mb_stripos;
 use function mb_strlen;
@@ -137,7 +139,46 @@ final class PageRepository
         /** @var PageRow|null $row */
         $row = $this->db->first("SELECT * FROM pages WHERE path = ? AND deleted_at IS NULL AND {$this->localeFilter($loc)}", [$path, $loc]);
 
+        if (null !== $row) {
+            $this->loadBreadcrumbs($path, $loc);
+        }
+
         return $this->byPath[$key] = null === $row ? null : Page::fromRow($row);
+    }
+
+    /** Share one lookup across the template and JSON-LD for deeply nested pages. */
+    private function loadBreadcrumbs(string $path, string $locale): void
+    {
+        $segments = explode('/', $path);
+        array_pop($segments);
+        $prefix = '';
+        $missing = [];
+
+        foreach ($segments as $segment) {
+            $prefix = ltrim("{$prefix}/{$segment}", characters: '/');
+
+            if (! array_key_exists("{$locale}\0{$prefix}", $this->byPath)) {
+                $missing[] = $prefix;
+            }
+        }
+
+        if (count($missing) < 2) {
+            return;
+        }
+
+        foreach (array_chunk($missing, length: 200) as $paths) {
+            $slots = implode(',', array_fill(0, count($paths), value: '?'));
+            foreach ($paths as $parent) {
+                $this->byPath["{$locale}\0{$parent}"] = null;
+            }
+
+            /** @var list<PageRow> $rows */
+            $rows = $this->db->all("SELECT * FROM pages WHERE path IN ({$slots}) AND deleted_at IS NULL AND {$this->localeFilter($locale)}", [...$paths, $locale]);
+
+            foreach ($rows as $row) {
+                $this->byPath["{$locale}\0{$row['path']}"] = Page::fromRow($row);
+            }
+        }
     }
 
     /** The most recently trashed page at a path in a language (default: the current one), null for none. */

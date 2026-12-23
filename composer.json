@@ -24,12 +24,12 @@
         "php": "^8.5",
         "ext-pdo": "*",
         "ext-dom": "*",
-        "guzzlehttp/guzzle": "^7.9",
-        "guzzlehttp/psr7": "^2.7",
-        "tempest/framework": "^3.21",
+        "guzzlehttp/guzzle": "^7.19.1",
+        "guzzlehttp/psr7": "^2.13.8",
+        "tempest/framework": "^3.21@dev",
         "intervention/image-tempest": "^4.0",
         "intervention/image": "^4.4",
-        "symfony/html-sanitizer": "^8.0"
+        "symfony/html-sanitizer": "^8.2.2"
     },
     "autoload": {
         "psr-4": {
@@ -46,6 +46,10 @@
         "ext-gd": "Image variants and sharing images (or ext-imagick with IMAGE_DRIVER)"
     },
     "minimum-stability": "stable",
+    "prefer-stable": true,
+    "conflict": {
+        "nette/php-generator": "<4.2.5"
+    },
     "require-dev": {
         "pestphp/pest": "^5.3",
         "lapis/test-plugin": "@dev",
@@ -72,13 +76,6 @@
     "config": {
         "allow-plugins": {
             "pestphp/pest-plugin": true
-        },
-        "policy": {
-            "advisories": {
-                "ignore-id": [
-                    "PKSA-255c-td5d-vgjc"
-                ]
-            }
         }
     },
     "repositories": [

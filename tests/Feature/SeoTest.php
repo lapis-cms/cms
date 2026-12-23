@@ -96,6 +96,16 @@ it('outputs breadcrumbs on sub pages and BlogPosting for posts', function () {
         ->toEndWith('Z');
 });
 
+it('keeps stored titles and missing parents in the right order for deep breadcrumbs', function () {
+    $this->page('docs', 'Manual');
+    $this->page('docs/getting-started/install', 'Installation');
+
+    $data = Helpers::jsonLd((string) $this->visit('/docs/getting-started/install')->assertOk()->body);
+    $byType = array_column($data, null, '@type');
+
+    expect(array_column($byType['BreadcrumbList']['itemListElement'], 'name'))->toBe(['Test site', 'Manual', 'Getting started', 'Installation']);
+});
+
 it('makes a sitemap of public pages only', function () {
     $this->page('blog/shown', 'Shown', type: 'post');
     $this->page('blog/hidden', 'Hidden', status: 'draft');

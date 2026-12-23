@@ -29,6 +29,7 @@ use Lapis\Paths;
 use Lapis\Plugins\PluginRegistry;
 use Lapis\Routing\FileRouter;
 use Lapis\Settings\Settings;
+use Lapis\Support\Files;
 use Lapis\View\BlockView;
 use Lapis\View\Cms;
 use Lapis\View\EditorInjector;
@@ -181,7 +182,7 @@ abstract class LapisTestCase extends IntegrationTest
         $isFile = is_file("{$this->root}/.env");
 
         if (! $isFile) {
-            file_put_contents("{$this->root}/.env", "ENVIRONMENT=local\nSIGNING_KEY=" . base64_encode(random_bytes(32)) . "\n");
+            Files::writePrivate("{$this->root}/.env", "ENVIRONMENT=local\nSIGNING_KEY=" . base64_encode(random_bytes(32)) . "\n");
         }
 
         self::emptyServerDatabase();

@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+  schedule:
+    - cron: '37 5 * * 1'
 
 jobs:
   tests:
@@ -15,15 +17,15 @@ jobs:
       matrix:
         php: ['8.5']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ matrix.php }}
           extensions: pdo_sqlite, dom, intl, gd
           coverage: none
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/composer
           key: composer-php${{ matrix.php }}-${{ hashFiles('composer.lock') }}
@@ -39,6 +41,17 @@ jobs:
 
       - name: JS syntax
         run: find resources/editor -name '*.js' -print0 | xargs -0 -n1 node --check
+
+      - name: Audit PHP dependencies
+        run: composer audit --locked --format=plain
+
+      - name: Set up Node for the dependency audit
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Audit browser test dependencies
+        run: npm audit --package-lock-only --ignore-scripts
 
       - name: Mago format
         run: vendor/bin/mago fmt --check
@@ -100,15 +113,15 @@ jobs:
       DB_USERNAME: ${{ matrix.username }}
       DB_PASSWORD: lapis
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.5'
           extensions: pdo_sqlite, pdo_mysql, pdo_pgsql, dom, intl, gd
           coverage: none
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/composer
           key: composer-php8.5-${{ hashFiles('composer.lock') }}
@@ -128,26 +141,26 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.5'
           extensions: pdo_sqlite, dom, intl, gd
           coverage: none
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/composer
           key: composer-php8.5-${{ hashFiles('composer.lock') }}
           restore-keys: composer-php8.5-
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -166,7 +179,7 @@ jobs:
       - name: Playwright
         run: npx playwright test --shard=${{ matrix.shard }}/2
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: playwright-${{ matrix.shard }}

@@ -248,7 +248,10 @@ final readonly class DataApiController
         $options = [];
 
         // shortcut: the first 1000 records, fine for editor-sized tables; add a search endpoint for bigger ones.
-        foreach (array_column(new Records($target, $this->db)->limit(1000)->get(), null, 'id') as $id => $record) {
+        /** @var array<array-key, array<string, mixed>> $records */
+        $records = array_column(new Records($target, $this->db)->limit(1000)->get(), null, 'id');
+
+        foreach ($records as $id => $record) {
             /** @var mixed $title */
             $title = $record[$display] ?? null;
             $options[(int) $id] = is_scalar($title) && '' !== (string) $title ? (string) $title : "#{$id}";

@@ -17,6 +17,7 @@ use Lapis\Routing\RouteFile;
 use Lapis\Support\Files;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use RuntimeException;
 use SplFileInfo;
 use Tempest\Console\Console;
 use Tempest\Console\ConsoleCommand;
@@ -68,7 +69,11 @@ final readonly class SiteCommands
         private Db $db,
     ) {}
 
-    /** Prepares a fresh checkout: .env with a signing key, storage, vendor assets, first editor. */
+    /**
+     * Prepares a fresh checkout: .env with a signing key, storage, vendor assets, first editor.
+     *
+     * @throws RuntimeException if the signing key cannot be saved
+     */
     #[ConsoleCommand(name: 'setup', description: 'Prepares a fresh checkout: .env with a signing key, storage, vendor assets, first editor')]
     public function setup(): void
     {
@@ -80,7 +85,11 @@ final readonly class SiteCommands
         $this->console->success('Done. Sign in: /_lapis/login');
     }
 
-    /** Writes a SIGNING_KEY into .env (created if missing), unless it has one. */
+    /**
+     * Writes a SIGNING_KEY into .env (created if missing), unless it has one.
+     *
+     * @throws RuntimeException if the file cannot be written
+     */
     private function signingKey(): void
     {
         $env = $this->paths->root('.env');
@@ -95,7 +104,7 @@ final readonly class SiteCommands
         }
 
         $contents = rtrim((string) preg_replace('/^SIGNING_KEY=.*$\n?/m', replacement: '', subject: $contents)) . "\nSIGNING_KEY=" . base64_encode(random_bytes(32)) . "\n";
-        file_put_contents($env, ltrim($contents));
+        Files::writePrivate($env, ltrim($contents));
         $this->console->success('.env: SIGNING_KEY created');
     }
 
