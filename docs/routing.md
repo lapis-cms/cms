@@ -50,6 +50,8 @@ A static route needs no record in the database. One is created when an editor fi
 
 A dynamic route only matches when there is a page record for the path. Visitors see published pages, editors see pages of any status. When a page record has no route file of its own, `_types/{type}.php` renders it, if that template exists.
 
+On multilingual sites, Lapis strips the language prefix before matching `pages/` and resolves dynamic pages per language (see [URLs and translated slugs](multilingual.md#urls-and-translated-slugs)). Alongside your routes, Lapis also registers a built-in `/up` [health check](deploy.md#health-check-up) endpoint.
+
 ### Page types
 
 Every page has a type, `page` by default. The types are declared in [`lapis.config.php`](settings.md), and editors choose one when they create a page. For a dynamic match, Lapis picks the template in this order:

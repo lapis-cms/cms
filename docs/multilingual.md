@@ -91,6 +91,12 @@ In `lapis.config.php`, pass `translatable: true` to any field from `Lapis\Settin
 - For `Rows`, set `translatable: true` on the `Rows` field itself rather than on its sub-fields.
 - In templates, `$site->site_name` and `$site->get('site_name')` read the current language automatically. If a translatable setting is left empty in a non-default language, it falls back to the default language's value, and then to the field's `default`. Clearing a value in a non-default language restores that fallback.
 
+## Localized forms
+
+Editable form labels, help texts, the submit button and the success message are stored as global blocks (`form.{name}.*`), so each language keeps its own texts automatically.
+
+On multilingual sites, `<x-form>` adds a hidden `_locale` field with the active language. When a visitor submits a form, `FormController` switches to the posted `_locale` (falling back to the `Referer` URL's language prefix when omitted), so validation errors, translated messages and the success message answer in the visitor's language.
+
 ## Template helpers
 
 `$cms` provides helpers for the current language, links and queries:
@@ -126,6 +132,14 @@ In `lapis.config.php`, pass `translatable: true` to any field from `Lapis\Settin
 | `$cms->alternates(?Page $page = null)` | Returns every configured language as `['locale', 'name', 'url', 'current', 'exists']` for `$page` (default: current page). When a translation is missing or unpublished for guests, `exists` is `false` and `url` points to that language's home page. |
 | `$cms->pages(..., ?string $locale = null)` | Queries pages in the current language by default. Pass `locale: 'en'` for one language or `locale: 'all'` for all languages (`paginatePages()` and `find()` accept `locale:` too). |
 | `$cms->menu(?string $setting = 'menu')` | Builds the menu from published pages marked "Show in menu" in the current language, falling back to `$setting` when none are marked. |
+
+## In PHP code
+
+Plugins, page functions and site code can inject `Lapis\Locale\LocaleContext` to read or change the active content language:
+
+- `current()`, `default()`, `isDefault(?string $locale = null)`, `isMultilingual()` and `locales()` inspect the configured languages and active locale.
+- `url(string $path, ?string $locale = null)` prefixes internal paths, `stripPrefix(string $path)` splits a leading locale segment, and `globalScope(?string $locale = null)` returns `'global'` or `'global:{locale}'`.
+- `switch(string $locale)` changes the active locale and syncs Tempest's translator, and `runInLocale(string $locale, Closure $callback)` runs a callback in another language before restoring the previous locale.
 
 ## SEO
 
@@ -166,3 +180,5 @@ Single-language sites never have outdated translations.
 - **Linking and unlinking**: in the Page panel under **Translations**, editors can create a missing translation, **Link** an existing unlinked page in another language, or **Unlink** a translation from the group. Static pages match automatically by file path.
 - **Settings panel**: translatable fields display the active language badge (such as `EN`). Editing settings saves translatable fields for the active language while keeping shared fields global.
 - **Editor UI vs content language**: `editorLocale` keeps the toolbar and panels in one language even while editors switch between content languages.
+
+Connected AI assistants can also duplicate pages across languages and find outdated translations over [MCP](mcp.md#built-in-tools) with `page_duplicate_locale`, `translations_stale` and the `translate-missing` [prompt](mcp.md#built-in-resources-and-prompts).

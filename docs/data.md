@@ -91,13 +91,17 @@ $products = $cms->data('products')
     ->get();
 ```
 
-It also has `->whereIn($column, $values)`, `->search($q)`, `->filter($filters)`, `->limit($n)`, `->offset($n)`, `->first()`, `->count()`, `->paginate(page: 2, perPage: 12)`, `->find($id)` and `->findBy('slug', $slug)`. `->where()` accepts `=`, `!=`, `<`, `>`, `<=`, `>=` and `like`, and `null` checks `IS NULL` or `IS NOT NULL`. `->filter($filters)` filters by `Select`, `MultiSelect`, `Tags`, `Toggle`, `Date` and `Reference` columns (accepting values such as `['category' => 'yoga', 'features' => 'wifi', 'tags' => 'vegan', 'available' => true, 'venue_id' => 3]` or date ranges `['day' => ['from' => '2026-01-01', 'to' => '2026-12-31']]`) and ignores unknown or non-filterable columns, so `$cms->query('filter')` can be passed straight in. To write from PHP, use `->create([...])`, `->update($id, [...])`, `->delete($id)` and `->reorder($ids)`. Only the columns of the definition are accepted, so it is safe to pass user input to it. Every call returns a new query, so one can be the base of several:
+It also has `->whereIn($column, $values)`, `->search($q)`, `->filter($filters)`, `->orderBy($column, $direction = 'asc')` (pass `'desc'` for descending order, chainable for secondary sorts), `->limit($n)`, `->offset($n)`, `->first()`, `->count()`, `->paginate(page: 2, perPage: 12)`, `->find($id)` and `->findBy('slug', $slug)`. `->where()` accepts `=`, `!=`, `<`, `>`, `<=`, `>=` and `like`, and `null` checks `IS NULL` or `IS NOT NULL`. `->filter($filters)` filters by `Select`, `MultiSelect`, `Tags`, `Toggle`, `Date` and `Reference` columns (accepting values such as `['category' => 'yoga', 'features' => 'wifi', 'tags' => 'vegan', 'available' => true, 'venue_id' => 3]` or date ranges `['day' => ['from' => '2026-01-01', 'to' => '2026-12-31']]`) and ignores unknown or non-filterable columns, so `$cms->query('filter')` can be passed straight in. To write from PHP, use `->create([...])`, `->update($id, [...])`, `->delete($id)` and `->reorder($ids)`. Only the columns of the definition are accepted, so it is safe to pass user input to it. Every call returns a new query, so one can be the base of several:
 
 ```php
 $available = $cms->data('products')->where('available', true);
 $cheap = $available->where('price', '<', 200)->get();   // $available is unchanged
 $count = $available->count();
 ```
+
+To check input without writing, call `->validate($input, $id)` (passing an existing `$id` allows partial updates and ignores that record in uniqueness checks), which returns `[$values, $errors]`. For programmatic CSV handling, `->exportCsv()` returns the table's CSV string and `->importCsv($csv, dryRun: false)` validates and imports rows atomically, returning `['imported' => …, 'errors' => …, 'ignored' => …]`.
+
+Every `create()` and `update()` dispatches `DataSaving` before writing (call `$event->fail($message, $field)` to reject it with `DataValidationFailed`), and every `create()`, `update()`, `delete()` or `reorder()` dispatches `DataChanged`, see [Events](plugins.md#events).
 
 ### Loading referenced records
 

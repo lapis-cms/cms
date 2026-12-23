@@ -125,8 +125,10 @@ These events are in `Lapis\Events`:
 | Event | When |
 |---|---|
 | `PageCreated`, `PageUpdated`, `PageDeleted` | A page record was created, changed (with the old values) or deleted. |
+| `PageTrashed`, `PageRestored` | A page was moved to the trash or restored from it (`page`). |
 | `PagesReordered` | Pages were put in a new order (the ids, in order). |
 | `BlockSaved`, `BlocksPublished`, `DraftsDiscarded` | A block draft was saved, drafts were published or discarded. |
+| `ReviewSubmitted`, `ReviewApproved`, `ReviewRejected` | Editorial review workflow events (`id`, `scope`, `pageId`, `note`, plus `submittedBy` on submission, `reviewedBy` on approval or rejection, and `published` count on approval). |
 | `SettingsSaved` | The global settings were saved. |
 | `MediaUploaded`, `MediaReplaced`, `MediaDeleted` | A file of the media library changed. |
 | `MediaUpdated` | A file's alt text, caption or focus point changed (`changed` lists which, `movedFocus()` tells a moved focus point). |
@@ -135,8 +137,10 @@ These events are in `Lapis\Events`:
 | `FormSubmitted` | A visitor sent a form. |
 | `FormSubmitting` | A validated submission is about to be stored and mailed. `$event->fail($message, $field)` rejects it. |
 | `UserChanged`, `SignedIn`, `SignInFailed`, `SignInLockedOut`, `SignedOut`, `PasswordResetRequested`, `PasswordResetCompleted` | An account changed, or an authentication / password reset event occurred. |
-| `PageRendered` | A full page was rendered. `$event->addToHead($html)` adds before `</head>` (JSON-LD, a style), `$event->addToBody($html)` before `</body>` (a banner, a script), and `$html` itself can be changed. |
+| `BackupCreated` | A backup archive was written to `storage/backups` (`path`, `name`, `size`, `createdAt`). |
+| `PageRendered` | A full page was rendered. `$event->addToHeadStart($html)` inserts right after `<head>`, `$event->addToHead($html)` before `</head>` (JSON-LD, a style), `$event->addToBodyStart($html)` right after `<body>`, `$event->addToBody($html)` before `</body>` (a banner, a script), and `$html` itself can be changed. |
 | `EditorStateBuilding` | The editor's data is being built. `$event->plugin($name, $data)` hands data to the plugin's editor module, which reads it with `lapis.plugin($name)`. |
+| `McpRegistering` | The MCP server is assembling its tools, resources and prompts. Call `$event->tool()`, `$event->resource()` or `$event->prompt()`, see [Adding custom MCP tools](mcp.md#adding-custom-mcp-tools-plugins-and-site-code). |
 | `AssetsCompiling` | `./lapis assets:compile` (and so `./lapis deploy`) is about to write `public/assets`. |
 | `DoctorChecking` | `./lapis doctor` is collecting its checks. |
 
@@ -254,7 +258,34 @@ A block type registered in a module wins over the `fields` of its PHP definition
 | `registerPanel(name, def)` | Adds a toolbar panel (`label`, `render(body, panel)`, optional `title`, `meta`). |
 | `registerBlockType(type, def)` | Adds a custom block editor (`async edit(el, value)`). |
 
+## Official plugins
+
+Thirteen official plugins are published under `lapis/*` and listed in the [plugin directory](https://lapis-cms.dev/plugins). Install any of them with `composer require`:
+
+| Package | What it adds | MCP tools |
+|---|---|---|
+| `lapis/ab-test` | Cookie-based A/B testing with conversion tracking and significance | Yes |
+| `lapis/agency-dashboard` | Multi-site monitoring dashboard (uptime, versions, backups, doctor) | Yes |
+| `lapis/ai-assistant` | AI writing assistant for rewriting, meta descriptions and alt text | No |
+| `lapis/ai-translate` | AI page translation via DeepL or OpenAI-compatible LLMs into drafts | Yes |
+| `lapis/cookie-consent` | Consent banner, consent-gated scripts and a cookie list | No |
+| `lapis/link-check` | Daily broken-link checker with a toolbar report | Yes |
+| `lapis/map` | Map block for OpenStreetMap, Google Maps and Mapbox | No |
+| `lapis/marketing` | Analytics, ad pixels, session tools and domain verifications | Yes |
+| `lapis/newsletter` | Newsletter signup component and Mailchimp or Brevo sync | Yes |
+| `lapis/opening-hours` | Opening hours block type, closed days table, panel and JSON-LD | No |
+| `lapis/search` | Site search page and `<x-search>` component over published pages | Yes |
+| `lapis/stats` | Cookie-free visitor statistics in a toolbar panel | Yes |
+| `lapis/tailwind` | Tailwind CSS standalone CLI build (`./lapis tailwind:build`), no Node.js | No |
+
 ## Example and tests
+
+To scaffold a site-local plugin or custom block type in `app/`, run the console generators:
+
+```bash
+./lapis make:plugin gallery     # app/Plugins/GalleryPlugin.php
+./lapis make:block callout      # app/Blocks/CalloutBlock.php
+```
 
 [lapis/opening-hours](https://github.com/lapis-cms/opening-hours-plugin) is a complete plugin with its own tests, and it uses almost every extension point (all but pages). It is a good start for your own plugin: copy it, then rename the package, the namespace and `name()`.
 

@@ -10,7 +10,7 @@ order: 20
 This review lists what a site, a plugin or a test touches, and what had to change before it was frozen. After v1.0, only compatible changes are allowed, such as new optional arguments and new methods, so renames and reshapes belonged here.
 
 > [!NOTE]
-> Every finding below is done (2026-11-25). The surfaces in the table are what v1.0 freezes.
+> This page records the v1.0 API freeze (2026-11-25), and every finding below is done. Compatible public APIs added since v1.0 (such as `<x-sections>`, `Lapis\Webhooks\Webhook`, `Lapis\Seo\Feed`, `Lapis\Seo\Contrast`, `Lapis\ErrorNotifications`, `Lapis\Backup\OffsiteTarget` and `Lapis\Mcp\*`) are summarized in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Surfaces
 

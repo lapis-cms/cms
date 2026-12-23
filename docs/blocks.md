@@ -37,7 +37,7 @@ Add `help="…"` to a block, or to an `<x-repeat>`, to leave the editor a short 
 <x-block name="lead" tag="p" help="One sentence, at most 140 characters.">…</x-block>
 ```
 
-Rich text is sanitized on the server with an allow-list (Symfony's HTML sanitizer), so only safe formatting reaches the page. Images are covered in [Images and media](images.md).
+Rich text is sanitized on the server with an allow-list (Symfony's HTML sanitizer), so only safe formatting reaches the page. Images are covered in [Images and media](images.md). To define custom block types, scaffold one with `./lapis make:block <name>` or register it from a [plugin](plugins.md#block-types-with-fields).
 
 ### Blocks in loops
 
@@ -132,7 +132,7 @@ The order of the sections is a block itself, so drafts, publishing, discarding, 
 
 ## Publishing, history, preview
 
-Changes stay drafts until an editor publishes them. The Drafts panel groups them by page, and you may publish or discard them page by page, or all at once.
+Changes stay drafts until an editor publishes them. The Drafts panel groups them by page with an inline diff against the live version (see [Reviewing changes and history](editor.md#reviewing-changes-and-history)), and you may publish or discard them page by page, or all at once. With `requireApproval: true` in `lapis.config.php`, editors submit drafts for an admin to review before they go live (see [Editorial approval workflow](editor.md#editorial-approval-workflow)).
 
 ### Scheduling
 
@@ -144,7 +144,7 @@ A promotion or job posting can hide itself: set "Unpublish at" in the Page panel
 
 ### History
 
-Every publish keeps a revision. For a text block, open the "History" button while editing it. For images and links, the button is "Earlier versions". Restoring an old version makes a draft, so you can look at it before publishing.
+Every publish keeps a revision. For a text block, open the "History" button while editing it. For images and links, the button is "Earlier versions". Expanding a revision shows an inline diff against the published version or the previous revision (see [Reviewing changes and history](editor.md#reviewing-changes-and-history)), and restoring an old version makes a draft so you can look at it before publishing.
 
 ### Preview links
 

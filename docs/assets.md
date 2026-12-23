@@ -24,7 +24,7 @@ return [
 ];
 ```
 
-Put `<x-importmap />` into the `<head>` of your layout. It writes the import map, the CSS links and the modulepreload links of the entry point. Pass `entrypoint="admin"` for another entry point, or `:entrypoints="['app', 'gallery']"` for several at once.
+Put `<x-importmap />` into the `<head>` of your layout. It writes the import map, the CSS links and the modulepreload links of the entry point. Pass `entrypoint="admin"` for another entry point, or `:entrypoints="['app', 'gallery']"` for several at once. When a `Content-Security-Policy` uses a nonce, `<x-importmap />` adds the request's `nonce` attribute automatically (see [CSP nonces](security.md#csp-nonces)).
 
 Relative imports such as `import './nav.js'` work as they are, because the import map maps the plain URLs to the hashed ones. `url()` references in CSS get hashed URLs too. In a template, `$cms->asset('images/hero.jpg')` returns the hashed URL of a file.
 
@@ -36,6 +36,7 @@ Packages come from jsDelivr, with their dependencies:
 ./lapis importmap:require htmx.org
 ./lapis importmap:require swiper --css=swiper-bundle.min.css
 ./lapis importmap:remove htmx.org
+./lapis importmap:list                        # show all import map entries
 ./lapis importmap:install                     # after a fresh checkout
 ```
 

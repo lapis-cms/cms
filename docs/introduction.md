@@ -21,6 +21,7 @@ A Lapis site is a Composer project. These are the folders you will work with:
 assets/            JS, CSS, images: import map + versioned URLs
   js/ css/ images/ vendor/   (vendor: ./lapis importmap:require)
 components/        x-*.view.php: Tempest view components
+  sections/        page section types for <x-sections>
 pages/             the files are the routes (Next.js style)
 data/              data tables (data/products.php)
 forms/             forms (forms/contact.php)
@@ -34,6 +35,7 @@ public/index.php   Lapis::web(dirname(__DIR__))->run();
 lapis              console: Lapis::console(__DIR__)->run();
 lapis.config.php   settings schema, page types, locale
 importmap.php      modules
+help.md            optional: editor instructions shown in the Help panel (editorHelp)
 ```
 
 ## Editing on the page
@@ -46,3 +48,5 @@ After signing in at `/_lapis/login`, the editable blocks appear on the page itse
 - [Routing](routing.md) and [Templates](templates.md) explain how files become pages.
 - [Editable content](blocks.md) shows what editors can change, and how it is published.
 - [Page functions](page-functions.md) covers loaders, forms and JSON in the page file.
+- [Multilingual sites](multilingual.md) explains prefixed URLs, translated slugs and per-language content.
+- [MCP server](mcp.md) connects AI assistants over OAuth 2.1 or local stdio with draft-first edits.

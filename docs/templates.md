@@ -11,9 +11,9 @@ Page files are [Tempest](https://tempestphp.com) views. They use Tempest's synta
 
 Every template has these variables:
 
-- `$page`: the current page, a read-only `Lapis\Content\Page` (`title`, `description`, `path`, `type`, `status`, `url()`, `slug()`, `exists()`, `isPublished()`, `block('name')`, `text('name', 160)`, `date()`, `meta('key')`)
+- `$page`: the current page, a read-only `Lapis\Content\Page` (`title`, `description`, `path`, `type`, `status`, `locale`, `translationGroup`, `publishedAt`, `createdAt`, `updatedAt`, `deletedAt`, `unpublishAt`, `url()`, `rawPath()`, `slug()`, `exists()`, `isPublished()`, `isTrashed()`, `with(...)`, `block('name')`, `text('name', 160)`, `date()`, `meta('key')`)
 - `$site`: the global settings (`{{ $site->site_name }}`, `$site->get('menu', [])`)
-- `$cms`: the helpers, such as `pages(under:, type:, order:, limit:, offset:)`, `paginate($items, perPage:, page:, param:, maxLinks:)`, `paginatePages(under:, type:, order:, perPage:, page:, param:, maxLinks:)`, `pageUrl($page, param:, preserve:)`, `find($path)`, `data()`, `asset()`, `setting()`, `title()`, `locale()`, `menu()`, `active()`, `query()`, `htmx()`, `htmxTarget()`, `isEditor()`, `isEditing()`, `global()`, `imageVariant()` and `nonce()`. The `order:` of `pages()` and `paginatePages()` takes `'newest'` (the default), `'oldest'`, `'title'`, `'sort'`, `'path'` or `'updated'`.
+- `$cms`: the helpers, such as `pages(under:, type:, order:, limit:, offset:, locale:)`, `paginate($items, perPage:, page:, param:, maxLinks:)`, `paginatePages(under:, type:, order:, perPage:, page:, param:, maxLinks:, locale:)`, `pageUrl($page, param:, preserve:)`, `find($path, locale:)`, `data()`, `item($key, $default)`, `asset()`, `importmap($entrypoints, $nonce)`, `setting()`, `title()`, `locale()`, `locales()`, `url($path, $locale)`, `alternates($page)`, `menu()`, `active()`, `request()`, `query()`, `htmx()`, `htmxTarget()`, `isEditor()`, `isEditing()`, `global()`, `imageVariant()`, `cacheTag(...$tags)`, `feed(title:, link:, description:, selfUrl:, language:)` and `nonce()`. The `order:` of `pages()` and `paginatePages()` takes `'newest'` (the default), `'oldest'`, `'title'`, `'sort'`, `'path'` or `'updated'`. `cacheTag()` tags the response for page cache invalidation, `feed()` returns a `Lapis\Seo\Feed` builder, `importmap()` returns an `HtmlString` with the import map tags, and `request()` returns the current Tempest `Request`.
 - `$params`: the route parameters (`$params['slug']`)
 
 ## The setup block
@@ -37,6 +37,7 @@ Lapis ships these components:
 
 - `<x-block>`: an [editable block](blocks.md)
 - `<x-repeat>`: a [repeatable list](blocks.md#repeatable-lists)
+- `<x-sections>`: [page sections](blocks.md#page-sections) editors pick and reorder from `components/sections/`
 - `<x-form>`: a [form](forms.md) from `forms/`
 - `<x-pagination :pages="$items" />`: previous, page number and next links for a `PaginatedData` result (renders nothing when everything fits on one page, keeps existing query parameters unless `preserve="false"`, and accepts `param`, `previous`, `next`, `label`, `class` and `hx-*` attributes)
 - `<x-importmap />` or `<x-importmap entrypoint="admin" />`: the import map, CSS and modulepreload links ([Assets](assets.md))
@@ -103,4 +104,4 @@ site:
 
 The keys and the English texts are in the package's `lang/messages.en.yml`. In PHP, translate with Tempest's function, `translate('site.welcome', name: 'Ada')` (`use function Tempest\Intl\translate`), in a template the same, with that `use function` at its top. Inside a component's slot (such as `<x-layout>` or `<x-block>`), call it with its namespace (`{{ \Tempest\Intl\translate('site.welcome', name: 'Ada') }}`), because Tempest does not carry `use function` imports into slots. Editor modules use `lapis.t('site.welcome', { name: 'Ada' })`. A label given to a field, a column or a panel is translated too, and one that is no key (a site's own `'Phone'`) is shown as it is.
 
-The locale also sets `<html lang>`, `og:locale` and the date formats of the editor.
+The locale also sets `<html lang>`, `og:locale` and the date formats of the editor. For sites with content in more than one language, see [Multilingual sites](multilingual.md).
