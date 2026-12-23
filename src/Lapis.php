@@ -34,7 +34,7 @@ use function strval;
 final class Lapis
 {
     /** The package's version. */
-    public const string VERSION = '1.3.1';
+    public const string VERSION = '1.3.2';
 
     /**
      * @param string|null $kernelRoot Tempest's root (composer.json, vendor, .env); defaults to $root.

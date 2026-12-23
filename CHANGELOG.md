@@ -2,6 +2,10 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
+## 1.3.2 – 2026-12-23
+
+- Bring all documentation files, `README.md` and the coding-agent skill (`SKILL.md`) up to date with v1.3: document the `/up` health check endpoint, all remaining `LapisConfig` options (`trustedProxies`, `editorHelp`, `webhooks`, `mcp`), MCP CLI commands and custom MCP APIs, the Account panel's Connected AI assistants UI, all 7 missing `Lapis\Events\*` classes, `PageRendered` head/body-start hooks, the 13 official plugins, missing `$cms` and `$page` methods, `<x-sections>`, form conversion hooks, `Records` CSV helpers, `PageBuilder`/`ApiClient` test helpers and the updated proxy guide in `security.md`.
+
 ## 1.3.1 – 2026-12-23
 
 - Write signing keys to private files and reject incomplete atomic writes.
