@@ -84,8 +84,7 @@ it('gives each placement of the same upload its own variant and leaves the uploa
         ->toHaveCount(3)
         // Untouched images keep the names variants always had.
         ->and($plain['src'])
-        ->not
-        ->toMatch('/-r\d+|-c\d+/')
+        ->toContain('--400x300-cover-q82-f')
         ->and($one['src'])
         ->toContain('-r90-c100-200-600-500-')
         ->and($two['src'])
