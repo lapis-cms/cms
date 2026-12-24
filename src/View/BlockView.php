@@ -6,6 +6,7 @@ namespace Lapis\View;
 
 use Lapis\Content\BlockKind;
 use Lapis\Content\BuiltInBlock;
+use Lapis\Content\PluginBlock;
 use Lapis\Support\Html;
 
 use function is_array;
@@ -35,6 +36,9 @@ final readonly class BlockView
     /** The block's type name: text, richtext, image, link or a plugin's. */
     public string $type;
 
+    /** The editor and renderer share the cleaned fallback without marking it as stored. */
+    public mixed $displayValue;
+
     // @mago-expect lint:excessive-parameter-list a view of one block: every value its template tag needs, made in one place (Cms::blockView()).
     /** The block's name, type, scope, cleaned value, whether the page is being edited and has a draft of it, the template's attributes, an image's variant, and the stored version (the editor sends it back on save). */
     public function __construct(
@@ -52,6 +56,10 @@ final readonly class BlockView
         public int $version = 0,
     ) {
         $this->type = $kind->name();
+        $this->displayValue =
+            $kind instanceof PluginBlock && ! $this->hasValue() && null !== ($attributes['default'] ?? null)
+                ? $kind->clean($attributes['default'])
+                : $value;
     }
 
     /**
@@ -93,10 +101,10 @@ final readonly class BlockView
         return "<{$this->tag()}" . Html::attributes($attributes) . '>';
     }
 
-    /** The inner HTML of the stored value ('' when there is none: the template's default shows). */
+    /** The rendered value, including a plugin's cleaned default. */
     public function html(): string
     {
-        return $this->hasValue() ? $this->kind->html($this->value, $this->attributes) : '';
+        return $this->kind->hasValue($this->displayValue) ? $this->kind->html($this->displayValue, $this->attributes) : '';
     }
 
     /** The closing tag ('' for an image). */
@@ -142,7 +150,7 @@ final readonly class BlockView
     /** Plain default text (`:default` or a repeat item's data), shown instead of the slot. */
     public function defaultText(): ?string
     {
-        return $this->attribute('default');
+        return $this->kind instanceof PluginBlock ? null : $this->attribute('default');
     }
 
     /**
@@ -152,7 +160,7 @@ final readonly class BlockView
      */
     public function showDefault(): bool
     {
-        return ! $this->hasValue() && 'image' !== $this->type;
+        return ! $this->kind->hasValue($this->displayValue) && 'image' !== $this->type;
     }
 
     /**

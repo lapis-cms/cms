@@ -2,8 +2,7 @@
 /**
  * Editable content block. See Lapis\View\BlockView for usage.
  *
- * Default content comes from the slot, or from `:default="…"` (plain text,
- * evaluated at the call site – use it inside :foreach loops).
+ * Default content comes from the slot, or from `:default="…"` (plain text or a plugin block value).
  *
  */
 

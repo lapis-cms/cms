@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Lapis\Assets\AssetMapper;
 use Lapis\Assets\ImportMap;
 use Lapis\Auth\Auth;
+use Lapis\Content\BlockKind;
 use Lapis\Content\BlockRepository;
 use Lapis\Content\BlockTypes;
 use Lapis\Content\BuiltInBlock;
@@ -39,7 +40,6 @@ use Tempest\Support\Paginator\Paginator;
 use Throwable;
 
 use function array_filter;
-use function array_key_exists;
 use function array_keys;
 use function array_pop;
 use function array_slice;
@@ -312,18 +312,14 @@ final class Cms
     {
         $kind = $this->blockTypes->forTemplate($type);
         $attrs = Value::named($attributes);
+        $isMissing = $kind->name() !== $type;
 
-        // Inside a repeat item: the item's data is the default ("title" => …), images take it as src.
-        if ([] !== $this->items) {
-            [$repeat, $id] = end($this->items);
-            /** @var mixed $default */
-            $default = $repeat->data($id)[$name] ?? null;
-
-            if (is_scalar($default) && ! array_key_exists('default', $attrs)) {
-                BuiltInBlock::Image === $kind ? ($attrs['src'] ??= (string) $default) : ($attrs['default'] = (string) $default);
-            }
+        // The value of a missing plugin's block is not plain text.
+        if ($isMissing) {
+            unset($attrs['default']);
         }
 
+        $attrs = $this->withItemData($attrs, $name, $kind);
         [$scope, $name] = $this->placement($name, $global);
 
         // Cleaned by the type the template gives, whatever type it was saved under:
@@ -346,6 +342,29 @@ final class Cms
             sources: BuiltInBlock::Image === $kind ? $this->imageSources(is_scalar($src) ? (string) $src : '', $attrs, is_array($value) ? $value : []) : null,
             version: $this->blocks->version($scope, $name),
         );
+    }
+
+    /**
+     * Inside a repeat item, the item's data is the default ("title" => …), images take it as src.
+     *
+     * @param array<string, mixed> $attrs
+     * @return array<string, mixed>
+     */
+    private function withItemData(array $attrs, string $name, BlockKind $kind): array
+    {
+        if ([] === $this->items) {
+            return $attrs;
+        }
+
+        [$repeat, $id] = end($this->items);
+        /** @var mixed $default */
+        $default = $repeat->data($id)[$name] ?? null;
+
+        if (is_scalar($default)) {
+            $attrs += [BuiltInBlock::Image === $kind ? 'src' : 'default' => (string) $default];
+        }
+
+        return $attrs;
     }
 
     /**

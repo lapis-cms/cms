@@ -50,7 +50,7 @@ In a `:foreach` loop, give the default content with the `:default` attribute ins
 ```
 
 > [!NOTE]
-> Tempest does not hand the variables of a nested `:foreach` to a component's slot, so `$item` would be undefined inside the slot. `:default` takes plain text.
+> Tempest does not hand the variables of a nested `:foreach` to a component's slot, so `$item` would be undefined inside the slot. `:default` takes plain text for built-in types and the block value for [plugin types](plugins.md#default-block-values).
 
 When editors should add and remove the items themselves, use a repeatable list instead.
 

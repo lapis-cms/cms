@@ -90,6 +90,17 @@ Before a value is saved, the field types clean it. A `Time` becomes `"HH:MM"` or
 > [!WARNING]
 > A `Text` value is trimmed, but its HTML is kept. Escape everything `render` outputs.
 
+### Default block values
+
+Give a plugin block its starting value in `:default`, using the same fields or rows you would save. Put the array in the page's setup block because Tempest ends a component tag at the `>` in `=>`.
+
+```php
+<?php $map = ['address' => 'Budapest', 'provider' => 'google']; ?>
+<x-block name="map" type="map" :default="$map">Map coming soon</x-block>
+```
+
+Until someone edits the block, Lapis cleans and renders the default and passes it to the fields panel or `edit(el, value)`. It stays out of storage. Removing the saved value restores the default. If the default cleans to nothing or the plugin is unavailable, the slot shows instead.
+
 ### Panels
 
 `$lapis->panel($name, $label, settings: [...], title: …)` adds a button under "More" in the toolbar. It opens a panel that edits the listed global settings, the plugin's own or the site's, and saves them like the Settings panel does. Only admins may save settings, so only admins see the button.

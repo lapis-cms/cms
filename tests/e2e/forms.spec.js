@@ -36,6 +36,18 @@ test('a visitor sends the form and the editor reads it', async ({ page, browser 
     await expect(editor(page).locator('.lp-panel a', { hasText: 'Download CSV' })).toHaveAttribute('href', /forms\/export\?form=contact/);
 });
 
+test('a form with the fields and the button of the site shows its errors and keeps what was typed', async ({ page }) => {
+    await page.goto('/own-form-page');
+    const form = page.locator('form.own');
+    await form.evaluate((element) => { element.noValidate = true; });
+    await page.waitForTimeout(3200); // the time trap
+    await form.locator('[name=name]').fill('Mary Example');
+    await form.getByRole('button', { name: 'Send it' }).click();
+
+    await expect(form.locator('[name=email]')).toHaveAttribute('aria-invalid', 'true');
+    await expect(form.locator('[name=name]')).toHaveValue('Mary Example');
+});
+
 test('form labels are edited in place without jumping into the field', async ({ page }) => {
     await login(page, '/form-page');
 

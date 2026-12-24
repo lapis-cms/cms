@@ -4,6 +4,7 @@ All notable changes to Lapis. The project follows [semantic versioning](https://
 
 ## Unreleased
 
+- A plugin's block takes its starting value in `:default`: it shows on the page, and the editor's fields open with it.
 - `<x-form>` takes fields and a button of your own between its tags. Lapis adds the spam protection, puts back what the visitor typed after an error, and shows the errors after the inputs.
 - `<x-repeat>` puts no white space at the start and the end of an item, which showed as a gap after an icon.
 

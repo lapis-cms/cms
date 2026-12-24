@@ -147,8 +147,132 @@ it('puts the errors and the typed values into the markup of the site', function 
 it('shows the error of a field that is not in the markup of the site', function () {
     $form = $this->container->get(Lapis\Forms\FormRegistry::class)->get('contact');
 
-    expect(Lapis\Forms\OwnMarkup::fill($form, '<input name="email">', [], ['topic' => 'Pick <one>.']))
+    expect(Lapis\Forms\OwnMarkup::render($form, '<input name="email">', [], ['topic' => 'Pick <one>.'])[0])
         ->toBe('<p class="form-error" role="alert">Topic: Pick &lt;one&gt;.</p><input name="email" value="">');
+});
+
+it('ignores non-field controls, keeps hidden values and never refills passwords in own markup', function () {
+    $form = $this->container->get(Lapis\Forms\FormRegistry::class)->get('contact');
+    $markup = <<<'HTML'
+    <button name="email" value="go">Go</button>
+    <input type="submit" name="phone" value="Call">
+    <input type="button" name="phone" value="Btn">
+    <input type="reset" name="phone" value="Clr">
+    <input type="image" name="phone" src="/call.png" alt="Call">
+    <input type="hidden" name="topic" value="appointment">
+    <input type="password" name="name">
+    HTML;
+
+    $html = Lapis\Forms\OwnMarkup::render(
+        $form,
+        $markup,
+        ['name' => 'typed-value', 'email' => 'bad', 'phone' => '123', 'topic' => 'question'],
+        ['name' => 'Too short.', 'email' => 'Bad e-mail.', 'phone' => 'Bad phone.', 'topic' => 'Bad topic.'],
+    )[0];
+    $doc = Dom\HTMLDocument::createFromString("<!DOCTYPE html><body>{$html}</body>", LIBXML_NOERROR);
+
+    expect($doc->querySelector('button[name=email]')->getAttribute('value'))
+        ->toBe('go')
+        ->and($doc->querySelector('button[name=email]')->hasAttribute('aria-invalid'))
+        ->toBeFalse()
+        ->and($doc->querySelector('input[type=submit][name=phone]')->getAttribute('value'))
+        ->toBe('Call')
+        ->and($doc->querySelector('[name=phone][aria-invalid]'))
+        ->toBeNull()
+        ->and($doc->querySelector('input[type=hidden][name=topic]')->getAttribute('value'))
+        ->toBe('appointment')
+        ->and($doc->querySelector('input[type=hidden][name=topic]')->hasAttribute('aria-invalid'))
+        ->toBeFalse()
+        ->and($doc->querySelector('input[type=password][name=name]')->hasAttribute('value'))
+        ->toBeFalse()
+        ->and($doc->querySelector('input[type=password][name=name]')->getAttribute('aria-invalid'))
+        ->toBe('true')
+        ->and($doc->querySelector('input[type=password][name=name] + small.form-error')?->id)
+        ->toBe('form-contact-name-error')
+        ->and($html)
+        ->toContain('<p class="form-error" role="alert">E-mail address: Bad e-mail.</p>')
+        ->toContain('<p class="form-error" role="alert">Phone number: Bad phone.</p>')
+        ->toContain('<p class="form-error" role="alert">Topic: Bad topic.</p>')
+        ->not->toContain('Name: Too short.');
+});
+
+it('puts the field error after a wrapping label in own markup', function () {
+    $form = $this->container->get(Lapis\Forms\FormRegistry::class)->get('contact');
+    $markup = <<<'HTML'
+    <label class="r1"><input type="radio" name="topic" value="appointment"> Appointment</label>
+    <label class="r2"><input type="radio" name="topic" value="question"> Question</label>
+    <label class="check"><input type="checkbox" name="privacy" value="1"> I agree</label>
+    HTML;
+
+    $html = Lapis\Forms\OwnMarkup::render($form, $markup, [], ['topic' => 'Pick one.', 'privacy' => 'Tick this.'])[0];
+    $doc = Dom\HTMLDocument::createFromString("<!DOCTYPE html><body>{$html}</body>", LIBXML_NOERROR);
+
+    expect($doc->querySelector('label small.form-error'))
+        ->toBeNull()
+        ->and($doc->querySelector('label.r1 + small.form-error'))
+        ->toBeNull()
+        ->and($doc->querySelector('label.r2 + small.form-error')?->id)
+        ->toBe('form-contact-topic-error')
+        ->and($doc->querySelector('label.check + small.form-error')?->id)
+        ->toBe('form-contact-privacy-error')
+        ->and($doc->querySelector('label.check')?->textContent)
+        ->toBe(' I agree');
+});
+
+it('keeps own markup byte for byte when nothing was submitted and adds the hidden submit button only when needed', function () {
+    $pageHtml = (string) $this->visit('/own-form-page')->assertOk()->body;
+    $pageForm = Dom\HTMLDocument::createFromString($pageHtml, LIBXML_NOERROR)->querySelector('form.own');
+
+    expect($pageForm->querySelector('button[hidden]'))->toBeNull();
+
+    $form = $this->container->get(Lapis\Forms\FormRegistry::class)->get('contact');
+    $renderer = $this->container->get(Lapis\Forms\FormRenderer::class);
+
+    $withSubmit = "<input name='email' disabled /><button>Send</button>";
+    expect($renderer->render($form, markup: $withSubmit))
+        ->toContain($withSubmit)
+        ->not->toContain('display:none');
+
+    $withoutSubmit = "<input name='email' disabled /><button type='button'>Help</button>";
+    expect($renderer->render($form, markup: $withoutSubmit))
+        ->toContain($withoutSubmit)
+        ->toContain('<button type="submit" hidden style="display:none"');
+});
+
+it('places the captcha before the first submit button in own markup', function () {
+    Helpers::withCaptcha($this->container, new Turnstile('site-key', 'secret'));
+
+    $pageHtml = (string) $this->visit('/own-form-page')->assertOk()->body;
+    $pageForm = Dom\HTMLDocument::createFromString($pageHtml, LIBXML_NOERROR)->querySelector('form.own');
+
+    expect($pageHtml)
+        ->toContain('<div class="cf-turnstile" data-sitekey="site-key"></div>')
+        ->and(strpos($pageHtml, needle: 'cf-turnstile'))
+        ->toBeLessThan(strpos($pageHtml, needle: 'Send it'))
+        ->and($pageForm->querySelector('button[hidden]'))
+        ->toBeNull();
+
+    $form = $this->container->get(Lapis\Forms\FormRegistry::class)->get('contact');
+    $renderer = $this->container->get(Lapis\Forms\FormRenderer::class);
+
+    $wrapped = '<input name="email"><button type="button">Cancel</button><div class="actions"><input type="image" src="/go.png" alt="Go"></div>';
+    $wrappedHtml = $renderer->render($form, markup: $wrapped);
+    $wrappedDoc = Dom\HTMLDocument::createFromString("<!DOCTYPE html><body>{$wrappedHtml}</body>", LIBXML_NOERROR);
+
+    expect($wrappedDoc->querySelector('.actions > .cf-turnstile:has(+ script, + input[type=image])'))
+        ->not
+        ->toBeNull()
+        ->and($wrappedDoc->querySelector('button[hidden]'))
+        ->toBeNull();
+
+    $withoutSubmit = "<input name='email' /><button type='button'>Help</button>";
+    $withoutSubmitHtml = $renderer->render($form, markup: $withoutSubmit);
+
+    expect($withoutSubmitHtml)
+        ->toContain($withoutSubmit)
+        ->toContain('<button type="submit" hidden style="display:none"')
+        ->and(strpos($withoutSubmitHtml, needle: 'Help'))
+        ->toBeLessThan(strpos($withoutSubmitHtml, needle: 'cf-turnstile'));
 });
 
 it('answers htmx with the form in place', function () {

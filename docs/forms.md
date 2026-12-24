@@ -119,7 +119,7 @@ Between the tags of `<x-form>`, write the fields and the button yourself when th
 </x-form>
 ```
 
-Lapis adds the address, the spam protection and the captcha. After an error it puts back what the visitor typed, shows each error after its input (`<small class="form-error">`) and marks the input with `aria-invalid`. The success message is the form's usual one.
+Lapis adds the address, the spam protection and the captcha (right before the first submit button, or at the end when there is none). After an error it puts back what the visitor typed (never into `<input type="password">` or `<input type="hidden">`), shows each error after its input or after its wrapping `<label>` (`<small class="form-error">`) and marks the input with `aria-invalid`. An error for a field without a visible input shows at the top. The success message is the form's usual one.
 
 - The rules are still those of `forms/contact.php`. The `required` in your HTML only helps the browser.
 - A checkbox needs `value="1"`, and radio buttons and options need the values listed in the form's file.

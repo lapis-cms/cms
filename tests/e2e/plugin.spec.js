@@ -81,6 +81,25 @@ test('a block type declared with fields is edited in the editor’s own panel', 
     await expect(block.locator('li')).toHaveCount(2);
 });
 
+test('a plugin block opens with its default value, and changing one field keeps the others', async ({ page }) => {
+    await login(page, '/default-schedule');
+
+    const block = page.locator('[data-lapis-block="events"]');
+    await expect(block.locator('li')).toHaveText(['17:30 Tasting (live)', '22:00 Closing']);
+    await expect(block).not.toHaveAttribute('data-lapis-draft', /.*/);
+    await block.click();
+
+    const panel = editor(page).locator('.lp-panel');
+    const rows = panel.locator('.lp-list-row');
+    await expect(rows).toHaveCount(2);
+    await rows.nth(0).getByLabel('At').fill('18:00');
+    await panel.getByRole('button', { name: 'Save' }).click();
+
+    await waitForSaved(page);
+    await page.reload();
+    await expect(block.locator('li')).toHaveText(['18:00 Tasting (live)', '22:00 Closing']);
+});
+
 test('a settings panel declared in PHP saves its settings', async ({ page }) => {
     await login(page, '/opening-hours');
     await openPanel(page, 'hours-note');

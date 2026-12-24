@@ -170,39 +170,48 @@ final readonly class FormRenderer
             $html .= '<p class="form-error" role="alert">' . Html::e($notice) . '</p>';
         }
 
-        $html .= $this->content($form, $old, $errors, $markup) . $this->traps();
+        $nonce = $this->nonce->current();
+        $widget = $this->widget($nonce);
+        $traps = $this->traps();
 
         // Tells the submit handler which language the visitor is in.
         if ($this->locales->isMultilingual()) {
-            $html .= '<input type="hidden" name="_locale" value="' . Html::e($this->locales->current()) . '">';
+            $traps .= '<input type="hidden" name="_locale" value="' . Html::e($this->locales->current()) . '">';
         }
 
+        if ('' !== $markup) {
+            return $html . $this->ownMarkup($form, $old, $errors, $markup, $widget) . "{$traps}</form>";
+        }
+
+        $fields = [] === $form->steps ? $this->fields($form, array_keys($form->fields), $old, $errors) : $this->steps($form, $old, $errors);
+        $buttons = $this->buttons($form, $widget, $nonce);
+
+        return "{$html}{$fields}{$traps}{$buttons}</form>";
+    }
+
+    /** The captcha, with the page's nonce on its scripts. */
+    private function widget(?string $nonce): string
+    {
         $widget = $this->spam->captcha()?->widget() ?? '';
-        $nonce = $this->nonce->current();
 
-        if ('' !== $widget && null !== $nonce && '' !== $nonce) {
-            $widget = (string) preg_replace('/<script\b(?![^>]*\bnonce=)/i', '<script nonce="' . Html::e($nonce) . '"', $widget);
+        if ('' === $widget || null === $nonce || '' === $nonce) {
+            return $widget;
         }
 
-        // The site's own button is in its markup. An unseen one lets Enter send a form that has none.
-        $buttons = '' === $markup ? $this->buttons($form, $widget, $nonce) : "{$widget}<button type=\"submit\" hidden></button>";
-
-        return "{$html}{$buttons}</form>";
+        return (string) preg_replace('/<script\b(?![^>]*\bnonce=)/i', '<script nonce="' . Html::e($nonce) . '"', $widget);
     }
 
     /**
-     * The fields: the site's own markup, or the ones made from the form's definition.
+     * The site's own fields and button. An unseen button lets Enter send a form that has none.
      *
      * @param array<string, mixed> $old
      * @param array<string, string> $errors
      */
-    private function content(Form $form, array $old, array $errors, string $markup): string
+    private function ownMarkup(Form $form, array $old, array $errors, string $markup, string $widget): string
     {
-        return match (true) {
-            '' !== $markup => [] === $old && [] === $errors ? $markup : OwnMarkup::fill($form, $markup, $old, $errors),
-            [] === $form->steps => $this->fields($form, array_keys($form->fields), $old, $errors),
-            default => $this->steps($form, $old, $errors),
-        };
+        [$html, $hasSubmit] = OwnMarkup::render($form, $markup, $old, $errors, $widget);
+
+        return $hasSubmit ? $html : "{$html}{$widget}<button type=\"submit\" hidden style=\"display:none\"></button>";
     }
 
     /**

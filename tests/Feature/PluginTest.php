@@ -17,6 +17,7 @@ use Lapis\Settings\Fields\Time;
 use Lapis\Settings\Fields\Toggle;
 use Lapis\SiteCodeWasInvalid;
 use Lapis\TestPlugin\OpeningHoursPlugin;
+use Lapis\View\Cms;
 use Tempest\Http\Status;
 
 /*
@@ -59,6 +60,62 @@ it('can be switched off in lapis.config.php', function () {
 
 it('shows the default content of a plugin block until edited', function () {
     $this->assertSeeText($this->visit('/opening-hours')->assertOk(), 'Opening hours coming soon.');
+});
+
+it('renders a cleaned global default and starts the custom editor there without a draft', function () {
+    $cms = $this->container->get(Cms::class);
+    $repository = $this->container->get(BlockRepository::class);
+    $hours = fn () => $cms->blockView('opening_hours', 'hours', true, ['default' => [['days' => '<b>Friday</b>', 'open' => '8:00', 'close' => '16:00']]]);
+    $view = $hours();
+
+    expect($view->showDefault())
+        ->toBeFalse()
+        ->and($view->html())
+        ->toContain('Friday', '08:00–16:00')
+        ->not->toContain('<b>')->and($view->open())
+        ->not->toContain('data-lapis-value', 'Friday');
+
+    $this->actingAsEditor()->withEditMode();
+    $view = $hours();
+    expect(html_entity_decode($view->open()))
+        ->toContain('data-lapis-value="[{"days":"Friday","open":"08:00","close":"16:00"}]"')
+        ->and($view->hasValue())
+        ->toBeFalse()
+        ->and($view->hasDraft)
+        ->toBeFalse()
+        ->and($repository->value('global', 'opening_hours', draft: true))
+        ->toBeNull();
+
+    $repository->saveDraft('global', 'opening_hours', 'hours', [['days' => 'Sunday', 'closed' => true]]);
+    expect($hours()->html())->toContain('Sunday')->not->toContain('Friday');
+    $repository->discard();
+    expect($hours()->html())->toContain('Friday');
+});
+
+it('fills the fields panel with the cleaned rows used for rendering', function () {
+    $this->actingAsEditor()->withEditMode();
+    $view = $this->container->get(Cms::class)->blockView('events', 'schedule', false, [
+        'default' => [['event' => ' Opening ', 'at' => '9:05', 'live' => 'yes']],
+    ]);
+
+    expect($view->html())
+        ->toContain('09:05 Opening (live)')
+        ->and(html_entity_decode($view->open()))
+        ->toContain('data-lapis-value="[{"event":"Opening","at":"09:05","live":true}]"');
+});
+
+it('uses the slot when a plugin rejects a default or is missing', function () {
+    $cms = $this->container->get(Cms::class);
+
+    foreach ([['hours', 'invalid'], ['missing', 'private'], ['missing', ['address' => 'private']]] as [$type, $default]) {
+        $view = $cms->blockView('place', $type, false, ['default' => $default]);
+        expect($view->showDefault())
+            ->toBeTrue()
+            ->and($view->defaultText())
+            ->toBeNull()
+            ->and($view->open())
+            ->not->toContain('private', 'Array');
+    }
 });
 
 it('renders a plugin block from its stored value', function () {
