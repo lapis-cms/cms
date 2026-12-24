@@ -9,12 +9,75 @@ order: 20
 
 Page files are [Tempest](https://tempestphp.com) views. They use Tempest's syntax: `{{ }}` prints an escaped value, `{!! !!}` prints raw HTML, and attributes that start with a colon, such as `:foreach` and `:if`, control the flow.
 
-Every template has these variables:
+Every template gets `$page` (the current page), `$cms` (the view helpers), `$site` (global settings) and `$params` (route parameters). For example, `{{ $site->site_name }}` prints the site name, `$site->get('menu', [])` reads a setting with a fallback and `$params['slug']` reads the `slug` route parameter.
 
-- `$page`: the current page, a read-only `Lapis\Content\Page` (`title`, `description`, `path`, `type`, `status`, `locale`, `translationGroup`, `publishedAt`, `createdAt`, `updatedAt`, `deletedAt`, `unpublishAt`, `url()`, `rawPath()`, `slug()`, `exists()`, `isPublished()`, `isTrashed()`, `with(...)`, `block('name')`, `text('name', 160)`, `date()`, `meta('key')`)
-- `$site`: the global settings (`{{ $site->site_name }}`, `$site->get('menu', [])`)
-- `$cms`: the helpers, such as `pages(under:, type:, order:, limit:, offset:, locale:)`, `paginate($items, perPage:, page:, param:, maxLinks:)`, `paginatePages(under:, type:, order:, perPage:, page:, param:, maxLinks:, locale:)`, `pageUrl($page, param:, preserve:)`, `find($path, locale:)`, `data()`, `item($key, $default)`, `asset()`, `importmap($entrypoints, $nonce)`, `setting()`, `title()`, `locale()`, `locales()`, `url($path, $locale)`, `alternates($page)`, `menu()`, `active()`, `request()`, `query()`, `htmx()`, `htmxTarget()`, `isEditor()`, `isEditing()`, `global()`, `imageVariant()`, `cacheTag(...$tags)`, `feed(title:, link:, description:, selfUrl:, language:)` and `nonce()`. The `order:` of `pages()` and `paginatePages()` takes `'newest'` (the default), `'oldest'`, `'title'`, `'sort'`, `'path'` or `'updated'`. `cacheTag()` tags the response for page cache invalidation, `feed()` returns a `Lapis\Seo\Feed` builder, `importmap()` returns an `HtmlString` with the import map tags, and `request()` returns the current Tempest `Request`.
-- `$params`: the route parameters (`$params['slug']`)
+**Read the current page**
+
+`$page` is a read-only `Lapis\Content\Page`. Use `with()` to change a copy without affecting the rest of the template.
+
+| Task | Example |
+| --- | --- |
+| Display the title and description | `{{ $page->title }}`, `{{ $page->description }}` |
+| Link to the page with its language prefix, if any | `$page->url()` |
+| Read the unprefixed path or its last segment | `$page->path` or `$page->rawPath()`, then `$page->slug()` for the last segment |
+| Identify the page type and language | `$page->type`, `$page->locale`, `$page->translationGroup` |
+| Read a block or make a plain-text excerpt | `$page->block('body')`, `$page->text('body', 160)` |
+| Read metadata with a fallback | `$page->meta('author', 'Staff')` |
+| Format the publication date, falling back to creation | `$page->date()` or `$page->date('Y-m-d')` |
+| Read the original dates | `$page->createdAt`, `$page->updatedAt`, `$page->publishedAt`, `$page->unpublishAt`, `$page->deletedAt` |
+| Check whether the page has a stored record | `$page->exists()` |
+| Check publication and trash status | `$page->status`, `$page->isPublished()`, `$page->isTrashed()` |
+| Make a copy with a different title | `$page->with(title: 'Preview')` |
+
+**Find and paginate content**
+
+| Task | Example |
+| --- | --- |
+| Find a page by path in a specific language | `$cms->find('about', locale: 'en')` |
+| List posts, skipping the first three | `$cms->pages(under: 'blog', type: 'post', limit: 3, offset: 3)` |
+| Paginate matching pages | `$cms->paginatePages(under: 'blog', perPage: 10)` |
+| Paginate an array | `$cms->paginate($items, perPage: 10)` |
+| Link to page two with a custom query parameter | `$cms->pageUrl(2, param: 'p', preserve: false)` |
+| Read records from a data table | `$cms->data('products')->get()` |
+| Read a repeat item or section field with a fallback | `$cms->item('color', '#ccc')` |
+
+`pages()` and `paginatePages()` accept `under:`, `type:`, `locale:` and `order:`. The order can be `'newest'` (default), `'oldest'`, `'title'`, `'sort'`, `'path'` or `'updated'`.
+
+`paginate()` and `paginatePages()` accept `perPage:`, `page:`, `param:` and `maxLinks:`. Both read `?page=` unless you pass a page number or change the parameter name. `pageUrl()` keeps other query parameters by default and omits the page number for page one.
+
+**Build navigation and language links**
+
+| Task | Example |
+| --- | --- |
+| Get the menu and check whether a link is active | `$cms->menu()`, `$cms->active($item['url'])` |
+| Read the current language or all language codes and names | `$cms->locale()`, `$cms->locales()` |
+| Build a URL in another language | `$cms->url('about', 'de')` |
+| Get language switcher entries for a page | `$cms->alternates($page)` |
+| Build the document title from the page and site names | `$cms->title()` |
+| Read a site setting or a global block | `$cms->setting('site_name')`, `$cms->global('footer')` |
+
+**Load assets and build feeds**
+
+| Task | Example |
+| --- | --- |
+| Get a versioned URL for a file in `assets/` | `$cms->asset('app.css')` |
+| Get the request's CSP nonce | `$cms->nonce()` |
+| Render import map tags as an `HtmlString` | `$cms->importmap(entrypoints: ['app'], nonce: $cms->nonce())` |
+| Get variant URLs and dimensions for an uploaded image | `$cms->imageVariant($url, '800x450')` |
+| Start a `Lapis\Seo\Feed` builder | `$cms->feed(title: 'News', language: 'en')` |
+
+`feed()` also accepts `link:`, `description:` and `selfUrl:`.
+
+**Respond to the current request**
+
+| Task | Example |
+| --- | --- |
+| Get the current Tempest `Request` | `$cms->request()` |
+| Read a query parameter with a fallback | `$cms->query('page', 1)` |
+| Detect a non-boosted htmx request and read its target ID | `$cms->htmx()`, `$cms->htmxTarget()` |
+| Check whether an editor is signed in | `$cms->isEditor()` |
+| Check whether blocks have editing controls | `$cms->isEditing()` |
+| Tag the response for page cache invalidation | `$cms->cacheTag('pricing', 'products')` |
 
 ## The setup block
 

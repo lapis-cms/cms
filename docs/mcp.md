@@ -27,6 +27,12 @@ return new LapisConfig(
 
 Make sure `BASE_URI` in `.env` uses `https://` in production. No API keys or extra setup are required for OAuth clients.
 
+If the web server blocks hidden files, route these three exact metadata paths to `public/index.php` for OAuth discovery. Keep the hidden-file rule for all other paths. See the [nginx configuration](deploy.md#nginx).
+
+- `/.well-known/oauth-protected-resource`
+- `/.well-known/oauth-protected-resource/_lapis/mcp`
+- `/.well-known/oauth-authorization-server`
+
 ### How a client connects
 
 1. In **Claude.ai**, **ChatGPT** or **Claude Desktop**, add a custom MCP connector and paste `https://your-site.example/_lapis/mcp` (also copyable from the editor's **Account** panel).

@@ -27,6 +27,7 @@ use Tempest\Container\Container;
 use Tempest\Core\Exceptions\ExceptionReporter;
 use Tempest\Core\Exceptions\ExceptionsConfig;
 use Tempest\Core\Exceptions\LoggingExceptionReporter;
+use Tempest\Database\Config\DatabaseConfig;
 use Tempest\DateTime\Duration;
 use Tempest\Http\Ip\TrustedProxiesConfig;
 use Tempest\Http\Session\Config\FileSessionConfig;
@@ -52,7 +53,7 @@ final class Configuration
      * @throws RuntimeException a wrong DB_CONNECTION
      * @throws ContainerExceptionInterface a service cannot be made (a broken install)
      */
-    public static function apply(Container $container, Paths $paths): void
+    public static function apply(Container $container, Paths $paths, ?DatabaseConfig $database = null): void
     {
         $container->singleton(Paths::class, $paths);
         $config = LapisConfig::load($paths);
@@ -61,7 +62,7 @@ final class Configuration
 
         // Forwarding headers are read only from these proxies (none by default: Tempest resolves Request::$ip from them).
         $container->config(new TrustedProxiesConfig(proxies: $config->trustedProxies()));
-        $container->config(DatabaseFromEnv::config($paths));
+        $container->config($database ?? DatabaseFromEnv::config($paths));
         self::texts($container->get(IntlConfig::class), $config, $paths);
 
         // Images: Intervention Image, GD unless IMAGE_DRIVER names another driver (Imagick).

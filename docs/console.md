@@ -15,13 +15,15 @@ Every Lapis site has a console, `./lapis`, in its root folder. Run it without ar
 
 ## Commands
 
+`setup` prompts for the first **admin** account when the database has no users. In a noninteractive shell it skips account creation. Run `./lapis user:create` later from a terminal. Every `user:create` defaults to `admin`, so pass `--role=editor` for an editor.
+
 These are the commands Lapis ships, by topic:
 
 | Topic | Commands |
 |---|---|
 | Setting up | `setup`, `routes`, `cache:clear`, `plugins` |
 | Pages | `pages:prune-trash [--days=30]` |
-| Users | `user:create [--role=editor]`, `user:password`, `user:list`, `user:role <email> <role>`, `user:disable <email>`, `user:sign-out <email>`, `user:enable <email>`, `user:reset-2fa <email>`, `log:export [--format=csv\|json] [--output=path] [--action=…] [--from=YYYY-MM-DD] [--to=YYYY-MM-DD]`, `log:prune` |
+| Users | `user:create [--role=admin\|editor]`, `user:password`, `user:list`, `user:role <email> <role>`, `user:disable <email>`, `user:sign-out <email>`, `user:enable <email>`, `user:reset-2fa <email>`, `log:export [--format=csv\|json] [--output=path] [--action=…] [--from=YYYY-MM-DD] [--to=YYYY-MM-DD]`, `log:prune` |
 | Assets | `importmap:require`, `importmap:remove`, `importmap:install`, `importmap:list`, `assets:compile`, `assets:clear`, `storage:link` |
 | Backups | `backup [--name=…] [--uploads=false] [--offsite=false]`, `backup:daily`, `backup:list`, `backup:push <name>`, `backup:restore <name> [--force]`, `pull [url] [--key=…] [--uploads=false] [--force] [--no-backup]` |
 | Maintenance | `down [--message=…] [--retry=600]`, `up` |
@@ -32,6 +34,8 @@ These are the commands Lapis ships, by topic:
 | Migrations | `migrate:status`, `migrate:up`, `migrate:validate`, `migrate:rehash` |
 | MCP | `mcp [--read-only]`, `mcp:config [--remote] [--read-only] [--write] [--force]`, `mcp:key`, `mcp:revoke <email>` |
 | Coding agents | `skill:install [--force]` |
+
+`backup --uploads=false` writes a standalone `.sqlite` or `.json` file. See [Backups](deploy.md#backups) for restore behavior and what to save separately.
 
 Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and page expiry (`publish:scheduled`), the [webhook](plugins.md#outgoing-webhooks) deliveries and retries (`webhooks:process`) and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`, `webhooks:prune`). See [Deploying](deploy.md). `export` writes the public site as static files, see [Static export](deploy.md#static-export).
 

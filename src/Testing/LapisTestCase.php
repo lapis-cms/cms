@@ -16,6 +16,7 @@ use Lapis\Content\MediaLibrary;
 use Lapis\Content\Page;
 use Lapis\Content\PageRepository;
 use Lapis\Data\Records;
+use Lapis\Database\DatabaseFromEnv;
 use Lapis\Database\Db;
 use Lapis\Forms\SpamGuard;
 use Lapis\Forms\Submissions;
@@ -41,6 +42,8 @@ use RuntimeException;
 use SensitiveParameter;
 use Tempest\Container\GenericContainer;
 use Tempest\Core\FrameworkKernel;
+use Tempest\Database\Config\MysqlConfig;
+use Tempest\Database\Config\PostgresConfig;
 use Tempest\Database\Connection\Connection;
 use Tempest\Framework\Testing\Http\TestResponseHelper;
 use Tempest\Framework\Testing\IntegrationTest;
@@ -56,11 +59,12 @@ use function base64_decode;
 use function base64_encode;
 use function bin2hex;
 use function class_exists;
+use function constant;
 use function copy;
+use function defined;
 use function dirname;
 use function file_put_contents;
 use function getcwd;
-use function getenv;
 use function getimagesize;
 use function getmypid;
 use function html_entity_decode;
@@ -95,6 +99,7 @@ use function str_starts_with;
 use function strlen;
 use function substr;
 use function sys_get_temp_dir;
+use function Tempest\env;
 use function Tempest\Support\Filesystem\delete_directory;
 use function tempnam;
 use function time;
@@ -123,8 +128,8 @@ if (! $classExists) {
  * @api
  *
  * Boots the site in $siteRoot (default: the current working directory)
- * on a fresh, temporary storage folder, so the real database, uploads
- * and caches are never touched.
+ * on temporary storage. SQLite uses a fresh file. Server tests reset
+ * the disposable database explicitly named in the test bootstrap.
  *
  *   final class BlogTest extends LapisTestCase
  *   {
@@ -185,8 +190,6 @@ abstract class LapisTestCase extends IntegrationTest
             Files::writePrivate("{$this->root}/.env", "ENVIRONMENT=local\nSIGNING_KEY=" . base64_encode(random_bytes(32)) . "\n");
         }
 
-        self::emptyServerDatabase();
-
         $this->kernel = FrameworkKernel::boot(
             root: $this->root,
             discoveryLocations: DiscoveryLocations::of($this->paths, $this->root),
@@ -195,7 +198,15 @@ abstract class LapisTestCase extends IntegrationTest
         $container = $this->kernel->container;
         $this->container = $container instanceof GenericContainer ? $container : throw new RuntimeException('Tempest booted without its GenericContainer.');
 
-        Configuration::apply($this->container, $this->paths);
+        // Check the effective configuration after dotenv has loaded. Reset and migrate exactly that database.
+        $database = DatabaseFromEnv::config($this->paths);
+
+        if ($database instanceof MysqlConfig || $database instanceof PostgresConfig) {
+            TestDatabase::guard($database->database, defined('LAPIS_TEST_DATABASE') ? constant('LAPIS_TEST_DATABASE') : null, (string) env('ENVIRONMENT', default: 'local'));
+            self::emptyServerDatabase($database);
+        }
+
+        Configuration::apply($this->container, $this->paths, $database);
 
         // The test process itself uses a lot of memory (PHPUnit); image checks
         // assume a web request's free memory. Tests that need less set it lower.
@@ -214,24 +225,12 @@ abstract class LapisTestCase extends IntegrationTest
      *
      * @throws \PDOException the server cannot be reached
      */
-    private static function emptyServerDatabase(): void
+    private static function emptyServerDatabase(MysqlConfig|PostgresConfig $config): void
     {
-        $env = static function (string $key, string $default = ''): string {
-            $value = $_ENV[$key] ?? getenv($key);
+        $name = $config->database;
 
-            return is_string($value) ? $value : $default;
-        };
-        $driver = $env('DB_CONNECTION', default: 'sqlite');
-
-        if ('sqlite' === $driver) {
-            return;
-        }
-
-        $name = $env('DB_DATABASE', default: 'lapis_test');
-        $host = $env('DB_HOST', default: '127.0.0.1');
-
-        if ('mysql' === $driver) {
-            $pdo = new PDO("mysql:host={$host};port={$env('DB_PORT', default: '3306')}", $env('DB_USERNAME', default: 'root'), $env('DB_PASSWORD'), [
+        if ($config instanceof MysqlConfig) {
+            $pdo = new PDO("mysql:host={$config->host};port={$config->port}", $config->username, $config->password, [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             ]);
 
@@ -251,9 +250,9 @@ abstract class LapisTestCase extends IntegrationTest
         }
 
         $connect = /** @throws \PDOException */ static fn (string $database): PDO => new PDO(
-            "pgsql:host={$host};port={$env('DB_PORT', default: '5432')};dbname={$database}",
-            $env('DB_USERNAME', default: 'postgres'),
-            $env('DB_PASSWORD'),
+            "pgsql:host={$config->host};port={$config->port};dbname={$database}",
+            $config->username,
+            $config->password,
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
         );
         $admin = $connect('postgres');

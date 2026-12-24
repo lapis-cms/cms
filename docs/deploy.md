@@ -12,13 +12,14 @@ Lapis is a plain PHP application. By default its content is an SQLite file and t
 ## What the host needs
 
 - PHP 8.5 or newer, CLI too (over SSH or the host's console).
-- Extensions: `pdo_sqlite` (or `pdo_mysql`, `pdo_pgsql` for [another database](#the-database)), `dom`, `intl`. Recommended: `gd` with WebP (image variants, or `imagick` with `IMAGE_DRIVER`, see [Images](images.md)), `exif` (rotating phone photos), `zlib` and `phar` (backups).
+- Required extensions: `pdo_sqlite` (or `pdo_mysql` or `pdo_pgsql` for [another database](#the-database)), `dom`, `intl`, `phar` and `zlib`. Archive backups need both `phar` and `zlib`. If either is missing, `doctor` fails, including the final check in `deploy`.
+- Recommended: `gd` with WebP (image variants, or `imagick` with `IMAGE_DRIVER`, see [Images](images.md)) and `exif` (rotating phone photos).
 - HTTPS. The editor cannot save without it: browsers only send the `Sec-Fetch-Site` header on secure connections, and the CSRF protection requires it.
 - **A persistent file system.** The database and the uploads are files, see the warning below.
 - Cron (daily backup, scheduled tasks).
 - **`memory_limit = 256M`** is recommended. A page request takes 2 to 3 MB with OPcache, but image processing grows with the image's megapixels: 12 MP → ~70 MB, 24 MP → ~115 MB, 48 MP → ~210 MB. The default 128M is enough for about 25 MP, 256M for about 57 MP. Lapis refuses larger images on upload with a clear message, and `./lapis doctor` tells the limit on this server.
 
-`./lapis doctor` checks all of this on the server.
+Run `./lapis doctor` on the server to check the PHP environment, storage permissions and scheduler. Confirm separately that storage persists across deployments.
 
 > [!WARNING]
 > Where the file system is wiped on every deploy or restart, as on many PaaS hosts and in containers without a persistent volume, the content would be lost. On such a host, mount a persistent volume for the `storage/` folder.
@@ -28,14 +29,17 @@ Lapis is a plain PHP application. By default its content is an SQLite file and t
 ```bash
 git clone … site && cd site          # or upload the files
 composer install --no-dev --optimize-autoloader
-./lapis setup                        # .env with SIGNING_KEY, storage folders, vendor assets, first editor
 ```
 
-The production settings in `.env`:
+**Choose the database before running `./lapis setup`.** Lapis creates tables on boot and setup creates the first account in the configured database. SQLite needs no settings. For MySQL or PostgreSQL, create a dedicated database and add [the connection settings](#the-database) to `.env` first.
+
+Run `./lapis setup` to prepare storage, install vendor assets and generate a missing `SIGNING_KEY` in `.env`. For production recovery, restore the [original signing key](#backups) before setup. On an empty user table, setup prompts for the first **admin** account. Noninteractive setup skips this step. Run `./lapis user:create` later in a terminal to create the admin.
+
+Set the following production values in `.env`, keeping the actual signing key:
 
 ```
 ENVIRONMENT=production
-SIGNING_KEY=…                        # created by setup; do not change it (everyone would be signed out)
+# Keep the existing SIGNING_KEY line unchanged
 BASE_URI=https://example.com
 
 # optional: switch Lapis's caches off (on in production by default)
@@ -77,7 +81,7 @@ Then:
 ./lapis deploy        # vendor assets, compiled assets, public/uploads link, cache clear, checks
 ```
 
-When a step fails (for example a plugin's build), deploy stops there and exits with an error. The assets already in `public/assets` stay as they were.
+`deploy` stops at the first failed command and exits with an error. If a plugin reports a build failure before compilation, `assets:compile` leaves `public/assets` unchanged. Later failures, including a failed `doctor` check, do not roll back completed steps.
 
 Finally, add the cron line (`crontab -e`). It runs every minute, and the daily backup is made once a day:
 
@@ -122,6 +126,7 @@ server {
     location ^~ /uploads/ {
         expires 30d;
         add_header X-Content-Type-Options nosniff always;
+        location ~ /\. { deny all; }
         location ~* \.svg$ {
             add_header X-Content-Type-Options nosniff always;
             add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox" always;
@@ -129,6 +134,12 @@ server {
         location ~* \.(php|phtml|phar)$ { return 404; }
         try_files $uri /index.php?$query_string;
     }
+
+    # OAuth discovery for remote MCP. Forward only these exact paths.
+    location = /.well-known/oauth-protected-resource { rewrite ^ /index.php last; }
+    location = /.well-known/oauth-protected-resource/_lapis/mcp { rewrite ^ /index.php last; }
+    location = /.well-known/oauth-authorization-server { rewrite ^ /index.php last; }
+    location ~ /\. { deny all; }
 
     location / { try_files $uri /index.php?$query_string; }
 
@@ -138,7 +149,6 @@ server {
         fastcgi_pass unix:/run/php/php8.5-fpm.sock;
     }
 
-    location ~ /\. { deny all; }
     client_max_body_size 20m;   # at least maxUploadMb of lapis.config.php
 }
 ```
@@ -176,7 +186,7 @@ If the host runs PHP for every `.php` file (most shared hosts), also turn it off
 - `importmap.php` holds a hash (`integrity`) for every downloaded package. `importmap:install` refuses a download that differs, and `doctor` reports a vendor file changed on disk.
 - Only restore backups you made: `backup:restore` refuses archives with anything besides the database and uploads, and skips uploads with other extensions, but the database itself (accounts included) is taken as it is.
 
-On shared hosting where the domain's root cannot point at `public/`, ask the provider, or put the project one level up and the contents of `public/` into the domain's root (adjust the paths in `public/index.php`).
+On shared hosting, ask the provider to point the domain at the project's `public/` directory or allow a document-root symlink to it. Lapis always writes compiled assets to `<project>/public/assets` and creates the uploads link at `<project>/public/uploads`. Moving `index.php` alone leaves those paths behind. If the host requires a separate `public_html/`, keep the project outside it, adjust both the autoloader path and project root in the served `index.php`, and synchronize public files and compiled assets after each deploy. Recreate the uploads link there to the project's `storage/uploads/` and apply the same upload protections.
 
 ### Behind a proxy
 
@@ -202,8 +212,16 @@ The database schema updates itself on every boot. Before an update a manual back
 
 ## Backups
 
-- `./lapis backup` saves into a single `.tar.gz` under `storage/backups`: a consistent database snapshot (also while the site is running) and the uploads (`--uploads=false` backs up the database only). The snapshot is `database.sqlite` on SQLite and `database.json` (every table's rows) on MySQL and PostgreSQL. Cron makes one daily (`backup:daily`) and keeps the latest 14 (`backupKeep`). Named backups (`--name=…`) are never pruned automatically. When [error notifications](#error-notifications) are configured, a failed `backup:daily` run sends a `backup.failed` alert and still exits with an error.
-- Restore: `./lapis backup:list`, then `./lapis backup:restore <name>`.
+`./lapis backup` writes a `.tar.gz` to `storage/backups/` containing uploads and a consistent database snapshot: `database.sqlite` for SQLite or `database.json` for MySQL and PostgreSQL. `./lapis backup --uploads=false` writes the snapshot directly as a standalone `.sqlite` or `.json` file.
+
+**Save the site code and secrets separately.** Backups exclude `.env`, site configuration, templates, source assets, plugins and dependencies. Keep the project and `composer.lock` in version control and store the original production `SIGNING_KEY` securely off the server, separately from the backups. Restore that key in production before bringing the site back online. A new key invalidates sessions and cannot decrypt existing two-factor secrets or verify recovery codes.
+
+Cron runs `backup:daily` and keeps the latest 14 automatic backups by default (`backupKeep`). Named backups (`--name=…`) are never pruned automatically. With [error notifications](#error-notifications) configured, a failed daily backup sends a `backup.failed` alert and exits with an error.
+
+To restore, put the trusted backup in `storage/backups/`, run `./lapis backup:list`, then `./lapis backup:restore <name>`. Back up the current site first. The command asks for confirmation unless you pass `--force`.
+
+- Lapis refuses backups containing unknown migrations. Update the site code, Lapis and plugins first. Restore replaces rows in matching tables, including user accounts, using only columns present in both schemas. The destination keeps its migration history and tables absent from the backup.
+- After the database transaction commits, Lapis copies allowed uploads over matching paths and reports skipped file types. Files absent from the archive remain in place. A database-only restore leaves uploads untouched. A file-copy failure cannot roll back the database.
 
 > [!WARNING]
 > Copy the backups off the server too, because if the server is lost, so are its backups. Lapis uploads them for you (below), or pull them from another machine: `rsync -a server:/var/www/site/storage/backups/ ./lapis-backups/`.

@@ -7,9 +7,13 @@ order: 10
 
 # The editor and users
 
-The editor is a floating toolbar at the bottom of the page, shown to signed-in users. From it, editors switch editing on and off, change the page's properties (title, path, type, description, sharing image, public or hidden, move to trash), open the page list and create new pages, search across page titles, paths, descriptions and block content (including unpublished drafts) with highlighted snippets, restore or permanently delete trashed pages from the Pages panel's Trash tab, edit the global settings, and publish or discard the unpublished changes. The toolbar can be collapsed, and it remembers that.
+Sign in at `/_lapis/login` to see the floating toolbar at the bottom of the page. Use it to switch editing on and off, review drafts, publish or discard changes. The toolbar remembers when you collapse it. Admins can also edit global settings.
 
-Deleting a page moves it to the trash right away with an Undo toast, keeping its content and revision history intact until it is restored, deleted permanently, or cleaned up after 30 days by `pages:prune-trash`.
+Open **Page** to change the current page's title, path, type, description, sharing image or visibility. Open **Pages** to create a page or search titles, paths, descriptions and block content, including unpublished drafts. Matching snippets are highlighted.
+
+![The Pages panel on the Crumb Bakery site](images/editor-pages.webp)
+
+Deleting a page moves it to the trash immediately. Click **Undo**, or open **Pages → Trash** to restore or permanently delete it. The page keeps its content and revision history until permanent deletion or cleanup after 30 days by `pages:prune-trash`.
 
 These keyboard shortcuts work everywhere on the page:
 
@@ -35,7 +39,11 @@ Inside a text block, `Ctrl+Z` first undoes your typing there, as the browser doe
 
 Before publishing, the Drafts panel shows each modified block with an inline diff against the live version. Additions are highlighted and underlined, deletions are struck through, and image, link and repeat blocks summarize what changed.
 
-Every editable block also has a History button when focused. Expanding an older revision shows what restoring it will change compared to the currently published version right above the Restore button, and lets editors switch to the diff against the previous revision.
+![Drafts comparing bakery edits with published content](images/editor-drafts.webp)
+
+Focus a block and open **History**. Expand an older revision to compare it with the published version or the preceding revision. **Restore** creates a draft for review.
+
+![History for a bakery block with an earlier revision](images/editor-history.webp)
 
 ## Formatting text and links
 
@@ -49,6 +57,8 @@ Click **Preview** in the toolbar (or inside **More tools** on narrow screens) to
 - Drag the handle on the right edge of the frame (or use the Left and Right arrow keys on the handle) to test any breakpoint width from `280 px` to `1920 px`.
 - Pending edits are flushed first, and the preview renders your latest drafts cleanly without the editor toolbar or editing outlines.
 - Press `Esc` or click **Back to editing** to return to the page.
+
+![Crumb Bakery at a narrower screen size in responsive preview](images/editor-preview.webp)
 
 ## Help for editors
 
