@@ -2,7 +2,7 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
-## Unreleased
+## 1.3.4 – 2026-12-24
 
 - Fix `cache:clear`, and with it `deploy`, failing with "directory not empty" when a visitor's request writes to the cache at the same time. Emptying the page cache after a change in the editor is safe the same way.
 - Fix `schedule:run` failing on every run once Tempest's record of the last runs was damaged (a full disk, a killed process). Lapis removes the damaged file, and the due tasks run again.
