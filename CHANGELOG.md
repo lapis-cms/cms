@@ -2,9 +2,13 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
-## Unreleased
+## 1.3.3 – 2026-12-24
 
 - Fix `<x-form>` rendering an empty form on installed sites: Tempest's component of the same name took precedence over Lapis's. A site's own `components/x-form.view.php` still wins.
+- Guard destructive MySQL and PostgreSQL resets in `LapisTestCase` and use the same database configuration for resets and migrations.
+- Add a first website tutorial, a client handover guide, seven recipes and editor screenshots. Clarify installation, deployment and backup recovery.
+
+**Upgrade for server database tests:** Set `ENVIRONMENT=testing` and use a disposable `DB_DATABASE` ending in `_test` or `_testing`. Confirm its exact name in the `<php>` section of `phpunit.xml`, for example `<const name="LAPIS_TEST_DATABASE" value="bakery_test"/>`. Use a separate test server and credentials. See [Server databases](https://github.com/lapis-cms/cms/blob/v1.3.3/docs/testing.md#server-databases). SQLite tests need no changes.
 
 ## 1.3.2 – 2026-12-23
 
