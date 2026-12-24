@@ -2,7 +2,7 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
-## Unreleased
+## 1.4.0 – 2026-12-24
 
 - A plugin's block takes its starting value in `:default`: it shows on the page, and the editor's fields open with it.
 - `<x-form>` takes fields and a button of your own between its tags. Lapis adds the spam protection, puts back what the visitor typed after an error, and shows the errors after the inputs.
