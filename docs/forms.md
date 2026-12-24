@@ -104,6 +104,28 @@ The form works without JavaScript: it sends a POST, and the visitor comes back t
 
 On a successful, non-spam submission (never for bot submissions), Lapis sets `data-lapis-form-submitted="<name>"` on the rendered `.lapis-form` container. For htmx requests, the response also includes `HX-Trigger: {"lapis:form-submitted":{"form":"<name>"}}`. Analytics and conversion scripts can listen for `lapis:form-submitted` on htmx swaps or check for `[data-lapis-form-submitted]` after a full-page redirect.
 
+### Your own fields
+
+Between the tags of `<x-form>`, write the fields and the button yourself when the form needs HTML of its own. The inputs carry the names of the fields in `forms/contact.php`:
+
+```html
+<x-form name="contact" class="contact-form">
+    <div class="row">
+        <label>Name <input name="name" class="input" required></label>
+        <label>E-mail <input name="email" type="email" class="input" required></label>
+    </div>
+    <textarea name="message" placeholder="How can we help?" required></textarea>
+    <x-block name="contact_send" tag="button">Send</x-block>
+</x-form>
+```
+
+Lapis adds the address, the spam protection and the captcha. After an error it puts back what the visitor typed, shows each error after its input (`<small class="form-error">`) and marks the input with `aria-invalid`. The success message is the form's usual one.
+
+- The rules are still those of `forms/contact.php`. The `required` in your HTML only helps the browser.
+- A checkbox needs `value="1"`, and radio buttons and options need the values listed in the form's file.
+- `showWhen` and steps show and hide only the fields Lapis renders. The server applies their rules either way.
+- With htmx on the page such a form is sent as a normal page load.
+
 ## File uploads
 
 Add a `File` field to accept attachments such as resumes or photos:

@@ -121,11 +121,12 @@ final readonly class FormRenderer
      *
      * @param array<string, mixed> $attributes of <x-form> (class, id, …)
      * @param array{errors?: array<string, string>, old?: array<string, mixed>, success?: bool, submitted?: bool, message?: string} $state
+     * @param string $markup the site's own fields and button, '' for the ones made from the form's definition
      */
-    public function render(Form $form, array $attributes = [], array $state = []): string
+    public function render(Form $form, array $attributes = [], array $state = [], string $markup = ''): string
     {
         $id = "form-{$form->name}";
-        $inner = $state['success'] ?? false ? $this->success($form) : $this->form($form, $attributes, $state);
+        $inner = $state['success'] ?? false ? $this->success($form) : $this->form($form, $attributes, $state, $markup);
         $submitted = $state['submitted'] ?? false ? ' data-lapis-form-submitted="' . Html::e($form->name) . '"' : '';
 
         return "<div class=\"lapis-form\" id=\"{$id}\"{$submitted}>{$inner}</div>";
@@ -137,7 +138,7 @@ final readonly class FormRenderer
      * @param array<string, mixed> $attributes
      * @param array{errors?: array<string, string>, old?: array<string, mixed>, success?: bool, submitted?: bool, message?: string} $state
      */
-    private function form(Form $form, array $attributes, array $state): string
+    private function form(Form $form, array $attributes, array $state, string $markup): string
     {
         $errors = $state['errors'] ?? [];
         $old = $state['old'] ?? [];
@@ -152,10 +153,8 @@ final readonly class FormRenderer
             'method' => 'post',
             'action' => $action,
             // With htmx on the page: swap only the inner children so <x-form> attributes stay intact.
-            'hx-post' => $action,
-            'hx-target' => 'this',
-            'hx-swap' => 'innerHTML',
-            'hx-select' => 'form > *',
+            // The answer in place does not know the site's own markup, so such a form always comes back with its page.
+            ...('' === $markup ? ['hx-post' => $action, 'hx-target' => 'this', 'hx-swap' => 'innerHTML', 'hx-select' => 'form > *'] : ['hx-boost' => 'false']),
         ];
 
         if ($form->hasFiles()) {
@@ -171,7 +170,7 @@ final readonly class FormRenderer
             $html .= '<p class="form-error" role="alert">' . Html::e($notice) . '</p>';
         }
 
-        $html .= ([] === $form->steps ? $this->fields($form, array_keys($form->fields), $old, $errors) : $this->steps($form, $old, $errors)) . $this->traps();
+        $html .= $this->content($form, $old, $errors, $markup) . $this->traps();
 
         // Tells the submit handler which language the visitor is in.
         if ($this->locales->isMultilingual()) {
@@ -185,7 +184,25 @@ final readonly class FormRenderer
             $widget = (string) preg_replace('/<script\b(?![^>]*\bnonce=)/i', '<script nonce="' . Html::e($nonce) . '"', $widget);
         }
 
-        return "{$html}{$this->buttons($form, $widget, $nonce)}</form>";
+        // The site's own button is in its markup. An unseen one lets Enter send a form that has none.
+        $buttons = '' === $markup ? $this->buttons($form, $widget, $nonce) : "{$widget}<button type=\"submit\" hidden></button>";
+
+        return "{$html}{$buttons}</form>";
+    }
+
+    /**
+     * The fields: the site's own markup, or the ones made from the form's definition.
+     *
+     * @param array<string, mixed> $old
+     * @param array<string, string> $errors
+     */
+    private function content(Form $form, array $old, array $errors, string $markup): string
+    {
+        return match (true) {
+            '' !== $markup => [] === $old && [] === $errors ? $markup : OwnMarkup::fill($form, $markup, $old, $errors),
+            [] === $form->steps => $this->fields($form, array_keys($form->fields), $old, $errors),
+            default => $this->steps($form, $old, $errors),
+        };
     }
 
     /**

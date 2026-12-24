@@ -81,6 +81,76 @@ it('shows errors per field and keeps the input', function () {
     expect($this->container->get(Submissions::class)->list('contact'))->toBeEmpty();
 });
 
+it('takes the fields and the button from between the tags', function () {
+    $html = (string) $this->visit('/own-form-page')->assertOk()->body;
+
+    expect($html)
+        ->toContain('<div class="field"><input name="name" class="wide" placeholder="Your name" required')
+        ->toContain('action="/_lapis/forms/contact"')
+        ->toContain('class="own"')
+        ->toContain('name="_website"')
+        ->toContain('name="_t"')
+        ->toContain('Send it')
+        ->not->toContain('hx-post')
+        ->not->toContain('form-label')
+        ->not->toContain('class="btn"');
+
+    $this->http->post('/_lapis/forms/contact', Helpers::formInput($this->formToken()), headers: [
+        'Referer' => 'https://example.test/own-form-page',
+        'Host' => 'example.test',
+    ])->assertRedirect('/own-form-page?form=contact#form-contact');
+
+    expect($this->container->get(Submissions::class)->list('contact'))->toHaveCount(1);
+    $this->assertSeeText($this->visit('/own-form-page', ['form' => 'contact'])->assertOk(), 'Thank you!');
+});
+
+it('puts the errors and the typed values into the markup of the site', function () {
+    $this->http->post(
+        '/_lapis/forms/contact',
+        Helpers::formInput([
+            ...$this->formToken(),
+            'name' => '"><script>alert(1)</script>',
+            'email' => 'not-an-email',
+            'phone' => 'x',
+            'topic' => 'question',
+            'message' => '</textarea><img src=x onerror=alert(1)>',
+            'privacy' => '',
+        ]),
+        headers: ['Referer' => 'https://example.test/own-form-page', 'Host' => 'example.test'],
+    );
+
+    $html = (string) $this->visit('/own-form-page', ['form' => 'contact'])->body;
+    $form = Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR)->querySelector('form.own');
+
+    expect($form->querySelector('[name=name]')->getAttribute('value'))
+        ->toBe('"><script>alert(1)</script>')
+        ->and($form->querySelector('[name=name]')->hasAttribute('aria-invalid'))
+        ->toBeFalse()
+        ->and($form->querySelector('[name=message]')->textContent)
+        ->toBe('</textarea><img src=x onerror=alert(1)>')
+        ->and($form->querySelector('script, img'))
+        ->toBeNull()
+        ->and($form->querySelector('[name=topic] [selected]')->getAttribute('value'))
+        ->toBe('question')
+        ->and($form->querySelector('[name=email]')->getAttribute('value'))
+        ->toBe('not-an-email')
+        ->and($form->querySelector('[name=email]')->getAttribute('aria-describedby'))
+        ->toBe('form-contact-email-error')
+        ->and($form->querySelector('[name=email] + small.form-error')->id)
+        ->toBe('form-contact-email-error')
+        ->and($form->querySelector('[name=privacy]')->hasAttribute('checked'))
+        ->toBeFalse()
+        ->and($form->querySelector('[name=privacy] + small.form-error'))
+        ->not->toBeNull();
+});
+
+it('shows the error of a field that is not in the markup of the site', function () {
+    $form = $this->container->get(Lapis\Forms\FormRegistry::class)->get('contact');
+
+    expect(Lapis\Forms\OwnMarkup::fill($form, '<input name="email">', [], ['topic' => 'Pick <one>.']))
+        ->toBe('<p class="form-error" role="alert">Topic: Pick &lt;one&gt;.</p><input name="email" value="">');
+});
+
 it('answers htmx with the form in place', function () {
     $errorResponse = $this->http->post('/_lapis/forms/contact', Helpers::formInput([...$this->formToken(), ...['name' => '']]), headers: [
         'HX-Request' => 'true',

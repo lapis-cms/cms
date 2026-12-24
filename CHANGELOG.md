@@ -2,6 +2,10 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
+## Unreleased
+
+- `<x-form>` takes fields and a button of your own between its tags. Lapis adds the spam protection, puts back what the visitor typed after an error, and shows the errors after the inputs.
+
 ## 1.3.5 – 2026-12-24
 
 - Fix a space showing before punctuation after a link or formatted text in a block's default content (`<a>link</a>.`), and after a block inside a sentence.
