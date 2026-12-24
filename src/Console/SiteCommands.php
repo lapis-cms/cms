@@ -15,6 +15,7 @@ use Lapis\Routing\LoaderCache;
 use Lapis\Routing\PageMiddleware;
 use Lapis\Routing\RouteFile;
 use Lapis\Support\Files;
+use Lapis\View\CompiledViews;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
@@ -50,6 +51,7 @@ use function substr;
 use function symlink;
 use function Tempest\Clock\now;
 use function Tempest\Container\get;
+use function Tempest\internal_storage_path;
 use function trim;
 use function unlink;
 
@@ -189,7 +191,11 @@ final readonly class SiteCommands
         return str_starts_with($file, "{$this->paths->root}/") ? substr($file, strlen($this->paths->root) + 1) : $file;
     }
 
-    /** Clears page, loader (#[Cached]), route and view caches. */
+    /**
+     * Clears page, loader (#[Cached]), route and view caches.
+     *
+     * @throws RuntimeException if the view cache cannot be written
+     */
     #[ConsoleCommand(name: 'cache:clear', description: 'Clears page, loader (#[Cached]), route and view caches')]
     public function clearCache(): void
     {
@@ -197,6 +203,7 @@ final readonly class SiteCommands
         get(LoaderCache::class)->flush();
 
         Files::deleteDirectory($this->paths->cache('tempest/cache'));
+        new CompiledViews(internal_storage_path('views'))->clear();
         $this->console->success('Cache cleared.');
     }
 

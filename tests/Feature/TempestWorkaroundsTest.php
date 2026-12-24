@@ -9,9 +9,11 @@ declare(strict_types=1);
  */
 
 use Lapis\Console\RepairingScheduler;
+use Lapis\Console\SiteCommands;
 use Lapis\Database\Db;
 use Lapis\Kernel\Configuration;
 use Lapis\Paths;
+use Lapis\View\CompiledViews;
 use Tempest\Console\Input\ConsoleArgumentBag;
 use Tempest\Console\Scheduler;
 use Tempest\Console\Scheduler\GenericScheduler;
@@ -27,6 +29,7 @@ use Tempest\View\ViewComponent;
 use Tempest\View\ViewConfig;
 
 use function Lapis\setting;
+use function Tempest\internal_storage_path;
 use function Tempest\Support\box;
 use function Tempest\Support\Filesystem\delete;
 use function Tempest\Support\Filesystem\write_file;
@@ -156,6 +159,22 @@ it('still compiles what is dynamic in a block\'s slot', function () {
     } finally {
         delete($file);
     }
+});
+
+it('finishes a page while cache:clear runs (a compiled view includes its components by their path)', function () {
+    $views = new CompiledViews(internal_storage_path('views'));
+    $before = $views->directory();
+    $file = $this->container->get(Paths::class)->pages('clearing.php');
+    $clear = '\\Tempest\\Container\\get(\\' . SiteCommands::class . '::class)->clearCache()';
+    file_put_contents($file, data: "<main>\n<i><?= __DIR__ ?></i><?php {$clear} ?>\n<x-block name=\"a\" tag=\"p\">After it</x-block></main>");
+
+    try {
+        $this->visit('/clearing')->assertOk()->assertSee("<i>{$before}</i>")->assertSee('<p>After it</p>');
+    } finally {
+        delete($file);
+    }
+
+    expect($views->directory())->not->toBe($before);
 });
 
 it('changes the session id with SessionManager::regenerate()', function () {
