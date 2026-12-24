@@ -11,6 +11,7 @@ declare(strict_types=1);
 use Lapis\Console\RepairingScheduler;
 use Lapis\Database\Db;
 use Lapis\Kernel\Configuration;
+use Lapis\Paths;
 use Tempest\Console\Input\ConsoleArgumentBag;
 use Tempest\Console\Scheduler;
 use Tempest\Console\Scheduler\GenericScheduler;
@@ -116,6 +117,45 @@ it('keeps the scheduler\'s file when it is whole', function () {
     $this->container->get(Scheduler::class)->run();
 
     expect(unserialize((string) file_get_contents($file)))->toBe(['backup:daily' => 1]);
+});
+
+it('keeps a block\'s own whitespace (Tempest puts a line break between the parts of a slot, and after a component)', function (string $template, string $html) {
+    $file = $this->container->get(Paths::class)->pages('whitespace.php');
+    file_put_contents($file, data: "<main>{$template}</main>");
+
+    try {
+        $this->visit('/whitespace')->assertOk()->assertSee("<main>{$html}</main>");
+    } finally {
+        delete($file);
+    }
+})->with([
+    'formatting' => [
+        '<x-block name="a" type="richtext" tag="p">See <a class="b" href="/">this</a>, <b>bold</b><br>&amp; <i>it</i>.</x-block>',
+        '<p>See <a class="b" href="/">this</a>, <b>bold</b><br>&amp; <i>it</i>.</p>',
+    ],
+    'after a block' => [
+        '<p>Write <x-block name="b" type="link" href="/x">to us</x-block>.</p>',
+        '<p>Write <a href="/x">to us</a>.</p>',
+    ],
+]);
+
+it('still compiles what is dynamic in a block\'s slot', function () {
+    $file = $this->container->get(Paths::class)->pages('dynamic.php');
+    file_put_contents($file, data: '<main><x-block name="a" type="richtext"><b>{{ 40 + 2 }}</b><a :href="\'/\' . 7">x</a><?= 8 ?>{!! \'<i>9</i>\' !!}</x-block></main>');
+
+    try {
+        $this
+            ->visit('/dynamic')
+            ->assertOk()
+            ->assertSee('<b>42</b>')
+            ->assertSee('href="/7"')
+            ->assertSee('8')
+            ->assertSee('<i>9</i>')
+            ->assertNotSee('{{')
+            ->assertNotSee(':href');
+    } finally {
+        delete($file);
+    }
 });
 
 it('changes the session id with SessionManager::regenerate()', function () {

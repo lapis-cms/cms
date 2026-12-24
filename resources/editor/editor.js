@@ -534,7 +534,12 @@ document.addEventListener('keydown', (e) => {
     if (isPreviewOpen()) return;
     const mod = e.ctrlKey || e.metaKey;
 
-    if (mod && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (state.pending > 0) (state.requireApproval && !state.canPublish ? toggleReviewPopover(true) : publish()); return; }
+    if (mod && e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        // Text typed just now is not a draft yet, so it is not counted in pending.
+        flushAll().then(() => { if (state.pending > 0) (state.requireApproval && !state.canPublish ? toggleReviewPopover(true) : publish()); });
+        return;
+    }
     if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (els.panel && e.composedPath().includes(els.panel)) return;

@@ -125,6 +125,20 @@ final readonly class BlockView
         );
     }
 
+    /**
+     * The slot as the template has it, when nothing in it needs compiling (null when something does, or it is empty).
+     * Tempest puts a line break between the parts of a compiled slot: `<a>link</a>.` would show a space before the full stop.
+     * shortcut: a slot with an expression or a component in it keeps those line breaks, until Tempest stops adding them.
+     *
+     * @pure
+     */
+    public function staticDefault(string $source): ?string
+    {
+        $dynamic = preg_match('/<\?|\{\{|\{!!|<\/?x-|[\s"\'\/]:\S|\sas=/i', $source);
+
+        return 0 === $dynamic && '' !== trim($source) ? $source : null;
+    }
+
     /** Plain default text (`:default` or a repeat item's data), shown instead of the slot. */
     public function defaultText(): ?string
     {

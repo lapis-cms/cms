@@ -139,7 +139,7 @@ final class ImportMap
             $html[] = '<link rel="stylesheet" href="' . htmlspecialchars($this->assets->url($entry['path'])) . "\"{$nonceAttr}>";
         }
 
-        $json = json_encode(['imports' => $this->imports()], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_HEX_TAG);
+        $json = json_encode(['imports' => (object) $this->imports()], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_HEX_TAG);
         $html[] = "<script type=\"importmap\"{$nonceAttr}>\n{$json}\n</script>";
 
         /** @var array<string, true> $preloads */

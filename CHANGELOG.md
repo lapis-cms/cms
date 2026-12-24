@@ -2,6 +2,12 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
+## Unreleased
+
+- Fix a space showing before punctuation after a link or formatted text in a block's default content (`<a>link</a>.`), and after a block inside a sentence.
+- Fix an invalid import map (`"imports": []`) on sites without scripts, which the browser reported as an error.
+- Fix `Ctrl+Shift+S` doing nothing right after typing: it now saves the text first, then publishes it.
+
 ## 1.3.4 – 2026-12-24
 
 - Fix `cache:clear`, and with it `deploy`, failing with "directory not empty" when a visitor's request writes to the cache at the same time. Emptying the page cache after a change in the editor is safe the same way.

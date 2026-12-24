@@ -156,6 +156,13 @@ it('keeps $page read-only; with() gives a changed copy', function () {
         ->toThrow(Error::class);
 });
 
+it('renders a valid import map on a site without scripts (an empty list would be an error in the browser)', function () {
+    $paths = new Lapis\Paths(sys_get_temp_dir() . '/lapis-no-scripts-' . getmypid());
+    $map = new Lapis\Assets\ImportMap($paths, new Lapis\Assets\AssetMapper($paths));
+
+    expect($map->render())->toContain('"imports": {}');
+});
+
 it('renders the built-in components the way a site layout uses them', function () {
     // Every real layout has <x-seo /> and <x-importmap /> in its head; a broken
     // component would break every page of every site.
