@@ -34,8 +34,11 @@ use Tempest\Http\Session\Config\FileSessionConfig;
 use Tempest\Intl\IntlConfig;
 use Tempest\Intl\Locale;
 use Tempest\Log\Config\DailyLogConfig;
+use Tempest\View\ViewComponent;
+use Tempest\View\ViewConfig;
 
 use function array_map;
+use function is_file;
 use function str_contains;
 use function str_starts_with;
 use function Tempest\env;
@@ -64,6 +67,7 @@ final class Configuration
         $container->config(new TrustedProxiesConfig(proxies: $config->trustedProxies()));
         $container->config($database ?? DatabaseFromEnv::config($paths));
         self::texts($container->get(IntlConfig::class), $config, $paths);
+        self::components($container->get(ViewConfig::class), $paths);
 
         // Images: Intervention Image, GD unless IMAGE_DRIVER names another driver (Imagick).
         // Never any metadata in what Lapis writes (a phone photo's GPS position).
@@ -108,6 +112,22 @@ final class Configuration
         if ($console) {
             unset($container->get(ConsoleConfig::class)->commands['migrate:fresh']);
             TempestCommands::hide($container->get(ConsoleConfig::class));
+        }
+    }
+
+    /**
+     * Lapis's view components over Tempest's of the same name (<x-form>): both are vendor
+     * components, and the first one discovered, Tempest's, would win. A site's own stays.
+     */
+    private static function components(ViewConfig $views, Paths $paths): void
+    {
+        foreach ($views->viewComponents as $name => $component) {
+            $own = $paths->package('src', 'Components', "{$name}.view.php");
+            $replaces = str_contains($component->file, '/tempest/framework/') && is_file($own);
+
+            if ($replaces) {
+                $views->viewComponents[$name] = ViewComponent::fromPath($own);
+            }
         }
     }
 

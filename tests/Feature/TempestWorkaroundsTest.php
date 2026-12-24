@@ -9,12 +9,15 @@ declare(strict_types=1);
  */
 
 use Lapis\Database\Db;
+use Lapis\Kernel\Configuration;
 use Tempest\Http\Session\Session;
 use Tempest\Http\Session\SessionManager;
 use Tempest\Http\Status;
 use Tempest\HttpClient\Driver\Psr18Driver;
 use Tempest\HttpClient\GenericHttpClient;
 use Tempest\HttpClient\Testing\MockClient;
+use Tempest\View\ViewComponent;
+use Tempest\View\ViewConfig;
 
 use function Lapis\setting;
 
@@ -55,6 +58,27 @@ it('passes loop variables to blocks through :default (nested :foreach scope)', f
     $response = $this->visit('/list')->assertOk();
 
     $this->assertSeeText($response, 'First item')->assertSeeText($response, 'Second item');
+});
+
+it('renders its own x-form on an installed site (Tempest has one too, and the first vendor component wins)', function () {
+    // As on a site with lapis/cms in vendor/: here the package is the project itself, so its component already won.
+    $views = $this->container->get(ViewConfig::class);
+    $tempest = dirname(new ReflectionClass(ViewConfig::class)->getFileName()) . '/Components/x-form.view.php';
+    $views->viewComponents['x-form'] = ViewComponent::fromPath($tempest);
+
+    Configuration::apply($this->container, $this->paths);
+
+    $this->visit('/form-page')->assertOk()->assertSee('id="form-contact"');
+});
+
+it('keeps an x-form of the site over its own', function () {
+    $views = $this->container->get(ViewConfig::class);
+    $own = new ViewComponent('x-form', '<p>Own form</p>', $this->paths->components('x-form.view.php'), isVendorComponent: false);
+    $views->viewComponents['x-form'] = $own;
+
+    Configuration::apply($this->container, $this->paths);
+
+    expect($views->viewComponents['x-form'])->toBe($own);
 });
 
 it('changes the session id with SessionManager::regenerate()', function () {
