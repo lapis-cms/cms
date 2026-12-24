@@ -6,6 +6,7 @@ namespace Lapis\Http;
 
 use Lapis\LapisConfig;
 use Lapis\Paths;
+use Lapis\Support\Files;
 use Tempest\Cache\Cache;
 use Tempest\Container\Singleton;
 use Tempest\Container\Tag;
@@ -23,7 +24,6 @@ use function random_bytes;
 use function str_contains;
 use function str_replace;
 use function Tempest\Support\Filesystem\create_file;
-use function Tempest\Support\Filesystem\delete;
 use function trim;
 use function unlink;
 
@@ -98,7 +98,7 @@ final readonly class PageCache
     public function flush(): void
     {
         // The tags first: a page stored in between is still cleared below.
-        delete($this->paths->cache('pages', '_tags'));
+        Files::deleteDirectory($this->paths->cache('pages', '_tags'));
         $this->cache->clear();
         $routes = $this->paths->cache('routes.php');
 

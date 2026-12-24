@@ -8,18 +8,27 @@ declare(strict_types=1);
  * Documentation: docs/tempest-workarounds.md
  */
 
+use Lapis\Console\RepairingScheduler;
 use Lapis\Database\Db;
 use Lapis\Kernel\Configuration;
+use Tempest\Console\Input\ConsoleArgumentBag;
+use Tempest\Console\Scheduler;
+use Tempest\Console\Scheduler\GenericScheduler;
+use Tempest\Console\Scheduler\SchedulerConfig;
 use Tempest\Http\Session\Session;
 use Tempest\Http\Session\SessionManager;
 use Tempest\Http\Status;
 use Tempest\HttpClient\Driver\Psr18Driver;
 use Tempest\HttpClient\GenericHttpClient;
 use Tempest\HttpClient\Testing\MockClient;
+use Tempest\Process\ProcessExecutor;
 use Tempest\View\ViewComponent;
 use Tempest\View\ViewConfig;
 
 use function Lapis\setting;
+use function Tempest\Support\box;
+use function Tempest\Support\Filesystem\delete;
+use function Tempest\Support\Filesystem\write_file;
 
 it('saves nested settings arrays (Request::get() returns ImmutableArray)', function () {
     $this->actingAsEditor();
@@ -79,6 +88,34 @@ it('keeps an x-form of the site over its own', function () {
     Configuration::apply($this->container, $this->paths);
 
     expect($views->viewComponents['x-form'])->toBe($own);
+});
+
+afterEach(fn () => delete(GenericScheduler::getCachePath()));
+
+it('runs the due tasks again after the scheduler\'s file was cut short (Tempest stops on it every time)', function (string $damaged) {
+    $file = GenericScheduler::getCachePath();
+    write_file($file, $damaged);
+    $this->container->config(new SchedulerConfig()); // no task runs for real
+
+    // When this stops throwing, RepairingScheduler can go.
+    $tempest = new GenericScheduler($this->container->get(SchedulerConfig::class), $this->container->get(ConsoleArgumentBag::class), $this->container->get(ProcessExecutor::class));
+    expect(fn () => box($tempest->run(...)))->toThrow(TypeError::class);
+
+    $scheduler = $this->container->get(Scheduler::class);
+    expect($scheduler)->toBeInstanceOf(RepairingScheduler::class);
+    new RepairingScheduler($tempest)->run();
+
+    expect(unserialize((string) file_get_contents($file)))->toBeArray()->toBeEmpty();
+})->with(['empty' => '', 'cut short' => 'a:1:{s:12:"backup:dai']);
+
+it('keeps the scheduler\'s file when it is whole', function () {
+    $file = GenericScheduler::getCachePath();
+    write_file($file, serialize(['backup:daily' => 1]));
+    $this->container->config(new SchedulerConfig());
+
+    $this->container->get(Scheduler::class)->run();
+
+    expect(unserialize((string) file_get_contents($file)))->toBe(['backup:daily' => 1]);
 });
 
 it('changes the session id with SessionManager::regenerate()', function () {

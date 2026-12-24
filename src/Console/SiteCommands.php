@@ -37,7 +37,6 @@ use function file_put_contents;
 use function gmdate;
 use function implode;
 use function in_array;
-use function is_dir;
 use function is_file;
 use function json_encode;
 use function ltrim;
@@ -51,7 +50,6 @@ use function substr;
 use function symlink;
 use function Tempest\Clock\now;
 use function Tempest\Container\get;
-use function Tempest\Support\Filesystem\ensure_directory_empty;
 use function trim;
 use function unlink;
 
@@ -198,14 +196,7 @@ final readonly class SiteCommands
         $this->cache->flush();
         get(LoaderCache::class)->flush();
 
-        $views = $this->paths->cache('tempest/cache');
-
-        $isDir = is_dir($views);
-
-        if ($isDir) {
-            ensure_directory_empty($views);
-        }
-
+        Files::deleteDirectory($this->paths->cache('tempest/cache'));
         $this->console->success('Cache cleared.');
     }
 
