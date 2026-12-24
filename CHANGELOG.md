@@ -2,7 +2,7 @@
 
 All notable changes to Lapis. The project follows [semantic versioning](https://semver.org): from 1.0 on, what [the API review](docs/api-review.md) lists as public only changes in compatible ways within a major version.
 
-## Unreleased
+## 1.3.5 – 2026-12-24
 
 - Fix a space showing before punctuation after a link or formatted text in a block's default content (`<a>link</a>.`), and after a block inside a sentence.
 - Fix an invalid import map (`"imports": []`) on sites without scripts, which the browser reported as an error.
