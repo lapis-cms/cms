@@ -14,6 +14,8 @@
  * reads the ">" of "=>" in an attribute as the end of the tag).
  * See Lapis\View\RepeatView.
  *
+ * Each item is trimmed: Tempest puts line breaks around the slot, which would show as a space next to an icon.
+ *
  * `:apply="[]"` on the template: class/style/id are placed by RepeatView::open(),
  * Tempest must not copy them onto the first element as well.
  */
@@ -26,4 +28,4 @@ $__attributes = [];
 foreach ($attributes ?? [] as $__key => $__value) { $__attributes[(string) $__key] = $__value; }
 $__global = array_key_exists('global', $__attributes) && false !== $__attributes['global'];
 $__repeat = cms()->repeatView((string) ($__attributes['name'] ?? ''), $__global, $__attributes);
-?>{!! $__repeat->open() !!}<?php foreach ($__repeat->ids as $__index => $__id): cms()->enterItem($__repeat, $__id); try { ?>{!! $__repeat->itemOpen($__id, $__index) !!}<x-slot />{!! $__repeat->itemClose() !!}<?php } finally { cms()->leaveItem(); } endforeach; ?><?php if ($__repeat->editing): cms()->enterItem($__repeat, RepeatView::TEMPLATE_ID); try { ?><template data-lapis-repeat-template :apply="[]">{!! $__repeat->itemOpen(RepeatView::TEMPLATE_ID, count($__repeat->ids)) !!}<x-slot />{!! $__repeat->itemClose() !!}</template><?php } finally { cms()->leaveItem(); } endif; ?>{!! $__repeat->close() !!}
+?>{!! $__repeat->open() !!}<?php foreach ($__repeat->ids as $__index => $__id): cms()->enterItem($__repeat, $__id); try { ?>{!! $__repeat->itemOpen($__id, $__index) !!}<?php ob_start(); try { ?><x-slot /><?php $__item = trim((string) ob_get_clean()); } catch (\Throwable $__e) { ob_end_clean(); throw $__e; } ?>{!! $__item !!}{!! $__repeat->itemClose() !!}<?php } finally { cms()->leaveItem(); } endforeach; ?><?php if ($__repeat->editing): cms()->enterItem($__repeat, RepeatView::TEMPLATE_ID); try { ?><template data-lapis-repeat-template :apply="[]">{!! $__repeat->itemOpen(RepeatView::TEMPLATE_ID, count($__repeat->ids)) !!}<?php ob_start(); try { ?><x-slot /><?php $__item = trim((string) ob_get_clean()); } catch (\Throwable $__e) { ob_end_clean(); throw $__e; } ?>{!! $__item !!}{!! $__repeat->itemClose() !!}</template><?php } finally { cms()->leaveItem(); } endif; ?>{!! $__repeat->close() !!}

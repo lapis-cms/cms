@@ -19,6 +19,14 @@ it('renders the default items from the template data', function () {
         ->not->toContain('<template');
 });
 
+it('puts no white space between an item and its content', function () {
+    // Tempest starts a component with line breaks: after an icon in li::before they would show as a space.
+    expect((string) $this->visit('/prices')->body)->toMatch('/<li\b[^>]*><h3/')->not->toMatch('/<li\b[^>]*>\s|\s<\/li>/');
+
+    $this->actingAsEditor();
+    expect((string) $this->visit('/prices')->body)->toMatch('/<template data-lapis-repeat-template\s*><li\b[^>]*><h3/')->not->toMatch('/<li\b[^>]*data-lapis-item[^>]*>\s/');
+});
+
 it('marks items and adds a template for new ones in edit mode', function () {
     $this->actingAsEditor();
     $html = (string) $this->visit('/prices')->body;
