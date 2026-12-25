@@ -1,6 +1,6 @@
 ---
 title: Handing over to a client
-description: Give a client an editor account, agree on who publishes, and rehearse a change and a recovery together.
+description: Set up editor accounts, choose who can publish and help your client practise editing and restoring content.
 section: Getting started
 order: 50
 ---
@@ -39,7 +39,14 @@ By default, editors can publish. If an admin needs to check drafts first, add th
 requireApproval: true,
 ```
 
-Try **Submit for review** from the editor account. As the admin, open **Drafts** and choose **Request changes** to send a note back. After the editor resubmits, check the diff and choose **Approve & publish**. [Email notifications](email.md) are optional. Approval covers draft publication. Actions such as trashing a page still take effect immediately.
+Test the approval process with both accounts:
+
+1. As the editor, choose **Submit for review**.
+2. As the admin, open **Drafts** and choose **Request changes**. Tell the editor what to change.
+3. As the editor, make the correction and submit it again.
+4. As the admin, compare the draft with the published page and choose **Approve & publish**.
+
+You can enable [email notifications](email.md). Approval applies to publishing drafts. Moving a page to the trash still takes effect immediately.
 
 For feedback from someone without an account, create a preview link in **Page**. Anyone with the link can see that page with its drafts for three days. Share it privately.
 
@@ -63,4 +70,9 @@ If approval is on, replace the last two steps with **Submit for review** and nam
 
 On a test site, publish two versions of the hours. Focus the paragraph, open **History**, expand the earlier version and choose **Restore**. Check the restored draft before publishing or submitting it for review.
 
-For a lost server, you need a [site backup](deploy.md#backups). Set up [cron](deploy.md#first-install), then run `./lapis backup:list` after the first scheduled backup. Verify an offsite copy and practise restoring it in isolation. Keep the code, `composer.lock` and original production `SIGNING_KEY` safe separately. Agree on who checks backup failures and who the bakery calls for help.
+To prepare for a server failure:
+
+1. Set up [cron](deploy.md#first-install) for [site backups](deploy.md#backups). Run `./lapis backup:list` after the first scheduled backup.
+2. Verify an offsite copy and practise restoring it on an isolated system.
+3. Store the code, `composer.lock` and original production `SIGNING_KEY` securely and separately from the backup.
+4. Agree on who checks for failed backups and whom the bakery should contact for help.

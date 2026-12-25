@@ -1,13 +1,15 @@
 ---
 title: Data tables
-description: A data table is a file in data/ that returns a Table. Lapis creates and migrates the database table, gives you a query builder and gives editors a panel for the records.
+description: Define records such as products or events, display them on a page and let editors update them.
 section: Data and code
 order: 10
 ---
 
 # Data tables
 
-Not everything on a site is a page. Products, events or team members are records with the same fields, and a data table holds them. A data table is a file in `data/` that returns a `Table`, like a Tempest config. Lapis creates the database table from it, migrates it when the definition changes, gives your templates a query builder and gives editors a panel for the records.
+Use a data table when several items share the same fields. For example, each product might have a name, a price and a photo.
+
+Create a PHP file in `data/` that returns a `Table` object. Lapis creates the database table and updates its structure when you change the definition. Use the query builder to display records in templates. Editors can manage the records in the Data panel.
 
 ## Defining a table
 
@@ -91,7 +93,26 @@ $products = $cms->data('products')
     ->get();
 ```
 
-It also has `->whereIn($column, $values)`, `->search($q)`, `->filter($filters)`, `->orderBy($column, $direction = 'asc')` (pass `'desc'` for descending order, chainable for secondary sorts), `->limit($n)`, `->offset($n)`, `->first()`, `->count()`, `->paginate(page: 2, perPage: 12)`, `->find($id)` and `->findBy('slug', $slug)`. `->where()` accepts `=`, `!=`, `<`, `>`, `<=`, `>=` and `like`, and `null` checks `IS NULL` or `IS NOT NULL`. `->filter($filters)` filters by `Select`, `MultiSelect`, `Tags`, `Toggle`, `Date` and `Reference` columns (accepting values such as `['category' => 'yoga', 'features' => 'wifi', 'tags' => 'vegan', 'available' => true, 'venue_id' => 3]` or date ranges `['day' => ['from' => '2026-01-01', 'to' => '2026-12-31']]`) and ignores unknown or non-filterable columns, so `$cms->query('filter')` can be passed straight in. To write from PHP, use `->create([...])`, `->update($id, [...])`, `->delete($id)` and `->reorder($ids)`. Only the columns of the definition are accepted, so it is safe to pass user input to it. Every call returns a new query, so one can be the base of several:
+Choose a method for each part of your query:
+
+| Task | Methods |
+|---|---|
+| Match values or search text | `->whereIn($column, $values)`, `->search($q)`, `->filter($filters)` |
+| Sort results | `->orderBy($column, $direction = 'asc')`. Use `'desc'` for descending order. Chain calls to sort by more columns. |
+| Limit results | `->limit($n)`, `->offset($n)`, `->paginate(page: 2, perPage: 12)` |
+| Get a record or count | `->first()`, `->find($id)`, `->findBy('slug', $slug)`, `->count()` |
+| Change records | `->create([...])`, `->update($id, [...])`, `->delete($id)`, `->reorder($ids)` |
+
+`->where()` accepts `=`, `!=`, `<`, `>`, `<=`, `>=` and `like`. With `null`, it checks `IS NULL` or `IS NOT NULL`.
+
+Use `->filter($filters)` with `Select`, `MultiSelect`, `Tags`, `Toggle`, `Date` and `Reference` columns. For example:
+
+- Match several fields: `['category' => 'yoga', 'features' => 'wifi', 'tags' => 'vegan', 'available' => true, 'venue_id' => 3]`.
+- Match a date range: `['day' => ['from' => '2026-01-01', 'to' => '2026-12-31']]`.
+
+You can pass `$cms->query('filter')` directly to `->filter()`. It ignores unknown columns and columns that do not support filtering. Writes accept only columns in the table definition.
+
+Each query builder call returns a new query. You can reuse the same starting query for several tasks:
 
 ```php
 $available = $cms->data('products')->where('available', true);

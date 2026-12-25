@@ -1,25 +1,45 @@
 ---
 title: Installation
-description: Create a new Lapis site from the starter, or add Lapis to an existing Composer project. Either way, one setup command prepares the site.
+description: Create a site or add Lapis to a Composer project. Start the local server and sign in as an admin.
 section: Getting started
 order: 20
 ---
 
 # Installation
 
-Lapis needs PHP 8.5 or newer and Composer. The quickest way to start is the starter site, which gives you a working site with a layout and a home page. You may also add Lapis to a project you already have.
+You need **PHP 8.5 or newer** and **Composer**. Choose one installation method:
+
+- [Start a new site](#a-new-site) to get a working homepage and layout.
+- [Add Lapis to an existing project](#into-an-existing-project) if you already have a Composer project.
+
+After either method, [start the server and sign in](#https-also-locally).
 
 ## A new site
 
-The starter site, `lapis/app`, is a project of its own. It comes with a layout, a home page, a `[slug].php` template for the pages editors create, a `_404.php` page and a config file:
+**Choose your database first.** The command below uses SQLite. For MySQL or PostgreSQL, add `--no-scripts` to the command and follow the manual setup steps below.
+
+Run this command in the folder where you want Composer to create `my-site/`:
 
 ```bash
 composer create-project lapis/app my-site
 ```
 
-Composer runs `./lapis setup` and `./lapis skill:install`. Setup creates `.env` and a `SIGNING_KEY` if missing, prepares storage, installs vendor assets and prompts for the first **admin** account if there are no users. In a noninteractive shell, setup skips the prompt. Run `./lapis user:create` later in a terminal. It defaults to `admin` too. Use `./lapis user:create --role=editor` for an editor.
+The starter includes a layout, a homepage, a template for pages that editors create (`[slug].php`), an error page (`_404.php`) and a configuration file.
 
-The starter uses SQLite. To start with MySQL or PostgreSQL, add `--no-scripts` to `composer create-project`, enter `my-site/`, copy `.env.example` to `.env` and [configure the database](deploy.md#the-database) **before** running `./lapis setup`. Run `./lapis skill:install` separately if you want the coding agent skill.
+**SQLite:** Composer runs `./lapis setup` and `./lapis skill:install` automatically. Follow the prompts to create your first admin account.
+
+**MySQL or PostgreSQL:** If you used `--no-scripts`, finish setup manually:
+
+1. Run `cd my-site` and copy `.env.example` to `.env`.
+2. [Configure the database](deploy.md#the-database) in `.env`.
+3. Run `./lapis setup` and create the first admin account.
+4. If you use a coding agent, run `./lapis skill:install` to install the Lapis skill.
+
+Setup creates `.env` and `SIGNING_KEY` if missing, prepares storage and installs vendor assets. It asks for an admin account only if there are no users and the terminal accepts input.
+
+**No account prompt?** If setup ran without interactive input, open a terminal in `my-site/` and run `./lapis user:create`. This creates an admin by default. For an editor, use `./lapis user:create --role=editor`.
+
+You can now [start the server](#https-also-locally).
 
 ## Into an existing project
 
@@ -85,4 +105,4 @@ php -S localhost:8000 -t public/
 
 Any other local domain (such as `*.test`) and every live server needs HTTPS.
 
-Once the site is running on a secure origin, sign in at `/_lapis/login` with your admin account. Continue with [Your first website](first-website.md).
+For the local server above, open [the sign-in page](http://localhost:8000/_lapis/login). On another host, add `/_lapis/login` to your site's address. Sign in as an admin and check that the toolbar appears. Continue with [Your first website](first-website.md).

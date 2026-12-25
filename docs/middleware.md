@@ -1,13 +1,15 @@
 ---
 title: Middleware
-description: A _middleware.php in a folder of pages/ applies to every URL below it. Use it for passwords, cache rules, headers, rate limits and CORS.
+description: Protect a group of pages with a password, set headers, limit requests or change cache rules.
 section: Data and code
 order: 40
 ---
 
 # Middleware
 
-Middleware runs before a page and may answer in its place: it asks for a password, sets headers, limits requests or changes the cache rules. In Lapis, you attach middleware to folders. A `_middleware.php` in any folder of `pages/` applies to every URL below it, and the folders inherit it from the root down.
+Middleware runs before Lapis loads a page. It can change how Lapis handles a request or send a response itself, for example to ask for a password.
+
+Put `_middleware.php` in `pages/` to apply rules to the whole site. To cover one section, put it in that section's folder. Subfolders inherit the rules from their parent folders.
 
 ```php
 <?php // pages/clients/_middleware.php

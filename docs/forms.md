@@ -1,13 +1,15 @@
 ---
 title: Forms
-description: A form is a file in forms/ that returns a Form. Lapis renders it, validates it, keeps spam out, stores the submissions and tells you about them.
+description: Create a form, check what visitors enter, limit spam and choose how to receive submissions.
 section: Data and code
 order: 20
 ---
 
 # Forms
 
-A form is a file in `forms/` that returns a `Form`, like a Tempest config: an object with named arguments. From that one definition, Lapis renders the form, validates what visitors send, keeps spam out, stores the submissions and tells you about them by e-mail or webhook.
+To build a form in PHP, create a file in `forms/` that returns a `Form` object. Lapis uses that definition to display the fields, validate entries, filter spam and store submissions. You can also receive submissions by email or webhook.
+
+To create a form in the editor, go to [Visual Form Builder](#visual-form-builder).
 
 ## Defining a form
 
@@ -189,7 +191,12 @@ Bots get a success answer, so they do not learn anything, but nothing they send 
 
 Submissions are stored in the database, without the visitor's IP address or user agent. They are deleted after `retentionDays` by `./lapis forms:prune`, which runs daily.
 
-When [mail](email.md) is configured, Lapis sends a notification with the visitor's address as Reply-To, and it posts the submission to the webhooks, which are retried until they answer (see [Outgoing webhooks](plugins.md#outgoing-webhooks)). Both happen after the visitor has the answer, so a slow mail server does not slow down the form. To reject a validated submission before anything is stored or mailed, listen to the `FormSubmitting` [event](plugins.md#events) and call `$event->fail($message, $field)`. For your own handling after a submission is saved, listen to `FormSubmitted`.
+Lapis responds to the visitor before sending notifications. If you [configure email](email.md), the notification uses the visitor's address as `Reply-To`. Lapis retries failed [webhook deliveries](plugins.md#outgoing-webhooks) up to the configured limit.
+
+Choose an [event](plugins.md#events) based on when your code needs to run:
+
+- **Before storage or notification:** listen to `FormSubmitting`. To reject a validated submission, call `$event->fail($message, $field)`.
+- **After storage:** listen to `FormSubmitted`.
 
 Editors read the submissions in the toolbar's Submissions panel. They can mark them read or unread, delete them, and download them as CSV (separated by semicolons, in UTF-8, and protected against spreadsheet formulas).
 

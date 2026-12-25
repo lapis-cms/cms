@@ -1,13 +1,15 @@
 ---
 title: Tempest workarounds
-description: The places where Lapis works around Tempest's behavior, each with the test that fails first when a Tempest update changes it.
+description: After a Tempest update, run the tests listed here to check which workarounds you can remove.
 section: For contributors
 order: 10
 ---
 
 # Tempest workarounds
 
-Lapis works around Tempest (3.21) behavior in a few places. Each has a test in `tests/Feature/TempestWorkaroundsTest.php`: when a Tempest update changes the behavior, that is where it fails first. After updating, run the tests, and when a workaround is no longer needed, remove both the code and its test.
+Lapis includes workarounds for Tempest 3.21. After updating Tempest, run `tests/Feature/TempestWorkaroundsTest.php`. Each test checks one behaviour that Lapis depends on.
+
+If a test fails, check whether Tempest now handles that case. When a workaround is no longer necessary, remove it and its test together.
 
 | Tempest behavior | The problem | Lapis's solution | Where |
 |---|---|---|---|

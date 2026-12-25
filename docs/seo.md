@@ -1,13 +1,15 @@
 ---
 title: SEO
-description: Lapis writes what search engines and social sites read, from the page's own data and the settings. Editors fill in the rest in the Page panel.
+description: Control how pages appear in search results and social previews. Check accessibility and manage redirects.
 section: Building a site
 order: 70
 ---
 
 # SEO
 
-Lapis writes what search engines and social sites read: the title, the description, the canonical address, Open Graph tags and structured data. It takes them from the page's own data and the global settings, and editors fill in the rest in the Page panel. On top of that, Lapis keeps a sitemap, redirects moved pages and makes a sharing image for every page.
+Open **Page** to review the title and description that search engines and social networks can use. Lapis takes these values from the page and your global settings.
+
+Lapis also generates a canonical URL (the preferred address for a page), Open Graph tags for sharing, structured data and a sharing image. It maintains a sitemap and redirects visitors when you move a page.
 
 ## In the page head
 
@@ -133,6 +135,10 @@ On publishing, Lapis sends the changed pages to search engines with IndexNow. Th
 The SEO panel's "This page" tab groups page checks into two sections:
 
 - **SEO** checks the length of the title and the description, a single `h1`, the order of the headings, images without alt text, the JSON-LD and duplicate titles.
-- **Accessibility** analyzes the rendered page on the server for document language (`<html lang>`), missing or filename-like image `alt` attributes (`alt=""` is allowed on decorative images), skipped or empty headings, links and buttons without an accessible name, form fields without labels, color contrast below WCAG AA (4.5:1) on inline styles and site color settings, and the presence of a `<main>` landmark.
+- **Accessibility** checks the rendered page on the server. Review these items:
+  - Page language (`<html lang>`) and a `<main>` landmark.
+  - Missing image descriptions or filenames used as `alt` text. Decorative images can use `alt=""`.
+  - Empty headings, skipped heading levels, unnamed links or buttons, and form fields without labels.
+  - Colour contrast below the WCAG AA threshold of 4.5:1 in inline styles and site colour settings.
 
 In PHP code or tests, `Lapis\Seo\AccessibilityChecker::analyze(string $html, ?array $siteColors = null)` runs the same accessibility checks on any HTML string. For color calculations on their own, `Lapis\Seo\Contrast` exposes `AA_NORMAL` (`4.5`), `AA_LARGE` (`3.0`), `parse()`, `luminance()`, `ratio()`, `passes()` and `extractInlinePair()`.

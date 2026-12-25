@@ -1,6 +1,6 @@
 ---
 title: Recipes
-description: Build a blog, contact form, price list, multilingual site and portfolio gallery, move production to a new host or bring your own HTML and CSS.
+description: Follow examples for blogs, contact forms, price lists, translations, galleries and moving a site to a new host.
 section: Building a site
 order: 90
 ---
@@ -140,7 +140,11 @@ On the old host, pause cron and stop writes before taking the final backup:
 ./lapis backup:list
 ```
 
-Keep an offsite copy. Transfer the archive to `storage/backups/` on the new host. Configure its `.env` with the original key, `ENVIRONMENT=production`, the live `BASE_URI` and the destination database settings. Use an empty destination database.
+Keep an offsite copy. Before running the restore commands on the new host:
+
+1. Transfer the archive to `storage/backups/`.
+2. Set the original `SIGNING_KEY`, `ENVIRONMENT=production` and the live `BASE_URI` in `.env`.
+3. Configure the destination database in `.env`. Check that it is empty.
 
 ```bash
 composer install --no-dev --optimize-autoloader

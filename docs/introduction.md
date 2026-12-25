@@ -1,13 +1,17 @@
 ---
 title: Introduction
-description: Lapis is a PHP CMS with file-based routing and in-place editing, built on Tempest. Editors change the content on the page itself, developers write plain templates.
+description: See how PHP files become pages and how clients edit content without changing your layout.
 section: Getting started
 order: 10
 ---
 
 # Introduction
 
-Lapis is a PHP CMS built on [Tempest](https://tempestphp.com). You write HTML and PHP templates and choose which parts your client can edit. Your client signs in and changes the text and images on the page itself.
+Lapis is a PHP content management system (CMS) built on [Tempest](https://tempestphp.com). You write HTML and PHP templates and choose which parts your client can edit. Your client signs in and changes text and images directly on the page.
+
+- **Building a site?** [Install Lapis](installation.md) and build [your first website](first-website.md).
+- **Updating an existing site?** [Use the editor](editor.md) to preview and publish changes.
+- **Giving a client access?** [Set up accounts and agree on who publishes](client-handover.md).
 
 For example, `pages/hours.php` serves `/hours`. Put a block inside it and the bakery can update its opening hours while you keep the layout in code:
 
@@ -18,9 +22,7 @@ For example, `pages/hours.php` serves `/hours`. Put a block inside it and the ba
 </x-layout>
 ```
 
-Start with [Installation](installation.md), then build [your first website](first-website.md) for Crumb Bakery.
-
-The content lives in a single SQLite file (MySQL and PostgreSQL work too). JavaScript and CSS come through an import map, so a Lapis site needs neither Node nor a build step, and it runs on plain PHP hosting.
+By default, Lapis stores content in SQLite and uploaded files in `storage/uploads/`. You can also use MySQL or PostgreSQL. Lapis loads JavaScript and CSS without a Node.js build step.
 
 ## A site's folders
 

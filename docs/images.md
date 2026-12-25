@@ -1,13 +1,15 @@
 ---
 title: Images and media
-description: Images are uploaded once and shown everywhere in the size the place needs, with retina variants, WebP and a focus point. The media library keeps every file.
+description: Set image sizes in templates, choose how photos crop and manage files in the media library.
 section: Building a site
 order: 40
 ---
 
 # Images and media
 
-In Lapis, an image is uploaded once and shown everywhere in the size the place needs. The template sets the size, and Lapis makes a variant of the image for it: in 1x and 2x, in WebP when the server can, with `srcset`, `width`, `height` and `loading="lazy"`. Editors never resize an image by hand.
+Upload a photo once. In each template, specify the size you need. Lapis creates a version for that size and a double-resolution version for high-density screens. It uses WebP when the server supports it.
+
+Lapis adds `srcset` so the browser can choose a version. It also sets `width`, `height` and `loading="lazy"`.
 
 ## The place sets the size
 
@@ -99,6 +101,10 @@ The media library (toolbar → Media library) holds every uploaded file:
 - **Unused filter:** the **Unused** chip beside the search shows only files that no page, setting or data record shows, with their number in the chip. Trashed pages do not count as a use. The library list (`GET /_lapis/api/media`) returns `usage_count` and `used` for every file and `unused_count` for the library. Add `?unused=1` to list only the unused ones.
 - **Bulk delete:** **Select** shows a checkbox on every file, with **Select all visible**, **Clear selection** and **Delete selected**. When the selection holds files in use, a dialog says how many are in use and how many are not. The editor then deletes only the unused ones, deletes all of them anyway, or cancels. A toast reports how many files were deleted. Each deleted file is written to the Log panel, and its variants are removed.
 
-Scripts can delete several files with `POST /_lapis/api/media/bulk-delete` and a body like `{"paths": ["2026/12/a-1b2c3d.jpg"], "force": false}`. The paths are the `path` values of the list. Without `force`, files in use stay, and the answer names them under `skipped` with the places that use them. Paths that are not in the library are skipped as `not_found`, and a path with `..` or a leading slash refuses the whole request. Like every editor write it needs a signed-in editor and the `X-Lapis-Token` header.
+To delete several files, sign in as an editor and send `POST /_lapis/api/media/bulk-delete` with the `X-Lapis-Token` header. Use the `path` values from the media list. For example, send `{"paths": ["2026/12/a-1b2c3d.jpg"], "force": false}`.
+
+- If any path starts with a slash or contains `..`, Lapis rejects the whole request.
+- With `force` off, Lapis keeps files in use. The response lists them under `skipped` and shows where each file appears.
+- Lapis skips files outside the library and reports `not_found`.
 
 From the console, `./lapis media:stats` shows the storage used and the number of unused files, `./lapis media:prune [--orphans]` removes stale variants, `./lapis media:regenerate` deletes every variant so that pages make them again, and `./lapis media:clean-svg [--dry-run]` runs every uploaded SVG through the current sanitizer again (`--dry-run` lists files that would change without modifying them).

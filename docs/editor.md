@@ -1,13 +1,17 @@
 ---
 title: The editor and users
-description: Editors work in a floating toolbar on the page itself. Accounts are admins or editors, and an audit log records who changed what.
+description: Edit and preview a page, review changes and publish drafts. Admins can also manage accounts and check the activity log.
 section: Running a site
 order: 10
 ---
 
 # The editor and users
 
-Sign in at `/_lapis/login` to see the floating toolbar at the bottom of the page. Use it to switch editing on and off, review drafts, publish or discard changes. The toolbar remembers when you collapse it. Admins can also edit global settings.
+Sign in at `/_lapis/login`. The toolbar appears at the bottom of the page. Turn on editing and select the text or image you want to change.
+
+Open **Drafts** to review your changes. You can discard them, publish them or submit them for approval if your site requires it. If you collapse the toolbar, it stays collapsed when you change pages.
+
+If you manage the site, see [Users, roles and the log](#users-roles-and-the-log) to set permissions and review activity. Admins can also edit [global settings](settings.md).
 
 Open **Page** to change the current page's title, path, type, description, sharing image or visibility. Open **Pages** to create a page or search titles, paths, descriptions and block content, including unpublished drafts. Matching snippets are highlighted.
 
@@ -31,7 +35,11 @@ On a Mac, `⌘` works in place of `Ctrl`.
 
 ## Undo and redo
 
-Every change saved on the page while it is open is a step to undo: text, rich text, images, links, and adding, moving or deleting items and sections. Typing counts as one step per autosave. The arrows next to the status in the toolbar, or the shortcuts above, step back and forward through the last 50 steps. Each one is saved as a draft right away, with the same check against someone else's newer version as any other save, and a short message says which block it changed. A new edit clears what could be redone, and publishing clears the steps of what went live.
+Use the toolbar arrows or the shortcuts above to undo or redo up to 50 steps while the page is open. Each automatic save counts as one step. This includes edits to text, formatting, images and links, as well as adding, moving or removing items and sections.
+
+Lapis checks for newer edits by other people before it saves each step as a draft. A message tells you which block changed.
+
+If you make a new edit, you can no longer redo the steps you undid. Publishing clears the undo history for the published changes.
 
 Inside a text block, `Ctrl+Z` first undoes your typing there, as the browser does. Once the block is back to how it was when you clicked into it, the next `Ctrl+Z` undoes the page's previous step. In a field of a panel or a dialog, the shortcuts only ever undo the field's own typing.
 
@@ -47,7 +55,9 @@ Focus a block and open **History**. Expand an older revision to compare it with 
 
 ## Formatting text and links
 
-When an editor clicks into a rich-text block, a floating formatting bar appears above it for bold, italic, links, headings, lists and quotes. Clicking **Link** opens a popover where editors can type any URL or pick a site page from a searchable list, optionally open it in a new tab, or remove an existing link.
+Select a rich text block to open the formatting bar. Use it for bold or italic text, headings, lists and quotes.
+
+To add a link, select the text and choose **Link**. Enter a URL or search for a page on your site. You can also choose to open the link in a new tab or remove an existing link.
 
 ## Responsive preview
 
@@ -55,7 +65,7 @@ Click **Preview** in the toolbar (or inside **More tools** on narrow screens) to
 
 - Switch between **Mobile** (`375 × 812`), **Tablet** (`768 × 1024`), and **Desktop** (`1280 × 800`), or toggle **Rotate** between portrait and landscape.
 - Drag the handle on the right edge of the frame (or use the Left and Right arrow keys on the handle) to test any breakpoint width from `280 px` to `1920 px`.
-- Pending edits are flushed first, and the preview renders your latest drafts cleanly without the editor toolbar or editing outlines.
+- Lapis saves pending changes first. The preview shows your latest drafts without the toolbar or editing outlines.
 - Press `Esc` or click **Back to editing** to return to the page.
 
 ![Crumb Bakery at a narrower screen size in responsive preview](images/editor-preview.webp)
@@ -64,13 +74,15 @@ Click **Preview** in the toolbar (or inside **More tools** on narrow screens) to
 
 Press `?` anywhere outside a text field, or choose **Help** in the toolbar's menu, to open the Help panel: a short guide and every keyboard shortcut. The first time an editor opens a site in a browser, a one-time tip explains clicking to edit, drafts and Publish.
 
-To hand over your own instructions, put a Markdown file named `help.md` in the site's root, or name another file with `editorHelp: 'docs/editor-help.md'` in `lapis.config.php`. Its content shows at the top of the Help panel, to editors only. Raw HTML in it is dropped and the rest is sanitized like the content of a rich text block. Instructions for a single field go in the `help` attribute of the block, see [Blocks](blocks.md).
+To add instructions for your editors, create `help.md` in the project root. To use a different file, set `editorHelp: 'docs/editor-help.md'` in `lapis.config.php`. Your instructions appear at the top of **Help**, visible only to editors.
+
+Use Markdown. Lapis removes raw HTML and applies the same checks as for rich text blocks. To explain a single field, use the [block's `help` attribute](blocks.md).
 
 ## Working with images
 
 Editors upload images by dragging them onto an image block or into the media library, and they give each one an alt text. Lapis sanitizes uploaded SVGs, so scripts, event handlers and external references are removed. See [Images and media](images.md).
 
-## Nothing gets lost
+## If saving fails
 
 What an editor types is also kept by the browser until the server has it:
 
@@ -80,7 +92,9 @@ What an editor types is also kept by the browser until the server has it:
 
 ## Two editors on one page
 
-While someone else has the same page open in the editor (same address, same language), the drawer shows an amber dot next to the page's status: "Anna is editing this page", or "Anna and 2 other editors are editing this page". Hover it for every name. Your own other tabs show as "You also have this page open in another tab". Each tab checks in every 15 seconds while it is visible and says goodbye when it is closed, and a tab not heard from for 45 seconds no longer counts.
+An amber dot beside the page status tells you when someone else is editing the same page in the same language. Point to the dot to see all names. If you have the page open twice, the message says “You also have this page open in another tab”.
+
+Each visible tab updates its status every 15 seconds and reports when it closes. Lapis stops counting a tab after 45 seconds without an update.
 
 Saving never overwrites someone else's work unnoticed. Every block has a version, and the editor sends the version it loaded with each save. When someone else saved the block in between, nothing is saved and a dialog shows both versions with who saved theirs and when:
 
@@ -89,13 +103,17 @@ Saving never overwrites someone else's work unnoticed. Every block has a version
 
 There is no third way out of the dialog, so an edit is never left half saved.
 
-For code that saves blocks through the API (`POST /_lapis/api/block`), `expected_version` is optional: without it a save works as before. With it, a stale save gets `409 Conflict` with `current_value`, `current_version`, `updated_by` and `updated_at`, and `force: true` saves anyway. A successful save answers with the block's new `version`. In tests, `$this->api()->saveBlock($scope, $name, $value, expectedVersion: 3)` and `$this->api()->presence('/about', 'en', $tabId)` call the same endpoints.
+**For developers:** Send `expected_version` with `POST /_lapis/api/block` to detect conflicting edits. If you omit it, the save skips this check.
 
-## How it looks
+- A successful response includes the new `version`.
+- If someone has saved a newer version, the server returns `409 Conflict` with `current_value`, `current_version`, `updated_by` and `updated_at`. Compare the changes before you use `force: true` to overwrite the newer version.
+- In tests, call `$this->api()->saveBlock($scope, $name, $value, expectedVersion: 3)` and `$this->api()->presence('/about', 'en', $tabId)`.
+
+## How to recognise a draft
 
 The editor runs in a Shadow DOM, so the page's CSS does not affect it.
 
-It uses a single colour, the blue of lapis lazuli. The editor is a blue drawer docked to the bottom of the screen, and the panels slide out of it. "Not published yet" is shown by pattern and lightness instead of a second colour: a draft's outline is dotted (dashed on hover, solid on focus), its marker is a pale periwinkle, and Publish is the only white element of the drawer.
+Look for a dotted outline around a draft. It changes to dashes when you point to the block and a solid line when you select it. Draft markers are pale blue. The white **Publish** button appears in the blue toolbar at the bottom of the screen.
 
 The typeface is Schibsted Grotesk (SIL OFL 1.1), shipped in `resources/editor/fonts`, so no CDN is used. Light and dark mode follow the system.
 
@@ -147,7 +165,15 @@ When [MCP](mcp.md) is enabled (`mcp: true` or `mcp: 'read-only'` in `lapis.confi
 
 ### The audit log
 
-The Log panel shows who published, discarded, created, changed, trashed, restored or deleted pages, saved the settings, changed media, data records or users, and security events (sign-ins, failed attempts, lockouts, password resets, sign-outs and session revocations via `user.sessions_revoked`). It also records editorial review actions (`review.*`), custom form changes (`form.*`), GDPR erasures (`gdpr.erased`), remote backup pulls (`backup.pulled`) and MCP write or auth events (`mcp.*`). Admins filter it by kind and by user. Saving a block draft is not logged, publishing it is.
+Admins can filter the **Log** panel by user and event type. Lapis records publication, but saving a block draft does not create a log entry.
+
+| Event type | What the log shows |
+|---|---|
+| Pages | Who created, edited, published, discarded, trashed, restored or deleted content |
+| Site management | Changes to settings, media, data records and users |
+| Account security | Sign-ins, failed attempts, lockouts, password resets, sign-outs and session revocations (`user.sessions_revoked`) |
+| Reviews and forms | Review actions (`review.*`), custom form changes (`form.*`) and GDPR erasures (`gdpr.erased`) |
+| Remote access | Backup downloads (`backup.pulled`) and MCP writes or authentication events (`mcp.*`) |
 
 Entries are kept for `auditLogDays` (365 by default), and `log:prune` removes older ones daily with `schedule:run`. Admins can export the log as CSV or JSON from the Log panel, or from the console with `./lapis log:export --format=csv --output=audit.csv`, optionally filtering with `--action`, `--from` and `--to` (`YYYY-MM-DD`).
 

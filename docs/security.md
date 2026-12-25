@@ -1,13 +1,13 @@
 ---
 title: Security
-description: How Lapis protects sign-ins, the editor API and its pages, and where to read more before going live.
+description: Review how Lapis protects accounts and pages, then check your server settings before launch.
 section: Running a site
 order: 50
 ---
 
 # Security
 
-Lapis is secure by default: you do not have to switch anything on. This page lists what it does for you. Before going live, also read the [security checklist](deploy.md#security-checklist) of the deployment guide, which covers the web server.
+Lapis enables the protections described below by default unless a section gives setup instructions. Before you go live, use the [server security checklist](deploy.md#security-checklist) to check your hosting configuration.
 
 ## Signing in
 
@@ -41,7 +41,13 @@ The tables (`user_factors`, `user_recovery_codes`) keep a `type` per factor, so 
 
 ## Restricting the editor by IP
 
-Set `EDITOR_ALLOWED_IPS=127.0.0.1,10.0.0.0/8,2001:db8::/32` (or `editorAllowedIps` in `lapis.config.php`) to allow only these IPv4/IPv6 addresses and CIDR ranges to reach `/_lapis/*`: login, password reset, the editor API and assets. Everyone else gets `403 Forbidden`. Public pages stay open to all, and outside the list nobody is treated as signed in, so no editor appears there. Empty (the default) allows everyone. Invalid entries stop the site at boot. Behind a proxy, set `TRUSTED_PROXIES` (or `trustedProxies` in `lapis.config.php`), or every visitor looks like the proxy (see [Behind a proxy](deploy.md#behind-a-proxy)).
+By default, anyone can reach the sign-in page. To limit access to `/_lapis/*`, list the allowed IPv4 or IPv6 addresses and network ranges in `EDITOR_ALLOWED_IPS` or `editorAllowedIps` in `lapis.config.php`.
+
+**Before you enable this restriction**, [configure your proxy](deploy.md#behind-a-proxy) if you use one. Set `TRUSTED_PROXIES` or `trustedProxies` in `lapis.config.php`. Otherwise, all visitors may appear to use the proxy's address.
+
+Example: `EDITOR_ALLOWED_IPS=127.0.0.1,10.0.0.0/8,2001:db8::/32`. Replace these examples with your own addresses and CIDR ranges. An invalid entry prevents the site from starting.
+
+Visitors outside the list receive `403 Forbidden` for sign-in, password reset, editor API and editor asset requests. They can still read public pages, but Lapis treats them as signed out. An empty list removes the address restriction.
 
 When remote MCP is enabled (`mcp` in `lapis.config.php`), `/_lapis/mcp` inherits `editorAllowedIps` and requires OAuth 2.1 with PKCE or Bearer authentication (see [Remote security](mcp.md#remote-security)).
 

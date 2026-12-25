@@ -1,13 +1,13 @@
 ---
 title: Console
-description: ./lapis is the console of a Lapis site. It sets the site up, manages users, assets, backups and data, deploys, and installs the skill for coding agents.
+description: Run commands to set up a site, manage accounts, back up content and deploy updates.
 section: Running a site
 order: 20
 ---
 
 # Console
 
-Every Lapis site has a console, `./lapis`, in its root folder. Run it without arguments to see every command of Lapis, of the site's own `app/` folder and of the installed plugins:
+Open a terminal in your site's root folder. Run `./lapis` without arguments to list the commands available on this site. The list includes commands from Lapis, your `app/` folder and installed plugins:
 
 ```bash
 ./lapis
@@ -37,7 +37,14 @@ These are the commands Lapis ships, by topic:
 
 `backup --uploads=false` writes a standalone `.sqlite` or `.json` file. See [Backups](deploy.md#backups) for restore behavior and what to save separately.
 
-Cron runs `schedule:run` every minute, which in turn runs the daily backup, the scheduled publishing and page expiry (`publish:scheduled`), the [webhook](plugins.md#outgoing-webhooks) deliveries and retries (`webhooks:process`) and the cleanups (`log:prune`, `forms:prune`, `pages:prune-trash`, `webhooks:prune`). See [Deploying](deploy.md). `export` writes the public site as static files, see [Static export](deploy.md#static-export).
+Set up [cron](deploy.md) to run `schedule:run` every minute. The scheduler checks which tasks are due:
+
+- Daily backups.
+- Scheduled publication and expiry (`publish:scheduled`).
+- [Webhook deliveries and retries](plugins.md#outgoing-webhooks) (`webhooks:process`).
+- Cleanup of logs, submissions, deleted pages and old webhook entries (`log:prune`, `forms:prune`, `pages:prune-trash`, `webhooks:prune`).
+
+To save the public site as static files, use [the `export` command](deploy.md#static-export).
 
 ## Doctor and update checks
 
@@ -47,7 +54,16 @@ The Packagist response is cached for 24 hours in `storage/cache/update-check.jso
 
 ## Migrations
 
-Lapis's own tables, the plugins' and the site's (`app/`) all come from Tempest migrations, and new ones run by themselves on the next request. `migrate:status` lists them and whether each has run, `migrate:up` runs the new ones now (in a deploy script, for example), `migrate:validate` checks that none was changed after it ran, and `migrate:rehash` accepts the current files (and forgets the records of removed ones). The tables of `data/*.php` follow their definitions instead (`data:status`, `data:migrate`).
+Lapis, plugins and your site's `app/` folder use Tempest migrations to update database tables. New migrations run automatically on the next request.
+
+| Command | When to use it |
+|---|---|
+| `migrate:status` | Check which migrations have run. |
+| `migrate:up` | Run pending migrations now, for example during deployment. |
+| `migrate:validate` | Check whether a migration file changed after it ran. |
+| `migrate:rehash` | Accept the current files and remove records for deleted migrations. |
+
+For tables defined in `data/*.php`, use `data:status` and `data:migrate` instead.
 
 ## Tempest's commands
 

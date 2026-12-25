@@ -1,6 +1,6 @@
 ---
 title: Releasing
-description: Repositories, versioning, the release workflow and database schema changes.
+description: Choose a version number, publish a release and update database tables safely.
 section: For contributors
 order: 30
 ---
@@ -36,6 +36,10 @@ Register the package on Packagist before the first release. Give the repository 
 
 ## Changing Lapis's tables
 
-Lapis's tables come from the Tempest migrations in `src/Database/Migrations` (`0000-00-01_lapis_01_…` onwards). Never edit a released migration, as existing sites have already run it and Tempest checks its hash (`migrate:validate`). Add a new numbered migration instead, built from Tempest's statements (`CreateTableStatement`, `AlterTableStatement`, `IndexStatement`) so it compiles for SQLite, MySQL and PostgreSQL. Indexed or primary-key text columns must be `VARCHAR(255)` for MySQL compatibility.
+**Never edit a released migration.** Existing sites have already run it. Tempest checks each file's hash with `migrate:validate`.
+
+1. Add a numbered migration in `src/Database/Migrations` following the sequence that starts with `0000-00-01_lapis_01_…`.
+2. Use Tempest statements such as `CreateTableStatement`, `AlterTableStatement` and `IndexStatement` so the migration works with SQLite, MySQL and PostgreSQL.
+3. For MySQL compatibility, use `VARCHAR(255)` for text columns in indexes or primary keys.
 
 `tests/Feature/SchemaTest.php` compares the resulting schema against `tests/Fixtures/lapis-schema.<sqlite|mysql|pgsql>.json`. When adding a migration, delete the three snapshots and rerun the test on each database to regenerate them.

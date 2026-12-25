@@ -1,13 +1,15 @@
 ---
 title: Page functions
-description: A page file can handle more than GET. Attributed functions in its setup block load the template's data, answer forms and serve JSON, with validation and protection built in.
+description: Load data, handle form submissions or return JSON from a page file.
 section: Data and code
 order: 30
 ---
 
 # Page functions
 
-A page file can handle more than GET. Functions with an attribute in its setup block answer the HTTP methods: they load the template's data, take forms and serve JSON. The variable you assign a function to does not matter, the attribute does.
+Add a function to the PHP setup block at the top of a page file. Use an attribute such as `#[Get]` or `#[Post]` to specify which HTTP method the function handles. You can choose any variable name for the function.
+
+For example, use a GET request to load data for a template and a POST request to process a form. A function can also return JSON directly.
 
 ```php
 <?php // pages/contact.php
@@ -192,4 +194,6 @@ Page functions are protected by default:
 
 For programs that call the site, protect a function with a key: `#[Post, ApiKey('SHOP_API_KEY')]` (without an argument, it reads `LAPIS_API_KEY`). The caller sends `Authorization: Bearer <key>` or an `X-Api-Key` header. The keys come from `.env`, at least 16 characters each, and several may be given separated by commas, so that they can be rotated.
 
-Every caller needs a valid key by default. Pass `browser: true` to let same-site browser requests skip the key (useful for public pages calling an endpoint from JavaScript, though `Sec-Fetch-Site` is browser CSRF protection rather than client authentication). A request without a valid key gets a 401, and an answer to a keyed request never goes into the page cache.
+By default, requests without a valid key receive `401 Unauthorized`. Lapis keeps responses to requests with a key out of the page cache.
+
+Use `browser: true` only for endpoints that can accept requests without authentication. This option lets same-site browser requests skip the key. The `Sec-Fetch-Site` header helps prevent cross-site request forgery (CSRF). It does not verify the caller's identity.

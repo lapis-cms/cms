@@ -1,13 +1,15 @@
 ---
 title: Assets and import map
-description: JavaScript and CSS reach the browser through an import map, without Node and without a build step. Every file gets a versioned URL.
+description: Load JavaScript and CSS, install npm packages and update cached files without a build step.
 section: Building a site
 order: 60
 ---
 
 # Assets and import map
 
-JavaScript and CSS reach the browser through an import map, without Node and without a build step. Your own files live in `assets/`, and npm packages are downloaded into `assets/vendor`, so nothing comes from a CDN while the site runs.
+Put your JavaScript and CSS in `assets/`. Lapis gives each file a versioned URL so browsers can load the latest version when you change it.
+
+An import map tells the browser where to find JavaScript modules. Lapis downloads npm packages to `assets/vendor` and serves them from your site. You can use them without Node.js, a build step or a runtime connection to a content delivery network (CDN).
 
 Every file gets a URL with a hash of its content, such as `/assets/css/app-3f9a1c2e.css`. Browsers may keep it for as long as they like, and a changed file gets a new URL.
 
@@ -24,7 +26,12 @@ return [
 ];
 ```
 
-Put `<x-importmap />` into the `<head>` of your layout. It writes the import map, the CSS links and the modulepreload links of the entry point. Pass `entrypoint="admin"` for another entry point, or `:entrypoints="['app', 'gallery']"` for several at once. When a `Content-Security-Policy` uses a nonce, `<x-importmap />` adds the request's `nonce` attribute automatically (see [CSP nonces](security.md#csp-nonces)).
+Add `<x-importmap />` to the `<head>` of your layout. It generates the import map, CSS links and `modulepreload` links for the entry point.
+
+- To select another entry point, pass `entrypoint="admin"`.
+- To load several, pass `:entrypoints="['app', 'gallery']"`.
+
+If your `Content-Security-Policy` uses a nonce, the component adds the request's `nonce` attribute automatically. See [CSP nonces](security.md#csp-nonces).
 
 Relative imports such as `import './nav.js'` work as they are, because the import map maps the plain URLs to the hashed ones. `url()` references in CSS get hashed URLs too. In a template, `$cms->asset('images/hero.jpg')` returns the hashed URL of a file.
 

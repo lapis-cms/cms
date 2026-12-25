@@ -1,13 +1,15 @@
 ---
 title: API review (v1.0)
-description: What a site, a plugin or a test touches, and what was changed before version 1.0 froze it.
+description: Check which interfaces became stable in Lapis 1.0 and which classes may still change.
 section: For contributors
 order: 20
 ---
 
 # API review before v1.0 (2026-11-25)
 
-This review lists what a site, a plugin or a test touches, and what had to change before it was frozen. After v1.0, only compatible changes are allowed, such as new optional arguments and new methods, so renames and reshapes belonged here.
+This review records the changes we made before Lapis 1.0. Use it to check which interfaces your site, plugin or test can rely on.
+
+From 1.0 onwards, changes to the public API must keep existing code working. For example, we can add optional arguments or new methods. We had to finish renaming and restructuring the API before 1.0.
 
 > [!NOTE]
 > This page records the v1.0 API freeze (2026-11-25), and every finding below is done. Compatible public APIs added since v1.0 (such as `<x-sections>`, `Lapis\Webhooks\Webhook`, `Lapis\Seo\Feed`, `Lapis\Seo\Contrast`, `Lapis\ErrorNotifications`, `Lapis\Backup\OffsiteTarget` and `Lapis\Mcp\*`) are summarized in [CHANGELOG.md](../CHANGELOG.md).

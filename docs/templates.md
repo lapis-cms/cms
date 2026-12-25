@@ -1,13 +1,17 @@
 ---
 title: Templates
-description: Page files are Tempest views. Every template gets the page, the site's settings and the Lapis helpers, and a setup block at the top prepares its data.
+description: Display page data, reuse components and prepare values for a template in PHP.
 section: Building a site
 order: 20
 ---
 
 # Templates
 
-Page files are [Tempest](https://tempestphp.com) views. They use Tempest's syntax: `{{ }}` prints an escaped value, `{!! !!}` prints raw HTML, and attributes that start with a colon, such as `:foreach` and `:if`, control the flow.
+Each page file is a [Tempest](https://tempestphp.com) view. Use these expressions in your HTML:
+
+- `{{ }}` escapes a value so the browser displays it as text.
+- `{!! !!}` inserts raw HTML. Only use it with HTML you trust.
+- `:if` controls whether an element appears. `:foreach` repeats an element for each item in a list.
 
 Every template gets `$page` (the current page), `$cms` (the view helpers), `$site` (global settings) and `$params` (route parameters). For example, `{{ $site->site_name }}` prints the site name, `$site->get('menu', [])` reads a setting with a fallback and `$params['slug']` reads the `slug` route parameter.
 
@@ -165,6 +169,12 @@ site:
   welcome: "Willkommen, {$name}!"
 ```
 
-The keys and the English texts are in the package's `lang/messages.en.yml`. In PHP, translate with Tempest's function, `translate('site.welcome', name: 'Ada')` (`use function Tempest\Intl\translate`), in a template the same, with that `use function` at its top. Inside a component's slot (such as `<x-layout>` or `<x-block>`), call it with its namespace (`{{ \Tempest\Intl\translate('site.welcome', name: 'Ada') }}`), because Tempest does not carry `use function` imports into slots. Editor modules use `lapis.t('site.welcome', { name: 'Ada' })`. A label given to a field, a column or a panel is translated too, and one that is no key (a site's own `'Phone'`) is shown as it is.
+Find the translation keys and English text in `lang/messages.en.yml`. Choose the syntax for where the message appears:
+
+- **PHP or a template:** add `use function Tempest\Intl\translate` at the top. Call `translate('site.welcome', name: 'Ada')`.
+- **A component slot**, such as the content of `<x-layout>` or `<x-block>`: use `{{ \Tempest\Intl\translate('site.welcome', name: 'Ada') }}`. Tempest does not pass imports into slots.
+- **An editor module:** use `lapis.t('site.welcome', { name: 'Ada' })`.
+
+Lapis also translates field, column and panel labels. If a label such as `'Phone'` has no matching key, Lapis displays the label as written.
 
 The locale also sets `<html lang>`, `og:locale` and the date formats of the editor. For sites with content in more than one language, see [Multilingual sites](multilingual.md).

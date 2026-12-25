@@ -1,13 +1,15 @@
 ---
 title: Global settings
-description: Global settings are the values that are the same on every page, such as the site's name or the menu. They are declared in lapis.config.php and edited in the toolbar.
+description: Define shared values such as the site name, menu and phone number. Admins can update them in Settings.
 section: Building a site
 order: 50
 ---
 
 # Global settings
 
-Global settings are the values that are the same on every page: the site's name, the menu, a phone number, an accent colour. You declare them in `lapis.config.php`, and admins edit them in the toolbar, under Settings.
+Use a global setting when the same value appears on several pages. For example, a bakery can update its phone number once for the whole site.
+
+Define each setting in `lapis.config.php`. Admins can change its value under **Settings** in the toolbar.
 
 ## Declaring them
 
@@ -48,7 +50,11 @@ These field types are available in `Lapis\Settings\Fields`:
 | `Rows` | repeatable rows of sub fields, each of its own type |
 | `Menu` | a list of menu items |
 
-The `group:` argument puts a setting into a group of the Settings panel. On [multilingual sites](multilingual.md#translatable-settings), pass `translatable: true` to store a separate value per content language (falling back to the default language when empty, and on `Rows`, set it on the `Rows` field itself rather than its sub-fields). Plugins use the same field types to describe how their blocks are edited, see [Plugins](plugins.md).
+Use `group:` to choose where a setting appears in **Settings**.
+
+On [multilingual sites](multilingual.md#translatable-settings), set `translatable: true` to save a value for each language. If a translation is empty, Lapis uses the default language. For `Rows`, set this option on the `Rows` field itself.
+
+[Plugins](plugins.md) use the same field types to define block editing controls.
 
 ## In templates
 

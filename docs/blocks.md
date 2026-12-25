@@ -1,13 +1,15 @@
 ---
 title: Editable content
-description: Everything an editor changes on a page is a block. Blocks are written into templates with <x-block>, saved as drafts, published and kept in a history.
+description: Make text, images and links editable. Let editors arrange sections, schedule changes and restore earlier versions.
 section: Building a site
 order: 30
 ---
 
 # Editable content
 
-Everything an editor changes on a page is a block: a piece of text, formatted text, an image or a link. You write a block into a template with the `<x-block>` component, and its slot is the content the page shows until someone edits it.
+Wrap the content you want editors to change in `<x-block>`. Each block holds one item, such as a heading, formatted text, an image or a link. The content between the tags appears until an editor changes it.
+
+Editors can preview changes as drafts. Visitors see the changes after publication.
 
 ```html
 <x-block name="title" tag="h1">Welcome</x-block>
@@ -29,7 +31,13 @@ Lapis has four block types. The `type` attribute chooses one, and plain text is 
 <x-block name="footer_note" global>© Lapis</x-block>   <!-- the same on every page -->
 ```
 
-A block's content is stored per page. With the `global` attribute, one block is shared by the whole site, which suits a footer or an address. `placeholder` sets the hint shown to editors while a text block is empty, and an image block without a `src` renders nothing for visitors and a clickable placeholder for editors. Every other attribute (`class`, `id`, `style` and the rest) goes on the output element.
+By default, each page has its own block content.
+
+- Add `global` to share a block across the site. Use it for information such as a footer address.
+- Use `placeholder` to give editors a hint when a text block is empty.
+- Leave out `src` to show editors a clickable image placeholder. Visitors see nothing until an editor adds an image.
+
+Lapis copies other attributes, such as `class`, `id` and `style`, to the resulting HTML element.
 
 Add `help="…"` to a block, or to an `<x-repeat>`, to leave the editor a short instruction. It shows in a small note beside the block while an editor works on it, and it is never part of the HTML that visitors get:
 
@@ -123,7 +131,15 @@ The `<x-block>`s in a section belong to that section, so every section has its o
 | `:default` | The sections of a page nobody has edited yet: `'hero'`, or `['type' => 'hero', 'title' => 'Welcome']` with the data its blocks show, as a repeat item's. |
 | `tag`, `item-tag`, `item-class` | The elements of the list and of each section (`div` by default). Other attributes, such as `class`, go on the list. |
 
-Visitors get the sections and nothing of the editor. Editors see a bar on the section under the pointer or the cursor, with its type, **Move up**, **Move down**, **New** (a section after this one), **Duplicate** and **Delete**, and an **Add section** button under the list, which is the empty state of a list without sections. The picker lists the allowed types by category, with a search: <kbd>Enter</kbd> adds the first type found and <kbd>Escape</kbd> closes it. A new section shows its blocks' default content, with the cursor in its first text.
+Visitors see only the sections. Editors can point to a section or move the cursor into it to see its type and controls:
+
+- **Move up** and **Move down** change the order.
+- **New** inserts a section after the current one.
+- **Duplicate** copies the section. **Delete** removes it.
+
+To add the first section or append one, choose **Add section** below the list. Browse the available types by category or search by name. Press <kbd>Enter</kbd> to add the first match or <kbd>Escape</kbd> to close the picker.
+
+The new section shows its default content. You can start typing in the first text block.
 
 The order of the sections is a block itself, so drafts, publishing, discarding, history and scheduled publishing work as they do for any other block. Each language of a page has its own sections, and a new translation starts with a copy of them. Publishing removes the content of deleted sections.
 
@@ -132,7 +148,9 @@ The order of the sections is a block itself, so drafts, publishing, discarding, 
 
 ## Publishing, history, preview
 
-Changes stay drafts until an editor publishes them. The Drafts panel groups them by page with an inline diff against the live version (see [Reviewing changes and history](editor.md#reviewing-changes-and-history)), and you may publish or discard them page by page, or all at once. With `requireApproval: true` in `lapis.config.php`, editors submit drafts for an admin to review before they go live (see [Editorial approval workflow](editor.md#editorial-approval-workflow)).
+Open **Drafts** to see changes grouped by page. [Compare each change with the published version](editor.md#reviewing-changes-and-history). You can publish or discard changes for one page or for all pages at once.
+
+If `lapis.config.php` sets `requireApproval: true`, editors [submit drafts to an admin](editor.md#editorial-approval-workflow) for approval. Visitors see only published changes.
 
 ### Scheduling
 
@@ -140,7 +158,11 @@ With "Schedule…", a page's drafts go live at a given time. When cron runs `sch
 
 ### Expiry
 
-A promotion or job posting can hide itself: set "Unpublish at" in the Page panel and save. At that time the page becomes a draft (404 for visitors, gone from the sitemap and menu), the page cache is flushed, and the change is in the audit log. Clear the field to cancel. `schedule:run` (or the next visit, without cron) does it, together with scheduled publishing. A page already hidden or deleted is simply forgotten.
+To take a promotion or job posting offline automatically, open **Page**, set **Unpublish at** and save. To cancel, clear the field and save again.
+
+At expiry, Lapis changes the page to a draft. Visitors receive a 404 response. Lapis removes the page from the menu and sitemap, clears the page cache and records the change in the audit log.
+
+`schedule:run` checks expiry and scheduled publication together. Without cron, the check runs on the next visit. Lapis skips pages that are already hidden or deleted.
 
 ### History
 

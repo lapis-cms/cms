@@ -1,13 +1,13 @@
 ---
 title: Multilingual sites
-description: Run a site in several languages with prefixed URLs, translated slugs, per-language blocks and settings, hreflang SEO tags and an editor language switcher.
+description: Set up languages, translate page addresses and content, and let editors switch between translations.
 section: Building a site
 order: 80
 ---
 
 # Multilingual sites
 
-Lapis supports multiple content languages in one site. Each language has its own URL prefix, pages, blocks and translatable settings, while templates and routing stay shared.
+You can use the same templates and routing rules for all languages. Each language has its own pages, editable blocks and translated settings. You can include a language code in the URL, such as `/en/contact`.
 
 ## Enabling it in `lapis.config.php`
 
@@ -37,7 +37,9 @@ return new LapisConfig(
 
 - `locale`: the default content language (must be a key in `locales` when `locales` is set).
 - `locales`: content languages as `code => name`. Codes must match `xx` or `xx-yy` (such as `'en'` or `'pt-br'`), with non-empty display names.
-- `prefixDefaultLocale`: `false` by default. When `false`, the default language has no URL prefix (`/`, `/contact`), while other languages do (`/en`, `/en/contact`). Requests to the prefixed default path (such as `/hu/contact`) redirect with `301` to the unprefixed URL. When `true`, every language uses a prefix (`/hu`, `/en`) and `GET /` redirects (`302`, with `Vary: Accept-Language`) to the visitor's best match from `Accept-Language`, falling back to `locale`.
+- `prefixDefaultLocale` controls whether the default language appears in URLs.
+  - **`false` (default):** Use `/` and `/contact` for the default language, and `/en` and `/en/contact` for English. A request for `/hu/contact` redirects permanently (`301`) to `/contact` when Hungarian is the default.
+  - **`true`:** Every language has a prefix, such as `/hu` or `/en`. For `GET /`, Lapis checks `Accept-Language` and redirects to the closest match (`302` with `Vary: Accept-Language`). If no language matches, it uses `locale`.
 - `editorLocale`: fixes the language of the editor toolbar, panels and messages (`null` by default, which uses `locale`). Switching the content language while editing never changes the editor UI language.
 - `linkTranslations`: `false` by default. When `false`, switching languages goes straight to the target language's home page (`/` or `/{locale}`). Set it to `true` to enable 1-to-1 page matching, per-page `hreflang` and `xhtml:link` alternates, and the editor's link/unlink UI.
 

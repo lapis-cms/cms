@@ -1,13 +1,15 @@
 ---
 title: Plugins
-description: A plugin is a Composer package with a Plugin class. It adds settings, block types, panels, tables, pages, middleware and translations, listens to events and may bring its own editor module.
+description: Build a Composer plugin to add blocks, settings, pages or editor tools to Lapis.
 section: Extending
 order: 10
 ---
 
 # Plugins
 
-A plugin is a Composer package that requires `lapis/cms` and contains a `Lapis\Plugins\Plugin` class. Install it with `composer require …`, and Lapis finds it by itself. There is nothing to register.
+To install a plugin, run `composer require` with its package name in your project folder. Lapis detects the plugin automatically.
+
+To build your own plugin, create a Composer package that requires `lapis/cms` and includes a `Lapis\Plugins\Plugin` class.
 
 ```bash
 composer require lapis/opening-hours
@@ -228,7 +230,11 @@ The events are `content.published` (drafts went live), `data.changed` (a data re
 
 Check the signature on the receiving end against the raw body, like `Webhook::verify($request, env('WEBHOOK_SECRET'), header: 'X-Lapis-Signature', prefix: 'sha256=')` does in a Lapis [page function](page-functions.md).
 
-Deliveries are never lost to a log file. Each one is a row of the `lapis_outbox` table and is tried right after the request that caused it. An answer other than 2xx, or no answer, counts as a failed attempt and is tried again after 1 minute, then 5 minutes, 30 minutes and every 2 hours after that, by `./lapis webhooks:process`, which `schedule:run` runs every minute. After `maxAttempts` the delivery is marked failed. The webhooks of a [form](forms.md) go through the same outbox.
+Lapis stores each delivery in `lapis_outbox` and tries to send it immediately after the request. A delivery succeeds when the recipient returns an HTTP 2xx status.
+
+If the recipient sends no response or returns another status, Lapis retries after 1 minute, then 5 minutes, then 30 minutes and then every 2 hours. Once it reaches `maxAttempts`, Lapis marks the delivery as failed.
+
+Run `schedule:run` every minute so it can start `./lapis webhooks:process` for pending deliveries. [Form webhooks](forms.md) use the same queue.
 
 `./lapis webhooks:list --status=failed` shows the log, `./lapis webhooks:retry` queues every failed delivery again (or one, by id) and `./lapis webhooks:prune --days=30` deletes the old delivered and failed ones (daily with `schedule:run`). Admins have the same log at `GET /_lapis/api/webhooks?status=failed`, and `POST /_lapis/api/webhooks/{id}/retry` sends a failed delivery again at once. Neither ever shows the secret.
 

@@ -1,18 +1,22 @@
 ---
 title: MCP server
-description: Connect non-technical clients over OAuth 2.1 (Claude.ai, ChatGPT, Claude Desktop) or local coding agents over stdio (./lapis mcp) with role permissions and draft-first edits.
+description: Connect an AI assistant to your site, choose its permissions and review changes before publishing.
 section: Running a site
 order: 25
 ---
 
 # Model Context Protocol (MCP)
 
-Lapis ships with a built-in, zero-dependency **Model Context Protocol (MCP)** server (`2025-03-26` / `2024-11-05`) that works in two ways:
+Use the **Model Context Protocol (MCP)** to give an AI assistant access to Lapis. The built-in server supports protocol versions `2025-03-26` and `2024-11-05`. You do not need to install additional packages.
+
+Choose the connection that matches where your assistant runs:
 
 1. **Online Streamable HTTP with OAuth 2.1 (`POST /_lapis/mcp`):** for non-technical clients and agencies. Paste one URL into Claude.ai, ChatGPT or Claude Desktop, sign in with your regular Lapis account (including 2FA), and disconnect any time from the editor's **Account** panel.
 2. **Local stdio (`./lapis mcp`):** for developers and coding agents working inside the project (Claude Code, Cursor, VS Code, Antigravity).
 
-Content edits are **draft-first** (`page_create` defaults to `draft` and `block_save_draft` never overwrites published blocks), so a human editor can always review and publish in the browser. Every MCP write is recorded in the **Audit Log** (`mcp.<tool>`) under the real user who authorized it.
+Review changes in the browser before you publish them. `page_create` creates a draft by default. `block_save_draft` leaves the published block unchanged.
+
+To check who authorised a change, open the **Audit Log**. Lapis records each write as `mcp.<tool>` under the account that granted access.
 
 ## Online setup for clients (OAuth 2.1, zero client config)
 

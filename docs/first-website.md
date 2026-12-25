@@ -1,6 +1,6 @@
 ---
 title: Your first website
-description: Build a homepage and an opening hours page for Crumb Bakery with the starter layout and your own CSS.
+description: Build a bakery homepage, add opening hours and check what visitors see before and after you publish.
 section: Getting started
 order: 30
 ---
@@ -47,7 +47,9 @@ Create `pages/hours.php`:
 </x-layout>
 ```
 
-Follow the homepage link. The filename gives you `/hours` without registering a route. Sign in at `/_lapis/login` and return to `/hours`. Click the opening times and change Saturday's hours. The heading stays fixed because only the paragraph is a block.
+1. Follow the link on the homepage. It should open `/hours`. The filename defines the route.
+2. Sign in at `/_lapis/login` and return to `/hours`.
+3. Turn on editing. Select the opening times and change Saturday's hours. Only the paragraph is editable because the heading sits outside the block.
 
 ## Check what visitors see
 

@@ -1,13 +1,15 @@
 ---
 title: Routing
-description: The files in pages/ are the routes. A file's path is its URL, brackets make parameters, and page types choose the template of a page.
+description: Choose a page URL, capture parts of the path as parameters and select a template for new pages.
 section: Building a site
 order: 10
 ---
 
 # Routing
 
-In Lapis, you do not register routes. The files in `pages/` are the routes, as in Next.js: a file's path is its URL, `[name]` in a file name is a parameter, and `[...name]` takes the rest of the path.
+Create a file in `pages/` to define a route. For example, `pages/about.php` serves `/about`. Lapis registers the route automatically.
+
+Use `[name]` in the filename to capture one part of a URL as a parameter. Use `[...name]` to capture the rest of the path.
 
 ```
 pages/
@@ -67,4 +69,6 @@ Every page has a type, `page` by default. The types are declared in [`lapis.conf
 
 To give a single page its own template, create a file with its slug, such as `pages/about.php`. To give a group of pages a shared template, give them a type and create `[slug].{type}.php` or `_types/{type}.php`.
 
-Some pages have no page record at all, for example a product page built from a [data table](data.md). Such a template uses a `#[Get]` loader, which decides whether the page exists. See [Page functions](page-functions.md#loaders-and-data-driven-pages). A page file may also answer POST and other methods, or be a route file without a template, such as a feed or an API.
+A product page built from a [data table](data.md) may have no page record. Use a `#[Get]` loader to decide whether that page exists. See [Page functions](page-functions.md#loaders-and-data-driven-pages).
+
+A page file can also handle POST and other HTTP methods. For a feed or an API, you can return a response without a template.

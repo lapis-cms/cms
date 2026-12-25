@@ -1,13 +1,16 @@
 ---
 title: Testing
-description: Test your site with LapisTestCase on temporary storage, and run Lapis's own unit, integration and browser tests inside the package.
+description: Test a site with temporary storage or run the CMS package tests when you contribute to Lapis.
 section: Running a site
 order: 60
 ---
 
 # Testing
 
-This page covers two kinds of tests. Your site's own tests use `LapisTestCase`, which boots the site on temporary storage. Lapis's own tests run inside the package, on a fixture site of their own.
+Choose the tests that match what you changed:
+
+- [Test your site](#testing-your-site) with `LapisTestCase`. It starts the site with temporary storage.
+- [Test Lapis itself](#testing-lapis-itself) from the CMS package directory. The package includes a separate site for its tests.
 
 ## Testing your site
 
@@ -190,7 +193,11 @@ composer analyze     # vendor/bin/mago analyze
 composer check       # formatting, lint and analysis, then the tests
 ```
 
-There is no baseline: every finding fails, and a finding is fixed, not set aside. Where a rule is wrong for a line or a class on purpose (a cohesive class over the complexity limits, a constructor of autowired services), a `@mago-expect` comment there says which rule and why. Exceptions that are bugs rather than cases for the caller (PHP's errors, `SiteCodeWasInvalid` for a broken site or plugin file, the container's) are `unchecked-exceptions` in `mago.toml`. Every other one is caught or named in a `@throws`. The analyzer leaves out `tests/`, because Pest binds `$this` in its test closures and Mago cannot follow that. The linter checks the tests too.
+Each finding fails the check. Fix it before you submit a change. If a rule does not fit a specific line or class, use `@mago-expect` there and explain why. For example, a constructor may need several services from the container.
+
+Catch each exception or document it with `@throws`. The `unchecked-exceptions` list in `mago.toml` covers programming errors such as PHP errors, container errors and `SiteCodeWasInvalid` for a broken site or plugin file.
+
+The linter checks `tests/`. The analyzer skips it because Mago cannot follow how Pest binds `$this` in test closures.
 
 ## Tempest workarounds
 

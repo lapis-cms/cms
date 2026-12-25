@@ -1,13 +1,15 @@
 ---
 title: Deploying
-description: What a production server needs, how to install and update a Lapis site, how to set up nginx or Apache, and how to keep backups.
+description: Check your server, install Lapis, configure nginx or Apache, and plan updates and backups.
 section: Running a site
 order: 40
 ---
 
 # Deploying to a production server
 
-Lapis is a plain PHP application. By default its content is an SQLite file and the uploaded files, both in the `storage/` folder. There is no Node build step and no database server to run, so most PHP hosts can run it. MySQL and PostgreSQL work too, see [the database](#the-database). This guide walks you through the requirements, the first install, the web server, updates and backups.
+Before you deploy, check the [hosting requirements](#what-the-host-needs). For an existing installation, go to [Updating](#updating) or [Backups](#backups).
+
+Lapis runs on PHP without a Node.js build step. By default, `storage/` holds both the SQLite database and uploaded files. Keep this folder across deployments. If you use MySQL or PostgreSQL, [configure the database](#the-database) before setup.
 
 ## What the host needs
 
@@ -17,7 +19,17 @@ Lapis is a plain PHP application. By default its content is an SQLite file and t
 - HTTPS. The editor cannot save without it: browsers only send the `Sec-Fetch-Site` header on secure connections, and the CSRF protection requires it.
 - **A persistent file system.** The database and the uploads are files, see the warning below.
 - Cron (daily backup, scheduled tasks).
-- **`memory_limit = 256M`** is recommended. A page request takes 2 to 3 MB with OPcache, but image processing grows with the image's megapixels: 12 MP → ~70 MB, 24 MP → ~115 MB, 48 MP → ~210 MB. The default 128M is enough for about 25 MP, 256M for about 57 MP. Lapis refuses larger images on upload with a clear message, and `./lapis doctor` tells the limit on this server.
+- **Recommended PHP memory limit: `memory_limit = 256M`.** A page request uses about 2–3 MB with OPcache. Processing a photo takes more memory. Run `./lapis doctor` to see the largest image your server accepts.
+
+Approximate memory use when processing photos:
+
+| Photo resolution | Memory |
+|---|---|
+| 12 megapixels | 70 MB |
+| 24 megapixels | 115 MB |
+| 48 megapixels | 210 MB |
+
+With the default `128M` limit, you can upload photos up to about 25 megapixels. At `256M`, the limit rises to about 57 megapixels. Lapis rejects larger images and shows an error message.
 
 Run `./lapis doctor` on the server to check the PHP environment, storage permissions and scheduler. Confirm separately that storage persists across deployments.
 
@@ -186,7 +198,14 @@ If the host runs PHP for every `.php` file (most shared hosts), also turn it off
 - `importmap.php` holds a hash (`integrity`) for every downloaded package. `importmap:install` refuses a download that differs, and `doctor` reports a vendor file changed on disk.
 - Only restore backups you made: `backup:restore` refuses archives with anything besides the database and uploads, and skips uploads with other extensions, but the database itself (accounts included) is taken as it is.
 
-On shared hosting, ask the provider to point the domain at the project's `public/` directory or allow a document-root symlink to it. Lapis always writes compiled assets to `<project>/public/assets` and creates the uploads link at `<project>/public/uploads`. Moving `index.php` alone leaves those paths behind. If the host requires a separate `public_html/`, keep the project outside it, adjust both the autoloader path and project root in the served `index.php`, and synchronize public files and compiled assets after each deploy. Recreate the uploads link there to the project's `storage/uploads/` and apply the same upload protections.
+On shared hosting, ask your provider to point the domain to `public/` or allow a symbolic link to that directory. Moving `index.php` alone leaves compiled assets in `<project>/public/assets` and the uploads link in `<project>/public/uploads`.
+
+If your host requires a separate `public_html/` directory:
+
+1. Keep the project outside `public_html/`.
+2. Update the autoloader path and project root in the `index.php` that the server uses.
+3. Synchronise public files and compiled assets after each deployment.
+4. Recreate the link to `storage/uploads/` in `public_html/` and apply the same upload protections.
 
 ### Behind a proxy
 
@@ -214,7 +233,11 @@ The database schema updates itself on every boot. Before an update a manual back
 
 `./lapis backup` writes a `.tar.gz` to `storage/backups/` containing uploads and a consistent database snapshot: `database.sqlite` for SQLite or `database.json` for MySQL and PostgreSQL. `./lapis backup --uploads=false` writes the snapshot directly as a standalone `.sqlite` or `.json` file.
 
-**Save the site code and secrets separately.** Backups exclude `.env`, site configuration, templates, source assets, plugins and dependencies. Keep the project and `composer.lock` in version control and store the original production `SIGNING_KEY` securely off the server, separately from the backups. Restore that key in production before bringing the site back online. A new key invalidates sessions and cannot decrypt existing two-factor secrets or verify recovery codes.
+**Save your code and secrets separately.** The backup excludes `.env`, site configuration, templates, source assets, plugins and dependencies.
+
+- Keep the project and `composer.lock` in version control.
+- Store the original production `SIGNING_KEY` securely off the server, separate from the backups.
+- Restore the original key before bringing production back online. A new key invalidates sessions and cannot decrypt existing two-factor secrets or verify recovery codes.
 
 Cron runs `backup:daily` and keeps the latest 14 automatic backups by default (`backupKeep`). Named backups (`--name=…`) are never pruned automatically. With [error notifications](#error-notifications) configured, a failed daily backup sends a `backup.failed` alert and exits with an error.
 
@@ -301,7 +324,17 @@ Then pull the content:
 ./lapis pull
 ```
 
-You can also pass the URL and key as arguments (`./lapis pull https://example.com --key=…`), skip uploads (`--uploads=false`), skip the local safety backup (`--no-backup`), or skip the confirmation prompt (`--force`). Before restoring, `pull` automatically saves a local safety backup (`storage/backups/pre-pull-….tar.gz`), flushes the page and loader caches after restoring, and refuses to run when `APP_ENV=production` or `ENVIRONMENT=production` unless `--force` is passed. The command downloads the archive from `POST /_lapis/api/backup/download` on the remote server, so allow that endpoint if a firewall or WAF sits in front of the site. Every pull is recorded in the remote site's audit log as `backup.pulled`.
+By default, `pull` saves a local backup in `storage/backups/pre-pull-….tar.gz` before restoring the remote content. After the restore, it clears the page and loader caches.
+
+**Check the destination before using `--force`.** This flag skips confirmation and allows the restore even when `APP_ENV=production` or `ENVIRONMENT=production`. Without it, Lapis refuses to run on production.
+
+Other options:
+
+- Pass the address and key directly: `./lapis pull https://example.com --key=…`.
+- Skip uploaded files: `--uploads=false`.
+- Skip the local safety backup: `--no-backup`.
+
+If a firewall or web application firewall protects the remote site, allow `POST /_lapis/api/backup/download`. The remote site records each download in its audit log as `backup.pulled`.
 
 > [!TIP]
 > `LAPIS_PULL_KEY` is separate from `LAPIS_API_KEY`. A general `LAPIS_API_KEY` cannot download backups and receives a 403 response.
@@ -351,7 +384,11 @@ The command exports:
 - route files named like a file, such as `feed.xml`, plus `sitemap.xml`, `robots.txt` and `404.html` (from `pages/_404.php`)
 - the files of `public/` (not PHP files, dotfiles or `_lapis/`) and the media library under `uploads/`
 
-Drafts, trashed and expired pages, the editor (`/_lapis/*`) and pages behind sign-in or `NoIndex` are left out, and so are pages marked `noindex` or `sitemap_exclude`, because the export follows the sitemap. Anything that answers other than 200 is listed as skipped with the reason. Run `./lapis assets:compile` first, because only compiled assets in `public/assets` are copied. `robots.txt` follows `ENVIRONMENT`, so export with `ENVIRONMENT=production` for a robots file that allows crawling. The command refuses the site's root, a folder above it, the site's own folders (`pages`, `app` and so on) and any path containing `..`.
+Before exporting, run `./lapis assets:compile`. The export copies only compiled assets from `public/assets`. Set `ENVIRONMENT=production` if you want `robots.txt` to allow crawling.
+
+The export follows the sitemap. It skips drafts, trashed or expired pages, the editor (`/_lapis/*`) and pages that require sign-in. It also excludes pages protected by `NoIndex` or marked `noindex` or `sitemap_exclude`. For each response other than HTTP 200, the command lists the page and the reason it skipped it.
+
+Choose a separate output directory. The command rejects the site root, its parent directories, site folders such as `pages` or `app`, and paths containing `..`.
 
 > [!WARNING]
 > A static site has no server. Forms, search, anything that reads the query string or answers POST requests, and sign-in do not work, so point them at an external service. Pages with a `#[Get]` loader are rendered once, with the data of the moment of the export. Export again after every change.
